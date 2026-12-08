@@ -2,7 +2,6 @@
 /config/settings.json
 /config/settings.json.bak
 /config/mcp_servers.json
-/config/tools.json
 /config/*.tmp
 /data/
 /downloads/

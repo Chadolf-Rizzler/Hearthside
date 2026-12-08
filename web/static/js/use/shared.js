@@ -15,7 +15,7 @@ export const shared = {
   drawerLog: $("drawerLog"),
   helpWaiting: 0,
   ws: null,
-  wsWanted: false,
+  wsWanted: true,              // the page is always connected: no power button, only reconnection
   micActive: false,
   micStream: null,
   micCtx: null,
@@ -33,7 +33,6 @@ export const shared = {
     result: "result", error: "failed", stopped: "stopped", answer: "answered",
     stop: "stop", not_sent: "not sent", fabricated: "retracted" },
   toolTimer: null,
-  agentBusy: false,
   jobsSeen: "",
   personaName: "",              // her display name, read from the brain's identity endpoint
 };

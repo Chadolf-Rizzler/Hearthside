@@ -3,6 +3,7 @@
 
 import json
 import sys
+import threading
 import time
 from typing import NamedTuple
 
@@ -10,7 +11,7 @@ from hearthside import processes
 from hearthside import config as state
 from hearthside.console import COLOR, RESET, log
 from hearthside.console import Dashboard, PageOpener, plain_summary
-from hearthside.service import brain_caveat, start_failure
+from hearthside.service import brain_caveat, llm_checks, start_failure
 from hearthside.preflight import core_services, preflight, start_plan, write_instance
 from hearthside.console import resolve
 from hearthside.service import LogWatch
@@ -27,7 +28,7 @@ class Stack(NamedTuple):
     tools: dict
     tools_error: str
     services: list
-    agents: list
+    hermes_services: list
     url: str
 
 
@@ -44,8 +45,8 @@ def read_settings(args, settings_path):
     if len(set(ports)) != len(ports) or any(not 1024 <= p <= 65535 for p in ports):
         raise RuntimeError('Use distinct ports between 1024 and 65535.')
     tools, tools_error = load_tools()
-    services, agents = start_plan(cfg, tools)
-    return Stack(cfg, emb, tools, tools_error, services, agents, f"http://localhost:{cfg['chat_port']}")
+    services, hermes_services = start_plan(cfg, tools)
+    return Stack(cfg, emb, tools, tools_error, services, hermes_services, f"http://localhost:{cfg['chat_port']}")
 
 
 def run_check(stack):
@@ -57,7 +58,7 @@ def run_check(stack):
         mark = marks.get(level, '--')
         print(f"  {COLOR.get(level, '') + mark + RESET if color else mark} {name:<22} {detail}")
     print(f'{state.APP} pre-flight  {state.ROOT}')
-    report = preflight(stack.cfg, stack.emb, stack.tools, stack.tools_error, stack.services, stack.agents,
+    report = preflight(stack.cfg, stack.emb, stack.tools, stack.tools_error, stack.services, stack.hermes_services,
                        processes.list_processes(), deep=True, printer=printer)
     report.save()
     print(f"  {report.count('ok')} ok · {report.count('warn')} warning(s) · {report.count('err')} problem(s). "
@@ -67,16 +68,35 @@ def run_check(stack):
     sys.exit(1 if report.count('err') else 0)
 
 
+class LlmWatch(threading.Thread):
+    """Keeps the dashboard's LLM rows current: one per provider, probed off the supervise loop."""
+
+    def __init__(self, screen):
+        super().__init__(daemon=True, name='watch-llm')
+        self.screen, self.stop_flag = screen, threading.Event()
+
+    def run(self):
+        while not self.stop_flag.is_set():
+            try:
+                self.screen['llm'] = llm_checks()
+            except Exception:
+                self.screen['llm'] = []
+            self.stop_flag.wait(6.0)
+
+
 def start(args, stack):
     """hearthside start: grace, services, the core, then the dashboard until Ctrl+C."""
     cores = core_services(stack.cfg, stack.emb)
-    everything = stack.services + stack.agents + cores
+    everything = stack.services + stack.hermes_services + cores
     install_close_handler()
-    screen = {'url': stack.url, 'phase': 'grace: looking for an earlier instance…', 'services': everything}
+    screen = {'url': stack.url, 'phase': 'grace: looking for an earlier instance…', 'services': everything,
+              'llm': []}
     dashboard = Dashboard(screen) if sys.stdout.isatty() else None
     if dashboard:
         dashboard.start()
     watchers = []
+    llm_watch = LlmWatch(screen)
+    llm_watch.start()
 
     def tick():
         for svc in everything:
@@ -85,9 +105,9 @@ def start(args, stack):
     try:
         log(f'launcher started ({state.ROOT})')
         screen['grace'] = processes.grace_cleanup(processes.list_processes())   # what an earlier instance left behind
-        start_extras(stack.services, stack.agents, screen, watchers, tick)
+        start_extras(stack.services, stack.hermes_services, screen, watchers, tick)
         start_core(cores, screen, watchers, tick)
-        wait_extras(stack.services, stack.agents, tick)
+        wait_extras(stack.services, stack.hermes_services, tick)
         explain(cores)
         write_instance(everything)
         page = PageOpener(stack.url, next(s for s in cores if s.name == 'speech'),
@@ -99,7 +119,7 @@ def start(args, stack):
         screen['phase'] = 'stopping everything started here…'
         log('Ctrl+C: stopping everything started here')
     finally:
-        shutdown(everything, watchers, dashboard, screen)
+        shutdown(everything, watchers, dashboard, screen, llm_watch)
 
 
 def explain(cores):
@@ -110,9 +130,9 @@ def explain(cores):
             svc.caveat = brain_caveat() if svc.state in ('up', 'external') else ''
 
 
-def start_extras(services, agents, screen, watchers, tick):
-    """Services and agents first, in parallel, so the brain finds its helpers already up."""
-    for svc in services + agents:
+def start_extras(services, hermes_services, screen, watchers, tick):
+    """Services and Hermes first, in parallel, so the brain finds its helper already up."""
+    for svc in services + hermes_services:
         screen['phase'] = f'starting {svc.name}…'
         if svc.after:
             dep = next((s for s in services if s.name == svc.after), None)
@@ -140,10 +160,10 @@ def watch(svc, watchers):
         watchers[-1].start()
 
 
-def wait_extras(services, agents, tick):
-    """Give the services and agents two minutes to answer before the page opens."""
+def wait_extras(services, hermes_services, tick):
+    """Give the services and Hermes two minutes to answer before the page opens."""
     deadline = time.monotonic() + 120
-    while time.monotonic() < deadline and any(s.state == 'starting' for s in services + agents):
+    while time.monotonic() < deadline and any(s.state == 'starting' for s in services + hermes_services):
         tick()
         time.sleep(0.4)
 
@@ -192,10 +212,12 @@ def retry_failed(services, retried, watchers):
             watch(svc, watchers)
 
 
-def shutdown(everything, watchers, dashboard, screen):
+def shutdown(everything, watchers, dashboard, screen, llm_watch=None):
     """Ctrl+C or a failure: stop everything started here, close the dashboard, print where it ended."""
     for watcher in watchers:
         watcher.stop_flag.set()
+    if llm_watch is not None:
+        llm_watch.stop_flag.set()
     for svc in reversed(everything):
         svc.stop()
     try:

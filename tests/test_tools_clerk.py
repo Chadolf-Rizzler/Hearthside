@@ -25,7 +25,7 @@ AGENT_TOOLS = [
     {"name": "stop", "description": "叫停", "schema": {}},
     {"name": "health", "description": "在不在线", "schema": {}},
 ]
-HERMES_CFG = {"enabled": True, "kind": "agent", "command": "python", "persona_note": "你电脑上的小帮手，{user_name}装的"}
+HERMES_CFG = {"enabled": True, "kind": "agent", "command": "python"}
 PLAIN_CFG = {"enabled": True, "command": "python"}
 PLAIN_TOOLS = [{"name": "get_state", "description": "读一条记录", "schema": {}},
              {"name": "set_state", "description": "改一条记录", "schema": {}}]
@@ -118,7 +118,7 @@ def test_parse_llm_json_is_tolerant():
 def test_capability_block_describes_servers_rules_and_jobs(wired):
     block = tools_clerk.capability_block()
     assert block.startswith("[Your tools]")
-    assert "- hermes: 你电脑上的小帮手，Sam装的" in block
+    assert "- hermes: Hermes, the one helper program" in block
     assert "plain:" in block and "get_state" in block
     assert "must not go ahead with anything he did not ask for" in block
     assert 'do not say "I\'ve already done it"' in block
@@ -318,7 +318,7 @@ def test_status_payload_lists_jobs_and_kinds(wired):
     payload = tools_routes._status_payload()
     assert payload["clerk_role"] == "surface"
     assert payload["servers"]["hermes"]["kind"] == "agent" and payload["servers"]["plain"]["kind"] == "mcp"
-    assert payload["servers"]["hermes"]["persona_note"].startswith("你电脑上的小帮手")
+    assert "persona_note" not in payload["servers"]["hermes"]
     assert payload["jobs"][0]["step"] == "opening browser"
     assert payload["config"] is wired["cfg"]           # the raw document, env/cwd included, for the page's editor
 

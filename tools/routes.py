@@ -31,11 +31,10 @@ def _status_payload():
             "enabled": bool(scfg.get("enabled")),
             "connected": bool(hub.HUB.status.get(name, {}).get("connected")),
             "error": hub.HUB.status.get(name, {}).get("error"),
-            "health": _HEALTH.get(name),   # agent servers only: {ok, reason, detail, version, at}
+            "health": _HEALTH.get(name),   # Hermes only: {ok, reason, detail, version, at}
             "autostart": ({k: v for k, v in hub.autostart_config(scfg).items() if k != "env"}
                           if hub.autostart_config(scfg) else None),
-            "kind": "agent" if hub.is_agent_server(scfg, discovered) else "mcp",
-            "persona_note": str(scfg.get("persona_note") or ""),
+            "kind": "agent" if hub.is_hermes_server(name) else "mcp",
             "tools": tools,
         }
     jobs = sorted((_public_job(j) for j in _JOBS.values()), key=lambda j: j["started"] or 0)
@@ -60,7 +59,8 @@ def register_tools(ctx):
     _install_job(app, request, jsonify)
     hub._ensure_health_thread()
     print("[tools] MCP tool layer installed "
-          f"(config: settings.json '{SECTION}', enabled={config._config().get('enabled')}, clerk_role={config._config().get('clerk_role')})")
+          f"(config: settings.json '{SECTION}' + mcp_servers.json, enabled={config._config().get('enabled')}, "
+          f"clerk_role={config._config().get('clerk_role')})")
 
 
 def _clean_config(doc):
@@ -106,9 +106,6 @@ def _server_entry(name, scfg):
             entry["autostart"]["env"] = {str(k): str(v) for k, v in auto["env"].items()}
     elif isinstance(auto, str) and auto.strip():
         entry["autostart"] = auto.strip()
-    note = scfg.get("persona_note")
-    if isinstance(note, str) and note.strip():
-        entry["persona_note"] = note.strip()[:600]
     return entry
 
 
@@ -194,7 +191,7 @@ def _install_agent_routes(app, request, jsonify):
             tools = hub.HUB.connect(name, scfg)
             hub._connect_fail_until.pop(name, None)
             probe = hub.probe_health(name, scfg, force=True)
-            return jsonify({"ok": True, "server": name, "kind": "agent" if hub.is_agent_server(scfg, tools) else "mcp",
+            return jsonify({"ok": True, "server": name, "kind": "agent" if hub.is_hermes_server(name) else "mcp",
                             "health": probe,
                             "tools": [{"name": t["name"], "description": t.get("description") or ""} for t in tools]})
         except PermissionError as error:

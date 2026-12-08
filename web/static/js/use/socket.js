@@ -1,4 +1,4 @@
-/* Hearthside — Use page: power, the dialog socket and its reconnection. One of the page's modules, loaded by use.js. */
+/* Hearthside — Use page: the dialog socket, always connected, and its reconnection. One of the page's modules, loaded by use.js. */
 import { $, pollStatus, shared, t } from "./shared.js";
 import { resetEmote } from "./avatar.js";
 import { handle } from "./dialog.js";
@@ -19,10 +19,6 @@ export function setPowerUI(state, detailKey) {
     $("powerState").textContent = t(POWER_LABEL[state] || "use.power.offline");
     $("powerDetail").textContent = detailKey ? t(detailKey) : "";
     const on = state === "Online" || state === "Listening";
-    const power = $("powerBtn");
-    power.setAttribute("aria-pressed", String(on || state === "Connecting"));
-    power.classList.toggle("connecting", state === "Connecting");
-    power.title = on || state === "Connecting" ? t("use.power.disconnect") : t("use.power.connect");
     $("sessionDot").className = "dot " + (shared.micActive && on ? "live" : on ? "ok" : state === "Connecting" ? "warn" : "");
     $("sayBtn").disabled = !on || !$("sayInput").value.trim();
     $("stopBtn").disabled = !on;
@@ -81,12 +77,8 @@ export function connect() {
       stopMic(true);
       shared.avatar.flush();
       resetEmote();
-      if (shared.wsWanted) {
-        setPowerUI("Connecting", "use.power.reconnecting");
-        reconnectTimer = setTimeout(connect, 2500);
-      } else {
-        setPowerUI("Offline", "use.power.offline_detail");
-      }
+      setPowerUI("Connecting", "use.power.reconnecting");
+      reconnectTimer = setTimeout(connect, 2500);
     };
     shared.ws.onerror = () => {};
     shared.ws.onmessage = (event) => {
@@ -98,17 +90,5 @@ export function connect() {
     };
   }
 
-  function disconnect() {
-    shared.wsWanted = false;
-    clearTimeout(reconnectTimer);
-    stopMic(true);
-    if (shared.ws) { try { shared.ws.close(); } catch (_) {} shared.ws = null; }
-    shared.avatar.flush();
-    resetEmote();  // the retired socket's onclose is ignored, so explicit disconnect owns this cleanup
-    setPowerUI("Offline", "use.power.offline_detail");
-
-  }
-
-  $("powerBtn").addEventListener("click", () => {
-    if (shared.wsWanted) disconnect(); else connect();
-  });
+  // always on: the page connects as soon as it loads and reconnects by itself
+  connect();

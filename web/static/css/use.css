@@ -153,8 +153,6 @@ html:has(body.use-page) { background: #0e0a12; }
 }
 .u-dbtn:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
 .u-dbtn:disabled { opacity: .35; cursor: not-allowed; }
-.u-dbtn.u-power[aria-pressed="true"] { background: var(--u-accent); color: var(--u-accent-ink); border-color: transparent; }
-.u-dbtn.u-power.connecting { animation: u-blink 1s ease-in-out infinite; }
 @keyframes u-blink { 50% { opacity: .55; } }
 .u-dbtn.u-mic[aria-pressed="true"] { background: var(--u-live); color: #2a0710; border-color: transparent; }
 .u-dbtn.u-mic[aria-pressed="true"]::after {

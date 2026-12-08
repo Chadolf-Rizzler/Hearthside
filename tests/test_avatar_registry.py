@@ -1,4 +1,4 @@
-"""The gateway's Live2D registry: character vs agent models, placement hints, and a Setup-page save that
+"""The gateway's Live2D registry: placement hints, old agent stand-ins kept out, and a Setup-page save that
 must not strip what it does not edit. Functions are lifted from the gateway sources by AST."""
 import ast
 import asyncio
@@ -51,17 +51,18 @@ def _model(models_dir: Path, name: str, config: dict | None = None, banks: dict 
 
 
 def test_registry_lists_models_with_placement_and_mouth_params(tmp_path):
-    _model(tmp_path, "Hearthside", {"display_name": "Hearthside", "busy_expression": "Loading"})
-    _model(tmp_path, "Host", {"display_name": "Host (agent avatar)",
-                              "scale": 0.42, "nx": 0.84, "ny": 0.7, "head_y": 0.26, "mouth_open_param": "ParamMouthOpenY"})
+    _model(tmp_path, "Hearthside", {"display_name": "Hearthside", "busy_expression": "Loading",
+                                    "scale": 0.42, "nx": 0.84, "ny": 0.7, "head_y": 0.26,
+                                    "mouth_open_param": "ParamMouthOpenY"})
+    _model(tmp_path, "Host", {"display_name": "Host (old agent stand-in)", "role": "agent"})
     _model(tmp_path, "Plain")
     ns = _load(tmp_path)
     doc = asyncio.run(ns["avatar_models"]())
     by_id = {m["id"]: m for m in doc["models"]}
-    assert set(by_id) == {"Hearthside", "Host", "Plain"}
-    assert by_id["Host"]["stage"] == {"scale": 0.42, "nx": 0.84, "ny": 0.7, "head_y": 0.26}
-    assert by_id["Host"]["mouth_open_param"] == "ParamMouthOpenY"
-    assert by_id["Hearthside"]["stage"] == {"busy_expression": "Loading"}
+    assert set(by_id) == {"Hearthside", "Plain"}                     # an old agent stand-in: not a model she can wear
+    assert by_id["Hearthside"]["stage"] == {"scale": 0.42, "nx": 0.84, "ny": 0.7, "head_y": 0.26,
+                                            "busy_expression": "Loading"}
+    assert by_id["Hearthside"]["mouth_open_param"] == "ParamMouthOpenY"
     assert by_id["Plain"]["stage"] == {}
     assert by_id["Plain"]["mouth_open_param"] == "ParamMouthOpenY"
 
@@ -85,7 +86,7 @@ def _function(source: str, signature: str) -> str:
     return body[:end.end()]
 
 
-def test_the_paper_doll_plays_only_what_its_idle_loop_picks():
+def test_her_model_plays_only_what_its_idle_loop_picks():
     """The gateway serves a model3.json without Motions with every loose motion in one "Idle" group, and the
     Live2D library starts a random idle motion; the engine keeps `__idle__` out of what it sees."""
     api = SOURCE.read_text(encoding="utf-8")
@@ -100,9 +101,9 @@ def test_the_paper_doll_plays_only_what_its_idle_loop_picks():
     assert "if (!isMotionPlaying()) pickAndPlayNextIdleMotion();" in idle
 
 
-def test_the_paper_doll_never_says_the_bridges_own_steps():
-    """Steps the agents bridge makes itself ("sent", "started", "stop requested"…) carry `internal`: the Use page
-    keeps them in the tool dialogue but gives them no speech bubble on the doll."""
+def test_her_speech_bubbles_never_say_the_bridges_own_steps():
+    """Steps Hermes's bridge makes itself ("sent", "started", "stop requested"…) carry `internal`: the Use page
+    keeps them in the tool dialogue but gives them no speech bubble."""
     page = (ROOT / "web" / "static" / "js" / "use" / "bubbles.js").read_text(encoding="utf-8")
     bubbles = _function(page, "function bubbleNewLines(entries)")
     assert "!e.internal" in bubbles

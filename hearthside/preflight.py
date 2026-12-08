@@ -14,7 +14,7 @@ from hearthside import platform_compat as compat
 from hearthside import config as state
 from hearthside import console as probes
 from hearthside import processes
-from hearthside.service import avatar_folders, voice_checks
+from hearthside.service import voice_checks
 from hearthside.service import embedder_check, her_clock, llm_checks, speech_model_state
 from hearthside.console import shown
 from hearthside.console import resolve, read_env
@@ -52,24 +52,19 @@ def voice_service(cfg):
 
 
 def start_plan(cfg, tools):
-    """What the launcher starts before the core: (services, agents)."""
+    """What the launcher starts before the core: (services, Hermes's services)."""
     services = configured_services(cfg)
     voice = voice_service(cfg)
     if voice is not None:
         services.append(voice)
-    agents = agent_services(tools) if tools and tools.get('enabled') else []
-    return services, agents
+    hermes_services = agent_services(tools) if tools and tools.get('enabled') else []
+    return services, hermes_services
 
 
-def agent_bridge(name, scfg):
-    """Which agent bridge a config/mcp_servers.json entry runs: 'hermes' (from its args, else its name), or None."""
-    args = [str(a) for a in ((scfg or {}).get('args') or [])]
-    for module in ('tools', 'hearthside.agents', 'hearthside_agents'):      # the others are the earlier layouts'
-        if module in args:
-            i = args.index(module)
-            if i + 1 < len(args) and args[i + 1] in state.AGENT_HEALTH:
-                return args[i + 1]
-    return name if name in state.AGENT_HEALTH else None
+def hermes_entry(tools):
+    """The one personal task agent: config/mcp_servers.json's "hermes" entry, or None."""
+    scfg = ((tools or {}).get('mcpServers') or {}).get(state.HERMES)
+    return scfg if isinstance(scfg, dict) else None
 
 
 def autostart_spec(raw):
@@ -102,22 +97,20 @@ def launch_path(value, command=False):
 
 
 def agent_services(tools):
-    """Agents from config/mcp_servers.json autostart entries, so they come up here, before the brain needs them."""
-    out = []
-    for name, scfg in ((tools or {}).get('mcpServers') or {}).items():
-        if not isinstance(scfg, dict) or not scfg.get('enabled') or not scfg.get('autostart'):
-            continue
-        auto = autostart_spec(scfg['autostart'])
-        if auto is None:
-            continue
-        env_key, path = state.AGENT_HEALTH.get(agent_bridge(name, scfg), (None, None))
-        base = ((scfg.get('env') or {}).get(env_key) or '').rstrip('/') if env_key else ''
-        health = base + path if base and path else None
-        cmd = [launch_path(auto['command'], command=True), *(os.path.expandvars(a) for a in auto['args'])]
-        out.append(Service(name, cmd, cwd=launch_path(auto['cwd']) if auto['cwd'] else state.ROOT,
-                           env=auto['env'], health=health, timeout=90, kind='agent',
-                           log=state.LOGS / f'agent-{name}.log', url=base or None))
-    return out
+    """Hermes from its autostart entry, so it comes up here, before the brain needs it."""
+    scfg = hermes_entry(tools)
+    if scfg is None or not scfg.get('enabled') or not scfg.get('autostart'):
+        return []
+    auto = autostart_spec(scfg['autostart'])
+    if auto is None:
+        return []
+    env_key, path = state.HERMES_HEALTH
+    base = ((scfg.get('env') or {}).get(env_key) or '').rstrip('/')
+    health = base + path if base else None
+    cmd = [launch_path(auto['command'], command=True), *(os.path.expandvars(a) for a in auto['args'])]
+    return [Service(state.HERMES, cmd, cwd=launch_path(auto['cwd']) if auto['cwd'] else state.ROOT,
+                    env=auto['env'], health=health, timeout=90, kind='agent',
+                    log=state.LOGS / f'agent-{state.HERMES}.log', url=base or None)]
 
 
 # ── main ─────────────────────────────────────────────────────────────────────────────────
@@ -164,14 +157,14 @@ def write_instance(all_services):
 
 
 # ── The pre-flight: what is not ready, without starting anything.
-def preflight(cfg, emb, tools, tools_error, services, agents, procs, deep=False, printer=None):
+def preflight(cfg, emb, tools, tools_error, services, hermes_services, procs, deep=False, printer=None):
     report = Report(printer)
     python = app_python(cfg)
     host_checks(report, cfg, python, emb)
     port_checks(report, cfg, emb, procs)
-    voice_and_doll_checks(report, cfg, services, tools, tools_error)
+    media_checks(report, cfg, services)
     service_checks(report, services)
-    tool_checks(report, tools, tools_error, agents)
+    tool_checks(report, tools, tools_error, hermes_services)
     if deep:
         deep_checks(report, python, emb)
     return report
@@ -229,13 +222,10 @@ def port_row(label, port, taken, names, unreadable, ours):
     return 'warn', label, f'{port}: {bind}'
 
 
-def voice_and_doll_checks(report, cfg, services, tools, tools_error):
-    """Her voice server, her voice, her Live2D model and the paper doll."""
+def media_checks(report, cfg, services):
+    """Her voice server, her voice and her Live2D model."""
     for level, name, detail in voice_checks(cfg, services):
         report.add(level, name, detail)
-    level, detail = paper_doll(cfg, None if tools_error else tools)
-    if level:
-        report.add(level, 'paper doll', detail)
 
 
 def service_checks(report, services):
@@ -255,28 +245,6 @@ def service_checks(report, services):
 
 
 # ── The pre-flight checks of the tool layer and of Hermes.
-def agents_switched_on(tools):
-    """True when settings.json → tools has the tool layer on and a task agent (kind "agent", or a tools.bridge bridge)
-    switched on: then the Use page seats the paper doll beside her."""
-    if not (tools and tools.get('enabled')):
-        return False
-    return any(isinstance(scfg, dict) and scfg.get('enabled') and (scfg.get('kind') == 'agent' or agent_bridge(name, scfg))
-               for name, scfg in (tools.get('mcpServers') or {}).items())
-
-
-def paper_doll(cfg, tools):
-    """(level, detail) for the paper doll standing in for her helpers, or (None, None) when there is none."""
-    on = agents_switched_on(tools)
-    dolls = [(folder, motions) for folder, _, role, motions in avatar_folders() if role == 'agent']
-    if dolls:
-        folder, motions = dolls[0]
-        return 'ok', (f'{folder.name} · {motions} motions — ' + ('stands in for her helpers on the Use page' if on else
-                      'shown beside her while a task agent is switched on (settings.json → tools)'))
-    if on:
-        return 'warn', (f'a task agent is switched on, but data/model/ has no paper doll (a model whose banks.json says '
-                        f'"role": "agent"): her helpers get no stand-in and no speech bubbles on the Use page — run '
-                        f'{state.SETUP} (it installs the paper doll with her Live2D model)')
-    return None, None
 
 
 def hermes_key_usable(key):
@@ -290,8 +258,8 @@ def hermes_key_usable(key):
 
 
 def hermes_home(scfg, agent):
-    """The Hermes home whose .env holds API_SERVER_KEY: autostart env/cwd, its bin's parent, this console's
-    HERMES_HOME, then %LOCALAPPDATA%/hermes; the first that has a .env, else None."""
+    """The Hermes home whose .env holds API_SERVER_KEY: autostart env/cwd, its bin's parent, then HERMES_HOME (an
+    override: nothing else is looked at) or the platform's own homes; the first that has a .env, else None."""
     auto = autostart_spec((scfg or {}).get('autostart')) or {}
     candidates = []
     if (auto.get('env') or {}).get('HERMES_HOME'):
@@ -302,9 +270,11 @@ def hermes_home(scfg, agent):
         candidates.append(str(Path(agent.cmd[0]).parent.parent))
     if os.environ.get('HERMES_HOME'):
         candidates.append(os.environ['HERMES_HOME'])
-    if os.environ.get('LOCALAPPDATA'):
-        candidates.append(str(Path(os.environ['LOCALAPPDATA']) / 'hermes'))
-    candidates.append(str(compat.config_home('hermes')))        # Linux: $XDG_CONFIG_HOME/hermes (or ~/.config/hermes)
+    else:
+        if os.environ.get('LOCALAPPDATA'):
+            candidates.append(str(Path(os.environ['LOCALAPPDATA']) / 'hermes'))     # Windows
+        candidates.append(str(Path.home() / '.hermes'))                              # Linux and macOS
+        candidates.append(str(compat.config_home('hermes')))
     return next((Path(c) for c in candidates if (Path(c) / '.env').is_file()), None)
 
 
@@ -339,23 +309,22 @@ def hermes_checks(scfg, agent):
     return [('ok', 'hermes key', f'HERMES_API_KEY is the API_SERVER_KEY in {where}')]
 
 
-def tool_checks(report, tools, tools_error, agents):
-    """The tool layer: each server switched on, each task agent, and Hermes's key."""
+def tool_checks(report, tools, tools_error, hermes_services):
+    """The tool layer: each server switched on, Hermes, and Hermes's key."""
     if tools_error:
         report.add('err', 'tools', tools_error)
     elif not (tools and tools.get('enabled')):
         report.add('ok', 'tools', 'tool layer disabled' if tools is not None
-                   else 'tool layer off (no settings.json → tools section yet; add it to switch her helpers on)')
+                   else 'tool layer off (no settings.json → tools section yet; add it to switch her helper on)')
         return
     for name, scfg in (tools.get('mcpServers') or {}).items():
         if not isinstance(scfg, dict) or not scfg.get('enabled'):
             continue
-        agent = next((a for a in agents if a.name == name), None)
-        bridge = agent_bridge(name, scfg)
-        if not bridge:
+        if name != state.HERMES:
             report.add('ok', f'tool {name}', 'configured (' + ('http' if scfg.get('url') else 'stdio') + ')')
             continue
-        env_key, path = state.AGENT_HEALTH[bridge]
+        agent = next((a for a in hermes_services if a.name == name), None)
+        env_key, path = state.HERMES_HEALTH
         base = ((scfg.get('env') or {}).get(env_key) or '').rstrip('/')
         if base and probes.http_json(base + path) is not None:
             report.add('ok', f'agent {name}', f'online at {base}')
@@ -368,9 +337,8 @@ def tool_checks(report, tools, tools_error, agents):
         else:
             report.add('err', f'agent {name}', f'not running at {base or "?"} and no autostart configured '
                                                f'(config/mcp_servers.json)')
-        if bridge == 'hermes':
-            for level, check, detail in hermes_checks(scfg, agent):
-                report.add(level, check, detail)
+        for level, check, detail in hermes_checks(scfg, agent):
+            report.add(level, check, detail)
 
 
 def deep_checks(report, python, emb):

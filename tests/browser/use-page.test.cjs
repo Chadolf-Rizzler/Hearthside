@@ -253,10 +253,8 @@ test('Escape on the donation dialog closes only the dialog; Fill window needs it
 
 test('rapid reconnect ignores stale socket callbacks and sends text once', async t => {
   const p = await open(t);
-  await p.locator('#powerBtn').click();
-  await pressed(p, 'powerBtn', true);
   await p.waitForFunction(() => fixture.sockets[0].readyState === 1);
-  await p.evaluate(() => { powerBtn.click(); powerBtn.click(); });
+  await p.evaluate(() => { fixture.sockets[0].readyState = 3; fixture.sockets[0].onclose({}); });
   await p.waitForFunction(() => fixture.sockets[1]?.readyState === 1);
   await p.evaluate(() => fixture.sockets[0].onclose({}));
   await p.locator('#sayInput').fill('Hello');
@@ -271,24 +269,21 @@ test('rapid reconnect ignores stale socket callbacks and sends text once', async
   assert.equal(await p.locator('#sayInput').inputValue(), 'Retain on reconnect');
 });
 
-test('disconnect clears thinking immediately and cancels its timer without affecting a new socket', async t => {
+test('a dropped connection clears thinking immediately and cancels its timer without affecting the new socket', async t => {
   const p = await open(t, undefined, 1, true);
   await p.clock.install();
-  await p.locator('#powerBtn').click();
   await p.waitForFunction(() => fixture.sockets[0]?.readyState === 1);
   const think = socket => p.evaluate(index => fixture.sockets[index].onmessage({
     data: JSON.stringify({ type: 'ai_surface_done', mode: 'think', surface_tts_done: true }),
   }), socket);
   await think(0);
   assert.equal(await p.evaluate(() => fixture.busy), true, 'waiting for the deep reply shows thinking');
-  await p.locator('#powerBtn').click();
-  assert.equal(await p.evaluate(() => fixture.busy), false, 'Power off clears thinking immediately');
-  assert.equal(await p.locator('#powerState').textContent(), 'Offline');
+  await p.evaluate(() => { fixture.sockets[0].readyState = 3; fixture.sockets[0].onclose({}); });
+  assert.equal(await p.evaluate(() => fixture.busy), false, 'the dropped connection clears thinking immediately');
+  assert.equal(await p.locator('#powerState').textContent(), 'Connecting');
   const historyLength = await p.evaluate(() => fixture.busyHistory.length);
   await p.clock.fastForward(120001);
   assert.equal(await p.evaluate(() => fixture.busyHistory.length), historyLength, 'the canceled safety timer never fires');
-  assert.equal(await p.evaluate(() => fixture.sockets.length), 1, 'explicit disconnect does not reconnect');
-  await p.locator('#powerBtn').click();
   await p.waitForFunction(() => fixture.sockets[1]?.readyState === 1);
   await think(1);
   await p.evaluate(() => fixture.sockets[0].onclose({}));
@@ -297,12 +292,12 @@ test('disconnect clears thinking immediately and cancels its timer without affec
   assert.equal(await p.evaluate(() => fixture.busy), false, 'the new reply clears its own thinking state');
 });
 
-test('disconnect cancels pending microphone capture; permission denial can be retried', async t => {
+test('a dropped connection cancels pending microphone capture; permission denial can be retried', async t => {
   const p = await open(t);
   await p.evaluate(() => { fixture.holdMedia = true; });
   await p.locator('#micBtn').click();
   await p.waitForFunction(() => fixture.pending.length === 1);
-  await p.locator('#powerBtn').click();
+  await p.evaluate(() => { fixture.sockets[0].readyState = 3; fixture.sockets[0].onclose({}); });
   await p.evaluate(() => fixture.pending.shift()());
   await p.waitForFunction(() => fixture.streams.length === 1);
   await noTracks(p);
@@ -319,7 +314,7 @@ test('disconnect cancels pending microphone capture; permission denial can be re
 
 test('a refused microphone switch turns the microphone off and the status says so', async t => {
   const p = await open(t);
-  await p.locator('#powerBtn').click(); await pressed(p, 'powerBtn', true);
+  await p.waitForFunction(() => fixture.sockets[0]?.readyState === 1);
   await p.locator('#micBtn').click(); await pressed(p, 'micBtn', true);
   assert.equal(await p.locator('#powerState').textContent(), 'Listening');
   await p.locator('#t-set').click();
@@ -504,7 +499,6 @@ for (const [width, height] of [[320, 740], [390, 844], [844, 390], [1024, 768], 
 
 test('playback acknowledgements and forced-stop recovery', async t => {
     const p = await open(t, undefined, 1, true);
-    await p.locator('#powerBtn').click();
     await p.waitForFunction(() => fixture.sockets[0]?.readyState === 1);
     await p.evaluate(() => {
       const meta = { ack: true, turn_id: 'merged-turn', idx: 0, kind: 'deep', text: 'Hello' };
@@ -521,8 +515,6 @@ test('playback acknowledgements and forced-stop recovery', async t => {
     assert.equal(await p.locator('#hudSay').textContent(), '');
     await p.evaluate(() => fixture.sockets[0].onmessage({ data: JSON.stringify({ type: 'ai_error', provider: 'OpenRouter', message: 'Provider refused this reply' }) }));
     assert.ok((await p.locator('#chatLog').textContent()).includes('Provider refused this reply'));
-    await p.locator('#powerBtn').click();
-    await pressed(p, 'powerBtn', false);
   });
 
 test('shared controls retain saved devices and forward the upstream model-unlock header', async t => {

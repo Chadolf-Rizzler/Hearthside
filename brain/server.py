@@ -242,7 +242,8 @@ def main():
           f"{'on' if state.IDLE_REFLECTION else 'off'}, reflection-initiated speech "
           f"{'on' if state.AUTO_OPEN else 'off'}; self-continuation disabled.")
     host = config.get("BRAIN_HOST", "127.0.0.1")
-    port = int(config.get("BRAIN_PORT", "5202"))
+    # the launcher passes settings.json's brain_port as HEARTHSIDE_BRAIN_PORT; started by hand, read the file itself
+    port = int(config.get("BRAIN_PORT") or config.her_port("brain_port", 5202))
     print(f"[{state.APP_NAME} brain] http://{host}:{port}")
     socketio.run(app, host=host, port=port, debug=False, use_reloader=False,
                  allow_unsafe_werkzeug=True)

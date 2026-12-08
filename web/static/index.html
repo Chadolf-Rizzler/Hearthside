@@ -13,7 +13,6 @@
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></symbol>
     <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="m3 3 18 18"/><path d="M9 9v2a3 3 0 0 0 5 2.2"/><path d="M15 9.3V6a3 3 0 0 0-5.7-1.3"/><path d="M19 11a7 7 0 0 1-1 3.5M5 11a7 7 0 0 0 11 5.7"/><path d="M12 18v3"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
@@ -42,7 +41,6 @@
         <span id="avatarLoadingText" data-i18n="use.stage.loading">Loading avatar…</span>
       </div>
       <div class="bubble her" id="bubbleHer" aria-live="polite"><span class="who"></span><span class="text"></span></div>
-      <div class="bubble agent" id="bubbleAgent" aria-live="polite"><span class="who"></span><span class="text"></span></div>
       <div class="stage-empty" id="stageEmpty" hidden>
         <div class="big" data-i18n="use.stage.no_model_title">No Live2D model yet</div>
         <div><span data-i18n="use.stage.no_model_1">Her model comes with her voice: run</span><br><code>python -m scripts.install</code><br><span data-i18n="use.stage.no_model_2">(README, “Install her”), then reload this page.</span><br><span data-i18n="use.stage.no_model_3">Any other Cubism model works too: put its folder in </span><code>data/model/</code><span data-i18n="use.stage.no_model_4">.</span></div>
@@ -88,7 +86,6 @@
       </div>
 
       <div class="u-dock u-glass" role="toolbar" data-i18n-aria-label="use.dock.toolbar" aria-label="Talk to her">
-        <button type="button" class="u-dbtn u-power" id="powerBtn" aria-pressed="false" data-i18n-title="use.power.connect" title="Connect"><svg class="u-i"><use href="#i-power"/></svg><span class="u-sr" data-i18n="use.dock.power">Power</span></button>
         <button type="button" class="u-dbtn u-mic" id="micBtn" aria-pressed="false" data-i18n-title="use.power.mic_off_title" title="Mic off — tap to talk (M)"><svg class="u-i"><use href="#i-mic-off"/></svg><span class="u-sr" data-i18n="use.dock.mic_sr">Microphone</span></button>
         <span class="u-sep"></span>
         <form id="sayForm">
@@ -106,7 +103,7 @@
       <div class="u-tabs" role="tablist">
         <button type="button" class="u-tab" role="tab" aria-selected="true" aria-controls="tp-chat" id="t-chat" data-i18n="use.side.tab_chat">Transcript</button>
         <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-set" id="t-set" tabindex="-1" data-i18n="use.side.tab_settings">Settings</button>
-        <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-help" id="t-help" tabindex="-1" hidden>Helpers <span class="u-count" id="helpCount" hidden></span></button>
+        <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-help" id="t-help" tabindex="-1" hidden>Hermes <span class="u-count" id="helpCount" hidden></span></button>
       </div>
 
       <div class="u-tabpanel" role="tabpanel" id="tp-chat" aria-labelledby="t-chat">
@@ -123,16 +120,9 @@
         <div class="u-section-h" id="modelHead" hidden data-i18n="use.scene.model">Model</div>
         <select id="modelSelect" data-i18n-aria-label="use.scene.model_aria" aria-label="Live2D model" hidden></select>
         <button type="button" class="u-btn" id="resetViewBtn" hidden style="margin-bottom:16px"><svg class="u-i" style="width:16px;height:16px"><use href="#i-center"/></svg><span data-i18n="use.scene.recenter">Re-center her</span></button>
-        <div class="u-section-h" data-i18n="use.set.model_server">Model server</div>
-        <label class="u-field"><span data-i18n="onboard.llm_url">Model server URL (OpenAI-compatible, optional)</span>
-          <input type="url" id="llmUrl" placeholder="http://127.0.0.1:1234/v1" autocomplete="off"></label>
-        <label class="u-field"><span data-i18n="onboard.llm_key">API key (only if the server asks for one)</span>
-          <input type="password" id="llmKey" autocomplete="off"></label>
-        <div class="u-inline" style="margin-bottom:10px">
-          <select id="llmModel" data-i18n-aria-label="use.set.model_for_roles" aria-label="Model for every role"></select>
-          <button type="button" class="u-btn" id="llmDetect" data-i18n="use.set.find_models">Find models</button>
-          <button type="button" class="u-btn" id="llmUse" data-i18n="use.set.use_model">Use this model</button>
-        </div>
+        <div class="u-section-h" data-i18n="use.set.model_roles">Models by role</div>
+        <!-- one provider per role: address, key and model, built by js/use/onboard.js -->
+        <div id="llmRoles"></div>
         <p class="card-hint" id="llmStatus" role="status"></p>
         <details class="u-details">
           <summary data-i18n="use.set.advanced">Advanced: cue &amp; context injection</summary>
@@ -144,7 +134,7 @@
       </div>
 
       <div class="u-tabpanel" role="tabpanel" id="tp-help" aria-labelledby="t-help" hidden>
-        <!-- her helpers: jobs in flight and anything its question is waiting on you for — from the same /api/tools poll -->
+        <!-- Hermes: jobs in flight and anything its question is waiting on you for — from the same /api/tools poll -->
         <section id="jobsCard" hidden>
           <div class="u-section-h"><span class="dot" id="jobsDot"></span> Jobs</div>
           <div id="jobsBox"></div>

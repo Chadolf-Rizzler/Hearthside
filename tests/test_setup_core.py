@@ -5,6 +5,7 @@ import io
 import json
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -143,7 +144,7 @@ def test_a_rerun_after_an_interrupted_first_run_ends_with_ok_settings(checkout, 
     assert rc == 0, out.getvalue()
     assert made == ["app"]
     assert got["settings.json"][0] == "OK" and not any(mark == "!!" for mark, _ in got.values())
-    assert list(got)[-1] == "settings.json"                 # written after the environments
+    assert list(got)[-2:] == ["settings.json", "Hermes Agent"]     # settings last, then Hermes's own entry
     assert "./hearthside.sh" in out.getvalue()
 
 
@@ -432,4 +433,31 @@ def test_progress_lines_show_speed_and_what_is_left():
     line = voice_install.progress_line("model.safetensors", 1_000_000_000, 4_000_000_000, 10e6)
     assert "1,000 / 4,000 MB (25%)" in line and "10.0 MB/s" in line and "3.0 GB left" in line and "about 5 min" in line
     assert "50 KB/s" in voice_install.progress_line("x", 1, 10_000_000, 50e3)
+
+
+def test_the_setup_configures_hermes_from_its_own_env(checkout, monkeypatch):
+    """Hermes Agent installed: the setup writes its mcp_servers.json entry, key and all, and switches it on."""
+    shutil.copyfile(ROOT / "config" / "mcp_servers.example.json", checkout / "config" / "mcp_servers.example.json")
+    home = checkout / "Hermes home"
+    home.mkdir()
+    (home / ".env").write_text("API_SERVER_ENABLED=true\nAPI_SERVER_KEY=0123456789abcdef0123456789abcdef\n", "utf-8")
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    core.ensure_hermes_agent(SimpleNamespace(check=False))
+    doc = json.loads((checkout / "config" / "mcp_servers.json").read_text("utf-8"))
+    entry = doc["mcpServers"]["hermes"]
+    assert entry["enabled"] is True and entry["kind"] == "agent"
+    assert entry["env"]["HERMES_API_KEY"] == "0123456789abcdef0123456789abcdef"
+    assert entry["args"] == ["-m", "servers.hermes"] and entry["cwd"] == "."
+    assert entry["autostart"]["args"] == ["gateway"] and entry["autostart"]["cwd"] == str(home)
+    assert Path(entry["autostart"]["command"]).name in ("hermes", "hermes.exe")
+    assert rows()["Hermes Agent"][0] == "OK"
+
+
+def test_the_setup_leaves_hermes_alone_when_it_is_not_installed(checkout, monkeypatch):
+    for name in ("LOCALAPPDATA", "XDG_CONFIG_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HERMES_HOME", str(checkout / "nowhere"))       # Hermes's own override: no .env there
+    core.ensure_hermes_agent(SimpleNamespace(check=False))
+    assert not (checkout / "config" / "mcp_servers.json").exists()
+    assert rows()["Hermes Agent"][0] == "--"
     assert voice_install.progress_line("x", 5_000_000, 0, 2e6) == "x: 5 MB so far, 2.0 MB/s"

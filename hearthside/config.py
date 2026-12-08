@@ -236,7 +236,8 @@ APP_NAME = "Hearthside"
 LAUNCHER_MARK = '-m hearthside'     # how this folder's launcher shows on a command line
 CORE_MODULES = ('-m brain', '-m web', '-m memory.embed_server')
 
-AGENT_HEALTH = {'hermes': ('HERMES_URL', '/health')}
+HERMES = 'hermes'                 # the one personal task agent: the tool layer knows no other
+HERMES_HEALTH = ('HERMES_URL', '/health')
 
 BUSY_WINDOW_S = 2.5          # a log line newer than this = "working"
 
@@ -331,8 +332,9 @@ def embedder_settings(cfg):
 
 
 def load_tools():
-    """(config, error) of the Tools section: (None, None) while there is none (the tool layer is off until the Tools
-    page creates it)."""
+    """(config, error) of the tool layer: settings.json → tools (switch, clerk role, limits) merged with the servers
+    of config/mcp_servers.json; (None, None) while the section is absent (the tool layer is off until the Tools page
+    creates it)."""
     try:
         tools = read_section('tools')
     except ValueError as error:
@@ -378,6 +380,15 @@ def voice_pack():
     except OSError:              # no data/voice/ yet
         pass
     return None
+
+
+def her_port(key, default, root=None):
+    """One of her own ports from settings.json: a module started by hand (`python -m brain`) listens where the file
+    says, while the launcher passes the same value as HEARTHSIDE_<NAME>."""
+    try:
+        return int(load_settings(root).get(key) or default)
+    except (OSError, ValueError, TypeError):
+        return default
 
 
 def her_ports(cfg):

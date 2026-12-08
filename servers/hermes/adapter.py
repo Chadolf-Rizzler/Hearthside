@@ -1,5 +1,6 @@
 """Hermes Agent over its API server's Runs endpoints (bearer key, :8642); env HERMES_URL / API_KEY / SESSION,
-plus HERMES_INSTRUCTIONS / SURFACE_BROWSER, and HERMES_PROVIDER / HERMES_MODEL for the token booking."""
+plus HERMES_INSTRUCTIONS / SURFACE_BROWSER, and HERMES_PROVIDER / HERMES_MODEL for the token booking.
+{persona_name} in HERMES_INSTRUCTIONS is filled with her current name, which can change."""
 
 
 from __future__ import annotations
@@ -16,9 +17,9 @@ import time
 
 import httpx
 
-from tools.bridge import Adapter, first_text, probe
-from tools.bridge import Job, spawn
-from tools.bridge import iter_sse
+from servers.hermes.bridge import first_text, probe
+from servers.hermes.bridge import Job, spawn
+from servers.hermes.bridge import iter_sse
 
 
 TERMINAL_STATUS = {"completed": "done", "failed": "failed", "cancelled": "stopped",
@@ -156,6 +157,22 @@ def surface_browser(hint: str | None = None, min_gap_s: float = 3.0) -> bool:
         return False
 
 
+def _persona_name() -> str:
+    """Her current name (config/settings.json → app persona_name); "her" when it cannot be read."""
+    try:
+        from hearthside import config as app_config
+        from hearthside import paths
+        name = str((app_config.read_section("app", paths.ROOT) or {}).get("persona_name") or "").strip()
+        return name or "her"
+    except Exception:
+        return "her"
+
+
+def _fill_instructions(text: str) -> str:
+    """{persona_name} is resolved per task, not once at start: her name may change while Hermes runs."""
+    return str(text or "").replace("{persona_name}", _persona_name())
+
+
 def _url_hint(doc: dict) -> str | None:
     preview = doc.get("preview")
     text = json.dumps(preview, ensure_ascii=False) if isinstance(preview, (dict, list)) else str(preview or "")
@@ -163,7 +180,7 @@ def _url_hint(doc: dict) -> str | None:
     return match.group(0)[:200] if match else None
 
 
-class HermesAdapter(Adapter):
+class HermesAdapter:
     name = "hermes"
 
     def __init__(self, base_url: str | None = None, api_key: str | None = None,
@@ -261,7 +278,7 @@ class HermesAdapter(Adapter):
     def _launch(self, job: Job, text: str) -> None:
         body = {"input": text, "session_id": self.session_id}
         if self.instructions:
-            body["instructions"] = self.instructions
+            body["instructions"] = _fill_instructions(self.instructions)
         try:
             try:
                 doc = self._post("/v1/runs", body)
@@ -275,7 +292,7 @@ class HermesAdapter(Adapter):
                 self.session_note = (f"Hermes refused the configured session '{self.configured_session}' "
                                      f"(profile_mismatch: it was created by another Hermes install); "
                                      f"using session '{fallback}' on this install instead")
-                print(f"[hearthside-agents] hermes: {self.session_note}", file=sys.stderr, flush=True)
+                print(f"[hermes] {self.session_note}", file=sys.stderr, flush=True)
                 job.note(self.session_note)
                 self.session_id = body["session_id"] = fallback
                 doc = self._post("/v1/runs", body)
@@ -452,6 +469,4 @@ class HermesAdapter(Adapter):
         return job.state
 
 
-ADAPTERS = {"hermes": HermesAdapter}
-
-__all__ = ["Adapter", "HermesAdapter", "ADAPTERS"]
+__all__ = ["HermesAdapter"]

@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from brain import llm as llm_endpoint
 from brain.llm import _send, addresses_for, DEFAULT_URL, base_url
 from brain.llm import LLMError, NO_KEY_HINT, errors_detail, first_line
-from brain.llm import LLM, _merge, make_chat_body
+from brain.llm import LLM, ROLES, _merge, make_chat_body
 from brain.llm import _ABORTING_STREAMS, _STREAMS, _STREAMS_LOCK, ThinkFilter, strip_thinking
 from hearthside.config import read_section, write_section
 
@@ -318,6 +318,23 @@ def _model_row(row):
         return None
 
 
+def _providers(doc):
+    """llm "providers" → {role: {base_url, api_key, models}}: the provider each role may run on."""
+    raw = doc.get("providers") if isinstance(doc.get("providers"), dict) else {}
+    out = {}
+    for role, entry in raw.items():
+        if role not in ROLES or not isinstance(entry, dict):
+            continue
+        try:
+            base = base_url(entry.get("base_url"))
+        except ValueError:
+            continue
+        out[role] = {"base_url": base, "api_key": str(entry.get("api_key") or ""),
+                     "models": [m for m in (_model_row(r) for r in (entry.get("models") or [])) if m],
+                     "detected_at": entry.get("detected_at")}
+    return out
+
+
 def load_config(root):
     """The "llm" section as the role manager uses it (defaults when it is missing or odd)."""
     try:
@@ -328,7 +345,9 @@ def load_config(root):
         base = base_url(doc.get("base_url"))
     except ValueError:
         base = DEFAULT_URL
-    return {"base_url": base, "models": [m for m in (_model_row(r) for r in (doc.get("models") or [])) if m],
+    return {"base_url": base, "api_key": os.getenv(KEY_ENV) or str(doc.get("api_key") or ""),
+            "models": [m for m in (_model_row(r) for r in (doc.get("models") or [])) if m],
+            "providers": _providers(doc),
             "selections": doc.get("selections") if isinstance(doc.get("selections"), dict) else {},
             "detected_at": doc.get("detected_at")}
 

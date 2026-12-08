@@ -93,9 +93,9 @@ def services_for(cfg):
 
 
 def test_nothing_installed_is_named_with_its_fix_and_never_crashes(fresh):
-    cfg, (services, agents) = services_for(example_cfg(fresh))
+    cfg, (services, hermes_services) = services_for(example_cfg(fresh))
     emb = cfg["embedder"]
-    report = hearthside_preflight.preflight(cfg, emb, None, None, services, agents, [], deep=True)
+    report = hearthside_preflight.preflight(cfg, emb, None, None, services, hermes_services, [], deep=True)
     got = checks(report)
     assert got["app python"][0] == "err" and config.SETUP in got["app python"][1]
     assert got["TTS (voice)"] == ("err", f"her voice server is not installed — run {config.SETUP}")
@@ -136,20 +136,19 @@ def test_installed_voice_and_model_are_green(fresh):
     engine = fresh / "vendor" / "tts-engine"
     install_voice(engine)
     install_model(fresh / "avatar" / "models")
-    cfg, (services, agents) = services_for(example_cfg(fresh))
-    got = checks(hearthside_preflight.preflight(cfg, None, None, None, services, agents, []))
+    cfg, (services, hermes_services) = services_for(example_cfg(fresh))
+    got = checks(hearthside_preflight.preflight(cfg, None, None, None, services, hermes_services, []))
     assert got["TTS (voice)"][0] == "warn" and "will be started" in got["TTS (voice)"][1]
     assert got["her voice"] == ("ok", "Sample_Voice · 2/2 emotion clips")
     assert got["Live2D model"] == ("ok", "Avatar (AvatarV4.model3.json, 1 motions)")
 
 
-def test_an_incomplete_voice_server_and_an_agent_only_stage(fresh):
+def test_an_incomplete_voice_server_and_an_empty_stage(fresh):
     engine = fresh / "vendor" / "tts-engine"
     install_voice(engine, missing_clip=True)
     (engine / "fish-speech" / "checkpoints" / "fish-speech-1.5" / "model.pth").unlink()
-    install_model(fresh / "avatar" / "models", "Host", role="agent")         # her helpers' stand-in is not her body
-    cfg, (services, agents) = services_for(example_cfg(fresh))
-    got = checks(hearthside_preflight.preflight(cfg, None, None, None, services, agents, []))
+    cfg, (services, hermes_services) = services_for(example_cfg(fresh))
+    got = checks(hearthside_preflight.preflight(cfg, None, None, None, services, hermes_services, []))
     assert got["TTS (voice)"][0] == "err" and "its weights missing" in got["TTS (voice)"][1]
     assert got["her voice"][0] == "warn" and "1/2 emotion clips" in got["her voice"][1]
     assert got["Live2D model"][0] == "err"
@@ -182,10 +181,10 @@ def test_a_voice_server_without_a_voice_on_her_port_is_a_problem(fresh):
     port = free_port()
     cfg = example_cfg(fresh)
     cfg["tts"]["port"] = port
-    cfg, (services, agents) = services_for(cfg)
+    cfg, (services, hermes_services) = services_for(cfg)
 
     def run():
-        return checks(hearthside_preflight.preflight(cfg, None, None, None, services, agents, []))
+        return checks(hearthside_preflight.preflight(cfg, None, None, None, services, hermes_services, []))
 
     with serve(port, {"/ping": "ok"}):                                # not a voice server Hearthside can use at all
         level, detail = run()["TTS (voice)"]
@@ -233,10 +232,10 @@ def test_her_clock_without_a_time_zone_database_is_a_problem(fresh, monkeypatch)
     assert level == "warn" and "'Mars/Base'" in detail and "falls back to Asia/Tokyo" in detail and tokyo
 
 
-# her helpers: the agents' start commands, Hermes's key, the paper doll
+# Hermes: its start command and its key
 
 def tools_with(name, entry, enabled=True):
-    return {"enabled": enabled, "mcpServers": {name: {"command": "python", "cwd": "../servers/hearthside-agents",
+    return {"enabled": enabled, "mcpServers": {name: {"command": "python", "cwd": "../servers/hermes",
                                                        "enabled": True, "kind": "agent", **entry}}}
 
 
@@ -251,12 +250,9 @@ def test_agent_start_commands_keep_quoted_paths_expand_variables_and_resolve_fro
         "command": "%OA_TEST_APPDATA%/hermes/bin/hermes.exe", "args": ["gateway"], "cwd": "%OA_TEST_APPDATA%/hermes"}}))[0]
     assert var.cmd[0] == str(tmp_path / "App Data") + "/hermes/bin/hermes.exe"
     assert var.cwd == str(tmp_path / "App Data") + "/hermes"
-    rel = hearthside_preflight.agent_services(tools_with("muse", {
-        "args": ["-m", "hearthside_agents", "hermes"], "env": {"HERMES_URL": f"http://127.0.0.1:{port}"},
-        "autostart": {"command": "Hermes/bin/hermes.exe", "args": ["gateway"], "cwd": "Hermes/home"}}))[0]
-    assert rel.cmd == [str(config.ROOT / "Hermes/bin/hermes.exe"), "gateway"]
-    assert rel.cwd == str(config.ROOT / "Hermes/home")
-    assert rel.health == f"http://127.0.0.1:{port}/health"                # named "muse", but it runs the hermes bridge
+    assert hearthside_preflight.agent_services(tools_with("muse", {
+        "args": ["-m", "servers.hermes"],
+        "autostart": {"command": "Hermes/bin/hermes.exe", "args": ["gateway"], "cwd": "Hermes/home"}})) == []
     bare = hearthside_preflight.agent_services(tools_with("hermes", {"autostart": "hermes gateway"}))[0]
     assert bare.cmd == ["hermes", "gateway"]                              # a bare name is left to the PATH
 
@@ -278,9 +274,9 @@ def test_hermes_key_is_checked_in_the_hermes_home_and_never_shown(fresh, monkeyp
         entry = {"env": {"HERMES_URL": f"http://127.0.0.1:{port}", "HERMES_API_KEY": ours},
                  "autostart": autostart or {"command": str(home / "bin" / "hermes.exe"), "args": ["gateway"], "cwd": str(home)}}
         tools = tools_with("hermes", entry)
-        cfg, (services, agents) = services_for(example_cfg(fresh))
-        agents = hearthside_preflight.agent_services(tools)
-        report = checks(hearthside_preflight.preflight(cfg, None, tools, None, services, agents, []))
+        cfg, (services, hermes_services) = services_for(example_cfg(fresh))
+        hermes_services = hearthside_preflight.agent_services(tools)
+        report = checks(hearthside_preflight.preflight(cfg, None, tools, None, services, hermes_services, []))
         assert good not in json.dumps(report)                            # the key itself never appears
         return report
 
@@ -308,41 +304,25 @@ def test_hermes_key_check_finds_the_default_home_without_an_autostart(fresh, mon
     tools = tools_with("hermes", {"env": {"HERMES_URL": f"http://127.0.0.1:{free_port()}",
                                           "HERMES_API_KEY": "fedcba9876543210fedcba9876543210"}})
     assert hearthside_preflight.hermes_checks(tools["mcpServers"]["hermes"], None)[0][:2] == ("warn", "hermes key")
-    monkeypatch.setenv("LOCALAPPDATA", str(fresh / "Elsewhere"))         # no Hermes home anywhere: nothing to compare
+    monkeypatch.setenv("HERMES_HOME", str(fresh / "NoHome"))             # an override with no .env: nothing to compare
     assert hearthside_preflight.hermes_checks(tools["mcpServers"]["hermes"], None) == []
 
 
-def test_the_paper_doll_row(fresh):
-    cfg = example_cfg(fresh)
-    models = fresh / "avatar" / "models"
-    install_model(models)                                                # her own model
-    hermes = tools_with("hermes", {"env": {"HERMES_URL": f"http://127.0.0.1:{free_port()}"}})
-    assert hearthside_preflight.paper_doll(cfg, None) == (None, None)                  # no agent, no doll: nothing to say
-    level, detail = hearthside_preflight.paper_doll(cfg, hermes)
-    assert level == "warn" and '"role": "agent"' in detail and "scripts.install" in detail
-    assert hearthside_preflight.paper_doll(cfg, {**hermes, "enabled": False}) == (None, None)    # the tool layer is off
-    install_model(models, "Host", role="agent")
-    assert hearthside_preflight.paper_doll(cfg, hermes) == ("ok", "Host · 1 motions — stands in for her helpers on the Use page")
-    assert hearthside_preflight.paper_doll(cfg, None)[1].endswith("shown beside her while a task agent is switched on (settings.json → tools)")
-    services, agents = hearthside_preflight.start_plan(cfg, hermes)
-    got = checks(hearthside_preflight.preflight(cfg, None, hermes, None, services, agents, []))
-    assert got["paper doll"][0] == "ok" and got["Live2D model"][1].startswith("Avatar (")      # the doll is not her body
-
-
-def test_the_shipped_mcp_servers_example_starts_the_helper_from_its_documented_home(fresh, monkeypatch):
-    """The "hermes" entry of config/mcp_servers.example.json, switched on: Hermes from its default home
-    (%LOCALAPPDATA%/hermes, no path to edit), through `python -m tools`; the key placeholder is named as not set yet."""
+def test_the_shipped_mcp_servers_example_starts_the_helper_without_a_windows_only_path(fresh, monkeypatch):
+    """The "hermes" entry of config/mcp_servers.example.json: `hermes gateway` from the PATH (the setup fills in
+    the installed path on this machine), through `python -m servers.hermes`; the key placeholder is named as not
+    set yet."""
     entry = json.loads((ROOT / "config" / "mcp_servers.example.json").read_text("utf-8"))["mcpServers"]["hermes"]
     assert entry["enabled"] is False and entry["kind"] == "agent"
-    assert entry["args"] == ["-m", "tools", "hermes"] and entry["cwd"] == "."
-    assert (ROOT / entry["cwd"] / "tools" / "hermes.py").is_file()
+    assert entry["args"] == ["-m", "servers.hermes"] and entry["cwd"] == "."
+    assert entry["autostart"] == {"command": "hermes", "args": ["gateway"]}
+    assert (ROOT / entry["cwd"] / "servers" / "hermes" / "__main__.py").is_file()
     tools = {"enabled": True, "mcpServers": {"hermes": {**entry, "enabled": True}}}
     monkeypatch.setenv("LOCALAPPDATA", str(fresh / "Local"))
-    agents = {a.name: a for a in hearthside_preflight.agent_services(tools)}
-    assert agents["hermes"].cmd == [str(fresh / "Local") + "/hermes/bin/hermes.exe", "gateway"]
-    assert agents["hermes"].cwd == str(fresh / "Local") + "/hermes"
-    assert agents["hermes"].health == "http://127.0.0.1:8642/health"
+    by_name = {a.name: a for a in hearthside_preflight.agent_services(tools)}
+    assert by_name["hermes"].cmd == ["hermes", "gateway"]
+    assert by_name["hermes"].cwd == str(ROOT)
+    assert by_name["hermes"].health == "http://127.0.0.1:8642/health"
     hermes_home_with(fresh / "Local" / "hermes", "0123456789abcdef0123456789abcdef")
-    rows = hearthside_preflight.hermes_checks(entry, agents["hermes"])
+    rows = hearthside_preflight.hermes_checks(entry, by_name["hermes"])
     assert rows[0][0] == "warn" and "not set yet" in rows[0][2]
-    assert hearthside_preflight.agents_switched_on(tools) and not hearthside_preflight.agents_switched_on({**tools, "enabled": False})

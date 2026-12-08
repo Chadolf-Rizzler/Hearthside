@@ -44,6 +44,23 @@ class ShippedSettingsTests(unittest.TestCase):
         self.assertFalse(cfg["onboarded"])
 
 
+class HerPortTests(unittest.TestCase):
+    """`python -m brain` by hand listens on settings.json's brain_port, not only on the launcher's variable."""
+
+    def test_a_port_comes_from_settings_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "config").mkdir()
+            (Path(tmp) / "config" / "settings.json").write_text(json.dumps({"brain_port": 5299}), "utf-8")
+            self.assertEqual(config.her_port("brain_port", 5202, Path(tmp)), 5299)
+
+    def test_a_missing_or_broken_file_keeps_the_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(config.her_port("brain_port", 5202, Path(tmp)), 5202)
+            (Path(tmp) / "config").mkdir()
+            (Path(tmp) / "config" / "settings.json").write_text("{ not json", "utf-8")
+            self.assertEqual(config.her_port("brain_port", 5202, Path(tmp)), 5202)
+
+
 class PageOpenerTests(unittest.TestCase):
     """The browser opens once, when speech answers. A first start after the setup can take longer than speech's 90 s
     start timeout (new environments spend a minute or more on their first imports): the page still opens then."""

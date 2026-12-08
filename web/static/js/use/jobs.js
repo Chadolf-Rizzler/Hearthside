@@ -1,4 +1,4 @@
-/* Hearthside — Use page: her helpers' jobs and their questions. One of the page's modules, loaded by use.js. */
+/* Hearthside — Use page: Hermes's jobs and its questions. One of the page's modules, loaded by use.js. */
 import { $, el, getJSON, postAction, shared, toast } from "./shared.js";
 import { bubbleNewLines } from "./bubbles.js";
 import { updateHelpTab } from "./chat.js";
@@ -8,7 +8,7 @@ import { renderToolDialogue } from "./tools-dialogue.js";
   const TERMINAL_JOB = { done: 1, failed: 1, stopped: 1 };
 export function scheduleToolPoll(ms) { clearTimeout(shared.toolTimer); shared.toolTimer = setTimeout(pollTools, ms); }
 
-  // ── her helpers' jobs and their questions (same rows, same actions, same /api/tools poll) ──
+  // ── Hermes's jobs and its questions (same rows, same actions, same /api/tools poll) ──
   const STATE_LABEL = { running: "working", waiting_question: "has a question",
                         done: "done", failed: "failed", stopped: "stopped" };
   const RECENT_S = 900;                        // a finished job stays on the card this long (the brain's own "recent" window)
@@ -68,7 +68,6 @@ export function scheduleToolPoll(ms) { clearTimeout(shared.toolTimer); shared.to
       const d = await getJSON("/api/tools");
       const servers = Object.values(d.servers || {});
       const enabled = !!d.enabled && servers.some((s) => s.enabled);
-      const agents = !!d.enabled && servers.some((s) => s.enabled && s.kind === "agent");
       const entries = d.dialogue || [];
       shared.toolCard.hidden = !enabled && !entries.length;
       const down = servers.some((s) => s.enabled && s.connected && s.health && s.health.ok === false);
@@ -76,10 +75,6 @@ export function scheduleToolPoll(ms) { clearTimeout(shared.toolTimer); shared.to
       shared.toolDot.className = "dot " + (down ? "err" : up ? "ok" : enabled ? "warn" : "");
       renderToolDialogue(entries);
       renderJobsCard(d);
-      // a job still running = a helper is working for her right now: the doll "thinks" meanwhile
-      shared.agentBusy = (d.jobs || []).some((j) => j && !TERMINAL_JOB[j.state] && j.state !== "pending");
-      shared.avatar.setAgentVisible(agents);
-      shared.avatar.setAgentBase(shared.agentBusy ? "working" : "idle");
       bubbleNewLines(entries);
       updateHelpTab();
     } catch (_) { /* the brain or the gateway is busy; try again later */ }

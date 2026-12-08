@@ -163,14 +163,26 @@ def _send(http, method, url, addresses, **kwargs):
 
 # ── The request's shape and the metering of its answer: role parameters, the body, the server's own counts.
 LLM = "llm"
+ROLE_ORDER = ("surface", "deep", "reflection", "memory_write")
 
 
-def role_config(config, model_name, role, *, max_tokens=None, thinking_tokens=None):
+def provider_for(config, role):
+    """The provider that serves one role: its own (llm "providers" → role), else the section's default."""
+    providers = config.get("providers") if isinstance(config.get("providers"), dict) else {}
+    own = providers.get(role) if isinstance(providers.get(role), dict) else None
+    models = own.get("models") if own and isinstance(own.get("models"), list) else None
+    return {"base_url": (own.get("base_url") if own else None) or config.get("base_url") or DEFAULT_URL,
+            "api_key": ((own.get("api_key") or "") if own else (config.get("api_key") or "")),
+            "models": models if models is not None else (config.get("models") or [])}
+
+
+def role_config(config, model_name, role, *, max_tokens=None, thinking_tokens=None, provider=None):
     """Per-role parameters for an offered model (the shape the role manager and the client read)."""
     role = "memory_write" if role == "memory_extraction" else role
     if role not in ROLES or not isinstance(model_name, str) or not model_name:
         raise ValueError("Unknown role, or this server does not list that model (detect models first)")
-    entry = next((m for m in (config.get("models") or []) if m["name"] == model_name), None)
+    provider = provider or provider_for(config, role)
+    entry = next((m for m in (provider.get("models") or []) if m["name"] == model_name), None)
     if entry is None:
         raise ValueError("Unknown role, or this server does not list that model (detect models first)")
     answer = ANSWER_TOKENS[role] if max_tokens is None else max_tokens
@@ -184,7 +196,8 @@ def role_config(config, model_name, role, *, max_tokens=None, thinking_tokens=No
     return {**options, "transport": LLM, "model_id": model_name, "api_model": model_name,
             "canonical_slug": model_name, "provider_tag": LLM, "provider_name": "OpenAI-compatible server",
             "role": role, "max_tokens": answer, "reasoning": None, "reasoning_enabled": False,
-            "mandatory_reasoning": False, "base_url": config.get("base_url") or DEFAULT_URL,
+            "mandatory_reasoning": False, "base_url": provider["base_url"] or DEFAULT_URL,
+            "api_key": provider.get("api_key") or "",
             "supported_parameters": [], "structured_outputs_advertised": False}
 
 

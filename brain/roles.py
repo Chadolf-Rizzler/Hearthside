@@ -14,8 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from memory.extraction import parse_isolated_facts
-from brain.llm import LLM, ROLES, role_config
-from brain.llm_client import LLMClient, load_config, save_config, saved_key
+from brain.llm import LLM, ROLES, ROLE_ORDER, provider_for, role_config
+from brain.llm_client import LLMClient, SECTION, load_config, save_config, saved_key
 from brain.llm_client import (
     KEY_REFUSED,
     _KEY_RE,
@@ -27,6 +27,7 @@ from brain.llm import base_url
 from brain.llm import LLMError
 from memory.store import _write
 from hearthside import config as data_paths
+from hearthside.config import read_section
 
 
 DEFAULT_NAMES = {"surface": "DEFAULT_SURFACE_MODEL", "deep": "DEFAULT_DEEP_MODEL",
@@ -49,26 +50,28 @@ class RoleManager:
         self.lock = threading.RLock()
         self.options = {}
         self._registrations = {}
-        for role in ROLES:
-            choices = {}
-            for row in self.config["models"]:
-                choices[row["name"]] = self._option(role, row)
-            self.options[role] = choices
+        for role in ROLE_ORDER:
+            self.options[role] = self._choices(role)
         self.selections = self._initial(self.config.get("selections") or {})
         self.ctx.available_models.update(self._registrations)
         self._apply(self.selections)
 
     # ------------------------------------------------------------- options
+    def _choices(self, role):
+        """The models served to one role: its own provider's list, or the section's default."""
+        return {row["name"]: self._option(role, row) for row in provider_for(self.config, role)["models"]}
+
     def _option(self, role, row):
         name = row["name"]
+        provider = provider_for(self.config, role)
         bits = []
         if row.get("parameter_size"):
             bits.append(str(row["parameter_size"]))
         if row.get("quantization"):
             bits.append(str(row["quantization"]))
-        description = f"Runs on {self.config['base_url']}." + (" " + " · ".join(bits) + "." if bits else "")
+        description = f"Runs on {provider['base_url']}." + (" " + " · ".join(bits) + "." if bits else "")
         item = {"key": name, "name": name, "description": description, "transport": LLM,
-                "config": role_config(self.config, name, role)}
+                "config": role_config(self.config, name, role, provider=provider)}
         if role != "memory_write":
             self._registrations[name] = {"name": name, "description": description, "provider": LLM,
                                           "model": name, "_role_config": item["config"]}
@@ -78,7 +81,11 @@ class RoleManager:
         if not isinstance(selections, dict) or set(selections) != set(ROLES):
             raise ValueError("Select all four model roles")
         for role, name in selections.items():
-            if not isinstance(name, str) or name not in self.options[role]:
+            if not isinstance(name, str):
+                raise ValueError("Select only the listed models for each role")
+            if name == "" and not self.options[role]:
+                continue        # a role whose provider lists nothing yet stays unset
+            if name not in self.options[role]:
                 raise ValueError("Select only the listed models for each role")
 
     def _initial(self, selections):
@@ -113,22 +120,20 @@ class RoleManager:
             return {"ok": True, "selections": copy.deepcopy(self.selections), "options": options,
                     "transport": LLM, "base_url": self.config["base_url"], "models": self.config["models"]}
 
+    def _reload(self):
+        """Re-read config/settings.json "llm" and rebuild every role's options from its provider."""
+        self.config = load_config(self.root)
+        for key in list(self._registrations):
+            self._registrations.pop(key, None)
+            self.ctx.available_models.pop(key, None)
+        self.options = {role: self._choices(role) for role in ROLE_ORDER}
+        self.ctx.available_models.update(self._registrations)
+
     def reload_models(self):
         """Re-read config/settings.json "llm" (after a detect) and swap the role options; a selected model that vanished
-        falls back to the first model the server lists."""
+        falls back to the first model its provider lists."""
         with self.lock:
-            self.config = load_config(self.root)
-            for role in ROLES:
-                for key in list(self.options[role]):
-                    self._registrations.pop(key, None)
-                    self.ctx.available_models.pop(key, None)
-            self.options = {}
-            for role in ROLES:
-                choices = {}
-                for row in self.config["models"]:
-                    choices[row["name"]] = self._option(role, row)
-                self.options[role] = choices
-            self.ctx.available_models.update(self._registrations)
+            self._reload()
             selections = self._initial(self.selections)
             if selections != self.selections:
                 document = copy.deepcopy(self.config)
@@ -138,22 +143,28 @@ class RoleManager:
             self._apply(selections)
             return self.get()
 
-    def ensure_models(self, names):
-        """A model name typed by hand — a server may list nothing at /models — joins config/settings.json "llm"."""
+    def ensure_models(self, names, role=None):
+        """A model name typed by hand — a server may list nothing at /models — joins the provider that serves `role`
+        (or the section's default models when the role has no provider of its own)."""
         with self.lock:
-            known = {row["name"] for row in self.config["models"]}
+            own = role is not None and isinstance(self.config.get("providers"), dict) \
+                and isinstance(self.config["providers"].get(role), dict)
+            provider = provider_for(self.config, role) if role is not None else None
+            known = {row["name"] for row in (provider["models"] if provider else self.config["models"])}
             added = sorted({name.strip() for name in names
                             if isinstance(name, str) and name.strip() and name.strip() not in known})
             if not added:
                 return
             document = copy.deepcopy(self.config)
-            document["models"] = sorted(document["models"] + [{"name": name} for name in added],
-                                        key=lambda row: row["name"])
+            rows = sorted([*(provider["models"] if provider else document["models"]),
+                           *({"name": name} for name in added)], key=lambda row: row["name"])
+            if own:
+                document["providers"][role]["models"] = rows
+            else:
+                document["models"] = rows if provider else sorted(
+                    document["models"] + [{"name": name} for name in added], key=lambda row: row["name"])
             save_config(self.root, document)
-            self.config = load_config(self.root)
-            for role in ROLES:
-                for name in added:
-                    self.options[role][name] = self._option(role, {"name": name})
+            self._reload()
 
     def _requests_in_flight(self):
         rows = getattr(self.meter, "active_requests", None)
@@ -247,8 +258,9 @@ class _RoleWiring:
             observer(event)
 
     def client(self, config=None):
-        return LLMClient(self.ctx.http, self.before, self.after, base_url=(config or self.manager.config)["base_url"],
-                          api_key=saved_key(), event_sink=self.event_sink)
+        config = config or self.manager.config
+        return LLMClient(self.ctx.http, self.before, self.after, base_url=config["base_url"],
+                          api_key=config.get("api_key") or "", event_sink=self.event_sink)
 
     def metadata(self, phase, parts=None):
         return {"phase": phase, "turn_id": (parts or {}).get("_f_turn_id", getattr(self.local, "turn_id", ""))}
@@ -353,9 +365,16 @@ def _status(ctx, probe=True):
     """The address, the models listed, is it up (probed unless asked not to), is a key saved: never the key."""
     manager = ctx.role_manager
     config = manager.config if manager is not None else load_config(ctx.root)
+    selections = manager.selections if manager is not None else (config.get("selections") or {})
+    roles = {}
+    for role in ROLE_ORDER:
+        provider = provider_for(config, role)
+        roles[role] = {"base_url": provider["base_url"], "key_saved": bool(provider["api_key"]),
+                       "model": selections.get(role) or "",
+                       "models": [row["name"] for row in provider["models"]]}
     out = {"ok": True, "base_url": config["base_url"], "models": config["models"],
            "detected_at": config.get("detected_at"), "key_saved": bool(saved_key()),
-           "reachable": None, "error": None, "in_use": _in_use(manager)}
+           "reachable": None, "error": None, "in_use": _in_use(manager), "roles": roles}
     if probe:
         try:
             discover(ctx.http, config["base_url"], saved_key(), timeout=(2, 4))
@@ -380,8 +399,12 @@ def _ensure_roles(ctx):
 
 
 def _detect(ctx, value):
-    """Probe an address, keep it (and a new key) either way, refresh the role options; returns the status."""
+    """Probe an address, keep it (and a new key) either way, refresh the role options; returns the status.
+    With `role`, only that role's provider (its own address, key and models) is written."""
     root = ctx.root
+    role = value.get("role")
+    if role is not None and role not in ROLES:
+        raise ValueError("Unknown model role.")
     base = base_url(value.get("base_url"))
     new_key = str(value.get("api_key") or "").strip()
     if new_key and not _KEY_RE.fullmatch(new_key):
@@ -396,12 +419,27 @@ def _detect(ctx, value):
         reachable, detail = False, str(error)[:160]
     except Exception:
         reachable, detail = False, "nothing answers there"
-    current = load_config(root)
+    current = read_section(SECTION, root) or {}
     if new_key:
         save_key(root, new_key)
-    save_config(root, {"base_url": base, "models": merged_models(current["models"], models),
-                       "selections": current.get("selections") or {},
-                       "detected_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    if role is None:
+        document = {**current, "base_url": base,
+                    "models": merged_models(load_config(root)["models"], models),
+                    "selections": current.get("selections") or {},
+                    "detected_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    else:
+        # One provider per role: its own models and key, the section's default untouched.
+        providers = current.get("providers") if isinstance(current.get("providers"), dict) else {}
+        existing = providers.get(role) if isinstance(providers.get(role), dict) else {}
+        entry = {"base_url": base,
+                 "models": merged_models([m for m in (existing.get("models") or []) if isinstance(m, dict)], models),
+                 "detected_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        provider_key = new_key or str(existing.get("api_key") or "")
+        if provider_key:
+            entry["api_key"] = provider_key
+        providers[role] = entry
+        document = {**current, "providers": providers}
+    save_config(root, document)
     _ensure_roles(ctx)              # the section exists from here on: the roles can be installed now
     manager = ctx.role_manager
     if manager is not None:
@@ -412,7 +450,8 @@ def _detect(ctx, value):
 
 
 def _use(ctx, value):
-    """Validate a selection (one model for all four roles, or one per role), then set it."""
+    """Validate a selection (one model for all four roles, or one per role, leaving the other roles as they are),
+    then set it."""
     manager = ctx.role_manager
     model = value.get("model")
     roles = value.get("roles") if isinstance(value.get("roles"), dict) else {}
@@ -420,17 +459,26 @@ def _use(ctx, value):
     force = value.get("force", False)
     if not isinstance(force, bool):
         raise ValueError("force must be true or false.")
-    selections = {}
-    for role in ROLES:
-        name = roles.get(role, model)
-        if not isinstance(name, str) or not name.strip():
+    if roles:
+        unknown = sorted(set(roles) - ROLES)
+        if unknown:
+            raise ValueError("Unknown model role: " + ", ".join(unknown) + ".")
+        targets = dict(roles)
+    else:
+        if not isinstance(model, str) or not model.strip():
             raise ValueError("Pick a listed model (one for all four roles, or one per role).")
-        selections[role] = name.strip()
-    # a name typed by hand (a server that lists nothing at /models) joins the configuration first
-    manager.ensure_models(selections.values())
-    for role, name in selections.items():
+        targets = {role: model for role in ROLES}
+    for role, name in targets.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Pick a listed model for every role you change.")
+        # a name typed by hand (a server that lists nothing at /models) joins that role's provider first
+        manager.ensure_models([name], role)
+    selections = dict(manager.selections)
+    for role, name in targets.items():
+        name = name.strip()
         if name not in manager.options[role]:
             raise ValueError(f"{name} is not a listed model for the {role} role — detect models first.")
+        selections[role] = name
     return manager.set(selections, force=True) if force else manager.set(selections)
 
 

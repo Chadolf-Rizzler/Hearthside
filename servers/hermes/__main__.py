@@ -1,4 +1,4 @@
-"""The MCP tools every agent bridge exposes: ask / status / answer / stop, plus health (is the agent up?)."""
+"""Hermes's MCP tools: ask / status / answer / stop, plus health (is Hermes up?)."""
 
 
 from __future__ import annotations
@@ -10,8 +10,9 @@ import time
 
 from mcp.server.fastmcp import FastMCP
 
-from tools.hermes import ADAPTERS
-from tools.bridge import JobStore
+from hearthside.config import HERMES
+from servers.hermes.adapter import HermesAdapter
+from servers.hermes.bridge import JobStore
 
 
 def _dump(doc) -> str:
@@ -107,7 +108,7 @@ def _describe(server, label, tools):
 
 def build_server(adapter, store: JobStore | None = None, settle_s: float = 1.5) -> FastMCP:
     store = store or JobStore()
-    server = FastMCP(f"hearthside-agents-{adapter.name}")
+    server = FastMCP(f"hearthside-{adapter.name}")
     tools = [_ask_tool(server, store, adapter, settle_s), _status_tool(server, store),
              _answer_tool(server, store, adapter), _stop_tool(server, store, adapter),
              _health_tool(server, adapter)]
@@ -116,16 +117,17 @@ def build_server(adapter, store: JobStore | None = None, settle_s: float = 1.5) 
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="tools",
-                                     description="Expose a personal agent to Hearthside as MCP tools.")
-    parser.add_argument("agent", choices=sorted(ADAPTERS), help="which agent this bridge talks to")
+    parser = argparse.ArgumentParser(prog="servers.hermes",
+                                     description="Expose Hermes to Hearthside as MCP tools.")
+    parser.add_argument("agent", nargs="?", default=HERMES, choices=[HERMES],
+                        help="the one agent this bridge talks to (hermes)")
     parser.add_argument("--settle", type=float, default=1.5,
                         help="seconds `ask` waits for an immediate failure before returning (default 1.5)")
     parser.add_argument("--timeout", type=float, default=900.0,
                         help="seconds a job may run before it is marked failed (default 900)")
     args = parser.parse_args(argv)
-    adapter = ADAPTERS[args.agent](timeout_s=args.timeout)
-    print(f"[hearthside-agents] {args.agent} bridge → {adapter.base}", file=sys.stderr, flush=True)
+    adapter = HermesAdapter(timeout_s=args.timeout)
+    print(f"[hermes] bridge → {adapter.base}", file=sys.stderr, flush=True)
     build_server(adapter, settle_s=args.settle).run(transport="stdio")
     return 0
 

@@ -1,5 +1,5 @@
-"""The tools bridge — the Hermes adapter against a fake Hermes server, plus one real MCP
-stdio round trip through `python -m tools hermes`."""
+"""The Hermes bridge — its adapter against a fake Hermes server, plus one real MCP
+stdio round trip through `python -m servers.hermes`."""
 from __future__ import annotations
 
 import asyncio
@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 
 from tests._agent_fakes import KEY, FakeHermes
-from tools.hermes import HermesAdapter
-from tools.bridge import Job, JobStore
-from tools.bridge import iter_sse
+from servers.hermes.adapter import HermesAdapter
+from servers.hermes.bridge import Job, JobStore
+from servers.hermes.bridge import iter_sse
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGE = ROOT
@@ -54,7 +54,7 @@ def test_hermes_simple_task_reports_result(hermes):
     kinds = [e["kind"] for e in job.events]
     assert "progress" in kinds and kinds[-1] == "done"
     assert any("terminal" in e["text"] for e in job.events if e["kind"] == "progress")
-    # "started" is the bridge's own step (internal: no bubble on the paper doll); Hermes's tool steps are its own
+    # "started" is the bridge's own step (internal: no speech bubble on the Use page); Hermes's tool steps are its own
     assert all(bool(e.get("internal")) == (e["text"] == "started") for e in job.events if e["kind"] == "progress")
     snap = job.snapshot(cursor=0)
     assert snap["job"] == job.id and snap["cursor"] == len(job.events)
@@ -142,7 +142,7 @@ def test_hermes_health_reports_online_and_bad_key(hermes):
 
 
 def test_hermes_surface_helpers_pick_the_content_tab_and_find_the_devtools_port(tmp_path):
-    from tools import hermes as hermes_mod
+    from servers.hermes import adapter as hermes_mod
     targets = [{"type": "page", "url": "about:blank", "id": "a"},
                {"type": "page", "url": "https://www.google.com/maps/search/hot+pot", "id": "b"},
                {"type": "page", "url": "https://example.com/", "id": "c"},
@@ -221,7 +221,7 @@ def test_mcp_stdio_roundtrip(hermes):
     from mcp.client.stdio import stdio_client
 
     env = {**os.environ, "HERMES_URL": hermes.base, "HERMES_API_KEY": KEY, "PYTHONIOENCODING": "utf-8"}
-    params = StdioServerParameters(command=sys.executable, args=["-m", "tools", "hermes", "--settle", "0.2"],
+    params = StdioServerParameters(command=sys.executable, args=["-m", "servers.hermes", "--settle", "0.2"],
                                    env=env, cwd=str(BRIDGE))
 
     async def scenario():

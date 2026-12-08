@@ -68,7 +68,7 @@ def _clerk_prompt(tools, user: str, proactive: bool = False) -> str:
              "or answered something that was pending, and turn her decision into tool calls. You decide nothing; you record.",
              "Available tools:"]
     for server, _scfg, tool in tools:
-        if tool["name"] in AGENT_SYSTEM_TOOLS and hub.is_agent_server(_scfg, hub.HUB.tools.get(server)):
+        if tool["name"] in AGENT_SYSTEM_TOOLS and hub.is_hermes_server(server):
             continue            # status / health are the brain's plumbing, not something she "uses"
         schema = json.dumps(tool.get("schema") or {}, ensure_ascii=False, separators=(",", ":"))
         if len(schema) > 500:
@@ -208,7 +208,7 @@ def _run_call(call, turn_id, user_text, prev_text, by_name, limits, outcome, rep
         _log_event(turn_id, server, tool["name"], arguments, False,
                    f"refused: quote not in the user's words ({str(call.get('quote'))[:60]!r})", 0, "refused")
         return
-    agent = hub.is_agent_server(scfg, hub.HUB.tools.get(server))
+    agent = hub.is_hermes_server(server)
     if agent and (tool["name"] in ("answer", "stop") or tool["name"] in AGENT_SYSTEM_TOOLS):
         return   # job control goes through `answers`; status/health are the brain's own plumbing
     if tool["name"] == "ask" and agent and not _await_agent(server, scfg, tool, arguments, turn_id, outcome,
@@ -376,22 +376,21 @@ def capability_block(voice: str = "self") -> str | None:
     by_server = {}
     for server, scfg, tool in tools:
         by_server.setdefault(server, (scfg, []))[1].append(tool)
-    lines = ["[Her tools]" if third else "[Your tools]", f"A few things that can run errands for {user} have turned up:"]
-    lines.extend(_server_line(server, scfg, stools, user, she) for server, (scfg, stools) in by_server.items())
+    lines = ["[Her tools]" if third else "[Your tools]", f"What can run errands for {user}:"]
+    lines.extend(_server_line(server, stools, user, she) for server, (scfg, stools) in by_server.items())
     lines.extend(_usage_rules(third, user, she))
     lines.extend(_job_lines(user, she))
     return "\n".join(lines)
 
 
-def _server_line(server, scfg, stools, user, she) -> str:
+def _server_line(server, stools, user, she) -> str:
     """One enabled server in her words: what it is for, and whether it can be reached right now."""
-    note = str(scfg.get("persona_note") or "").strip().replace("{user_name}", user)
-    if not hub.is_agent_server(scfg, stools):
+    if not hub.is_hermes_server(server):
         names = ", ".join(t["name"] for t in stools[:8])
-        return f"- {server}: {note or 'a set of small tools you can use directly'} ({names})"
-    default = (f"a helper program that runs errands for {she}: it can search the web, look at {user}'s computer screen, read his mail and write drafts, "
-               f"order food online — hand it the task and it reports back when it is done.")
-    line = f"- {server}: {note or default}"
+        return f"- {server}: a set of small tools you can use directly ({names})"
+    default = (f"Hermes, the one helper program that runs errands for {she}: he can search the web, look at {user}'s computer screen, read his mail and write drafts, "
+               f"order food online — hand him the task and he reports back when he is done.")
+    line = f"- {server}: {default}"
     record = _HEALTH.get(server)
     if record and record.get("ok") is False:
         line += (f" (note: it cannot be reached right now — {hub._health_note(record)}. {she} must not agree to use it; "

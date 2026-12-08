@@ -15,7 +15,8 @@ import time
 from pathlib import Path
 
 from tools import config
-from tools.config import AGENT_TOOLS, HEARTHSIDE as _HEARTHSIDE, _AUTOSTART, _HEALTH
+from tools.config import HEARTHSIDE as _HEARTHSIDE, _AUTOSTART, _HEALTH
+from hearthside.config import HERMES
 from hearthside import paths
 from hearthside.platform_compat import expand_vars as _expand_vars     # the launcher's own expansion
 
@@ -23,11 +24,9 @@ from hearthside.platform_compat import expand_vars as _expand_vars     # the lau
 _connect_fail_until = {}          # server -> monotonic time before which we do not retry connecting
 
 
-def is_agent_server(scfg: dict, tools=None) -> bool:
-    if (scfg or {}).get("kind") == "agent":
-        return True
-    names = {t["name"] for t in (tools or [])}
-    return AGENT_TOOLS <= names
+def is_hermes_server(name: str) -> bool:
+    """The one personal task agent: config/mcp_servers.json's "hermes" entry, nothing else."""
+    return name == HERMES
 
 
 class _Hub:
@@ -347,15 +346,15 @@ def _health_note(record) -> str:
 
 
 def agent_health(name: str):
-    """Last known health of an agent server (None when never probed or not an agent)."""
+    """Last known health of Hermes's bridge (None when never probed, or not Hermes)."""
     return _HEALTH.get(name)
 
 
 def probe_health(name: str, scfg: dict | None = None, force: bool = False):
-    """Ask the bridge whether the agent behind it is really up (its `health` tool), cached for
+    """Ask the bridge whether Hermes is really up (its `health` tool), cached for
     _HEALTH_TTL seconds unless forced; None for servers without a health tool. Never raises."""
     tools = HUB.tools.get(name) or []
-    if not any(t.get("name") == "health" for t in tools):
+    if not is_hermes_server(name) or not any(t.get("name") == "health" for t in tools):
         return None
     if scfg is None:
         scfg = (config._config().get("mcpServers") or {}).get(name) or {}
@@ -402,8 +401,8 @@ def _ensure_health_thread():
 
 
 def _health_loop():
-    """Every _HEALTH_TTL seconds: connect the enabled servers and probe the agents, so the setup health
-    and her capability block know an agent is down before anyone asks it for something."""
+    """Every _HEALTH_TTL seconds: connect the enabled servers and probe Hermes, so the setup health
+    and her capability block know he is down before anyone asks him for something."""
     while True:
         try:
             cfg = config._config()

@@ -1,4 +1,4 @@
-"""Her voice, her Live2D model and the paper doll: file checks only."""
+"""Her voice and her Live2D model: file checks only."""
 
 
 import json
@@ -114,34 +114,57 @@ def voice_checks(cfg, services):
 
 
 # ── The pre-flight checks of this machine: model server, clock, GPUs, models.
+MODEL_ROLES = ('surface', 'deep', 'reflection', 'memory_write')
+
+
 def llm_checks():
-    """[(level, name, detail)] for her one model server: config/settings.json's model server address answers and lists the models
-    the four roles use. A model typed by hand that the server does not list is a warning, not an error."""
+    """[(level, name, detail)] for her model servers: each role's provider answers and lists the model that role
+    uses. A model typed by hand that its server does not list is a warning, not an error."""
     try:
         doc = read_section('llm', state.ROOT)
         if doc is None:
             raise ValueError('no llm section')
     except Exception:
         return [('warn', 'Model server', 'no model server is set up yet — config/settings.json → llm')]
-    base = str(doc.get('base_url') or '').strip().rstrip('/')
-    if not base:
-        return [('err', 'Model server', 'config/settings.json has no model server address — config/settings.json → llm')]
+    default = str(doc.get('base_url') or '').strip().rstrip('/')
+    providers = doc.get('providers') if isinstance(doc.get('providers'), dict) else {}
     selections = doc.get('selections') if isinstance(doc.get('selections'), dict) else {}
-    try:
-        with urlopen(base + '/models', timeout=5) as response:
-            listed = {str(m.get('id')) for m in json.loads(response.read()).get('data') or [] if isinstance(m, dict)}
-    except HTTPError as error:
-        if error.code in (401, 403):
-            return [('warn', 'Model server', f'{base} answers and asks for its API key (enter it in config/settings.json → llm)')]
-        return [('warn', 'Model server', f'answers at {base} (HTTP {error.code}); its models cannot be listed from here')]
-    except Exception:
-        return [('err', 'Model server', f'not answering at {base} — start it (or fix its address in config/settings.json → llm)')]
-    out = [('ok', 'Model server', f'answers at {base}')]
-    for role, model in sorted(selections.items()):
-        if not model:
+
+    def base_of(role):
+        entry = providers.get(role) if isinstance(providers.get(role), dict) else {}
+        return str(entry.get('base_url') or '').strip().rstrip('/') or default
+
+    # one row per provider, labelled with the roles it serves
+    roles_by_base = {}
+    for role in MODEL_ROLES:
+        base = base_of(role)
+        if base:
+            roles_by_base.setdefault(base, []).append(role)
+    bases = list(roles_by_base)
+    if not bases:
+        return [('err', 'Model server', 'config/settings.json has no model server address — config/settings.json → llm')]
+    out, listed = [], {}
+    for base in bases:
+        name = 'Model server' if len(bases) == 1 else f'LLM · {", ".join(roles_by_base[base])}'
+        try:
+            with urlopen(base + '/models', timeout=5) as response:
+                listed[base] = {str(m.get('id')) for m in json.loads(response.read()).get('data') or []
+                                if isinstance(m, dict)}
+            out.append(('ok', name, f'answers at {base}'))
+        except HTTPError as error:
+            if error.code in (401, 403):
+                out.append(('warn', name, f'{base} answers and asks for its API key (enter it in config/settings.json → llm)'))
+            else:
+                out.append(('warn', name, f'answers at {base} (HTTP {error.code}); its models cannot be listed from here'))
+        except Exception:
+            out.append(('err', name, f'not answering at {base} — start it (or fix its address in config/settings.json → llm)'))
+    for role in MODEL_ROLES:
+        model = selections.get(role)
+        names = listed.get(base_of(role))
+        if not model or names is None:
             continue
-        out.append(('ok', f'Model · {role}', str(model)) if model in listed else
-                   ('warn', f'Model · {role}', f'{model} is not listed by the server (a name typed by hand is fine)'))
+        out.append(('ok', f'Model · {role}', str(model)) if model in names else
+                   ('warn', f'Model · {role}', f'{model} is not listed by its server (a name typed by hand is fine)'))
     return out
 
 
@@ -258,12 +281,11 @@ def start_failure(svc):
 
 
 def brain_caveat():
-    """What keeps a running brain from answering ('' when nothing): the model server down or without a model a role
-    needs. Read again each time (settings.json changes under the launcher as she runs)."""
-    for level, name, detail in llm_checks():
-        if level == 'err':
-            return ('the model server: ' if name == 'Model server' else name + ': ') + detail
-    return ''
+    """What keeps a running brain from answering ('' when nothing): a provider down or without a model a role needs.
+    Read again each time (settings.json changes under the launcher as she runs)."""
+    problems = [(name, detail) for level, name, detail in llm_checks() if level == 'err']
+    return ' · '.join(f'the model server: {detail}' if name == 'Model server' else f'{name}: {detail}'
+                      for name, detail in problems)
 
 
 # ── One process of the stack, and the log watcher that feeds its row.

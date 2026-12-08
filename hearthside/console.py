@@ -119,8 +119,9 @@ class Dashboard(threading.Thread):
             text = ('stopped the previous instance: ' + ', '.join(sorted(set(grace.values())))) if grace else 'no previous instance running'
             rows.append((f"  {dot('ok')} grace            {text}", f'  * grace            {text}'))
         services = st.get('services', [])
-        groups = (('Services', [s for s in services if s.kind == 'service']),
-                  ('Core', [s for s in services if s.kind == 'core']))
+        # tts is one of her core components: it stays with the embedder, the brain and speech, never apart
+        groups = (('Services', [s for s in services if s.kind != 'core' and s.name != 'tts']),
+                  ('Core', [s for s in services if s.kind == 'core' or s.name == 'tts']))
         for title, items in groups:
             if not items:
                 continue
@@ -128,6 +129,12 @@ class Dashboard(threading.Thread):
             for svc in items:
                 marker, _level, desc = svc.light(self.frame)
                 rows.append((f"  {marker} {pad(fit(svc.name, 16), 16)} {fit(desc, width - 23)}", f'  * {svc.name} {desc}'))
+        llm = st.get('llm') or []
+        if llm:
+            rows.append((f" {BOLD}LLM{RESET}", ' LLM'))
+            for level, name, detail in llm:
+                rows.append((f"  {dot(level)} {pad(fit(name, 20), 20)} {fit(detail, width - 27)}",
+                             f'  * {name} {detail}'))
         rows.append(('', ''))
         where = os.path.join('data', 'logs', '<name>.log')
         rows.append((f" {DIM}Ctrl+C stops everything started here · full output: {where} · spinning = launching or working{RESET}", ''))
@@ -149,6 +156,8 @@ def plain_summary(screen):
     for svc in screen.get('services', []):
         _marker, level, desc = svc.light(0)
         lines.append(f"  [{level}] {svc.name}: {desc}")
+    for level, name, detail in screen.get('llm') or []:
+        lines.append(f"  [{level}] {name}: {detail}")
     return '\n'.join(lines)
 
 

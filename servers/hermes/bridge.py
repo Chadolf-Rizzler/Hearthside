@@ -43,7 +43,7 @@ STATES = ("running", "waiting_approval", "waiting_question") + TERMINAL
 
 
 class Job:
-    """One delegated task. Adapters append events; the brain reads snapshots by cursor."""
+    """One delegated task. The bridge appends events; the brain reads snapshots by cursor."""
 
     def __init__(self, agent: str, task: str, context: str = ""):
         self.id = uuid.uuid4().hex[:8]
@@ -74,7 +74,7 @@ class Job:
 
     def note(self, text: str, **extra) -> dict:
         """A progress step of the bridge's own, not something the agent said or did: `internal` keeps it
-        in the transcript but off the paper doll's speech bubbles."""
+        in the transcript but off the Use page's speech bubbles."""
         return self.add("progress", text, internal=True, **extra)
 
     def set_pending(self, kind: str, ident: str, text: str, **extra) -> dict:
@@ -181,28 +181,7 @@ class JobStore:
             return [self.jobs[j] for j in self.order if j in self.jobs]
 
 
-# ── Adapter contract: one agent's own API, translated into job events.
-class Adapter:
-    name = "agent"
-
-    def run(self, job: Job) -> None:
-        """Blocking: start the task and follow it until the job reaches a terminal state
-        (or parks it as waiting_* and keeps following). Runs in a worker thread."""
-        raise NotImplementedError
-
-    def answer(self, job: Job, text: str = "", approval_id: str = "", approved: bool = True) -> str:
-        """Resolve a pending approval/question, or continue the conversation with `text`."""
-        raise NotImplementedError
-
-    def stop(self, job: Job) -> str:
-        raise NotImplementedError
-
-    def health(self) -> dict:
-        """Is the agent itself up and talking to us? {"ok", "reason", "detail", "url", "version"}; reason is
-        ok / unreachable / timeout / unauthorized / http_error / error (Hermes adds "refused"). Never raises."""
-        raise NotImplementedError
-
-
+# ── Hermes's own API, translated into job events (see servers/hermes/adapter.py).
 def probe(client: httpx.Client, url: str, headers: dict | None = None, timeout_s: float = 3.0):
     """One GET for a health probe: ("ok", response) or (reason, one-line detail). Never raises."""
     try:

@@ -456,12 +456,6 @@ select option, select optgroup { background: #241627; color: var(--pearl); }
   left: 12px; background: rgba(26, 13, 24, .88);
   border-right: 1px solid rgba(245, 235, 228, .22); border-bottom: 1px solid rgba(245, 235, 228, .22);
 }
-.bubble.agent {
-  background: #f4dcc3; color: #4a2f1d; border: 1px solid #d9b592; border-bottom-right-radius: 4px;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
-}
-.bubble.agent .who { color: #a5562f; }
-.bubble.agent::after { right: 12px; background: #f4dcc3; border-right: 1px solid #d9b592; border-bottom: 1px solid #d9b592; }
 .stage-topbar {
   position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; align-items: center;
 }

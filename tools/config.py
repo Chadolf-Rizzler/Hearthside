@@ -15,7 +15,6 @@ from hearthside import config
 HEARTHSIDE = paths.ROOT
 SECTION = "tools"       # in config/settings.json
 
-AGENT_TOOLS = frozenset({"ask", "status", "answer", "stop"})
 TERMINAL = ("done", "failed", "stopped")
 _STATE_NAMES = {"running": "running", "waiting_approval": "waiting for approval", "waiting_question": "waiting for his answer",
                 "done": "done", "failed": "failed", "stopped": "stopped"}
@@ -27,18 +26,19 @@ _HEALTH = {}                      # server -> {"ok", "reason", "detail", "versio
 _AUTOSTART = {}                   # server -> {"attempts", "last", "proc", "cmd", "started_at", "error"}  (see tools_autostart)
 _RELAY_QUEUE = deque()            # (note, context, reply_lang, attempts, key, tag) waiting for a quiet moment
 _DELIVERIES = []                  # relay turns started and not yet known to be spoken (see tools_relay)
-_DIALOGUE = deque(maxlen=200)     # the tool dialogue: what she told her helpers and what they said back (Use page)
+_DIALOGUE = deque(maxlen=200)     # the tool dialogue: what she told her helper and what it said back (Use page)
 
 _ctx = None                       # the brain's AppContext, set by tools.routes.register_tools
 
 
-# ── The "tools" section of config/settings.json: enabled servers, clerk role and limits.
+# ── The tool layer's config: settings.json → tools (switch, clerk role, limits) and config/mcp_servers.json
+# (the servers themselves), read as one document.
 _cache = {"sig": None, "doc": None}
 _cfg_lock = threading.Lock()
 
 
 def _config():
-    """mtime-gated load of the "tools" section with last-good retention."""
+    """mtime-gated load of settings.json → tools plus config/mcp_servers.json, with last-good retention."""
     default = {"enabled": False, "clerk_role": "surface", "limits": {}, "mcpServers": {}}
     with _cfg_lock:
         sig = (config.settings_mtime(HEARTHSIDE), config.mcp_servers_mtime(HEARTHSIDE))
@@ -160,7 +160,7 @@ def _command_line(server: str, scfg: dict, tool: str, arguments: dict, agent: bo
 
 def _note_events(job: dict, events) -> None:
     """Bridge events newer than the job's cursor become dialogue lines. A step of the bridge's own
-    ("sent", "started"…) keeps its `internal` mark: the transcript shows it, the paper doll does not."""
+    ("sent", "started"…) keeps its `internal` mark: the transcript shows it, the speech bubbles do not."""
     for event in events or []:
         if not isinstance(event, dict):
             continue

@@ -117,8 +117,8 @@ def _avatar_model3(model_dir: Path) -> Optional[Path]:
     return hits[0] if hits else None
 
 
-# Agent-avatar placement hints in banks.json config (fractions of the stage): scale = height, nx/ny =
-# position, head_y = where the head sits above the model centre (speech bubbles + glances aim there).
+# Placement hints in banks.json config (fractions of the stage): scale = height, nx/ny = position,
+# head_y = where the head sits above the model centre (speech bubbles + glances aim there).
 _AVATAR_STAGE_KEYS = ("scale", "nx", "ny", "head_y")
 
 
@@ -178,6 +178,8 @@ async def avatar_models():
         rel = m3.relative_to(d).as_posix()
         doc = _avatar_banks_doc(d)
         cfg = doc["config"]
+        if str(cfg.get("role") or "") == "agent":
+            continue                      # an old agent stand-in folder: not a model she can wear
         models.append({
             "id": d.name,
             "name": cfg.get("display_name") or d.name,

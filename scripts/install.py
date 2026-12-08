@@ -660,6 +660,96 @@ def ensure_settings(device: str, args: argparse.Namespace) -> None:
     return _ensure_settings(ROOT, ENVS, device, args)
 
 
+# config/mcp_servers.json
+HERMES_KEY_MIN = 16       # Hermes refuses to open its API server with a shorter API_SERVER_KEY
+
+
+def ensure_hermes_agent(args) -> None:
+    """config/mcp_servers.json: switch Hermes on for the tool layer, its key taken from Hermes's own .env."""
+    return _ensure_hermes_agent(ROOT, args)
+
+
+def _hermes_home() -> Optional[Path]:
+    """The folder whose .env holds API_SERVER_KEY: HERMES_HOME when set, else Hermes's own homes by platform."""
+    if os.environ.get("HERMES_HOME"):
+        homes = [Path(os.environ["HERMES_HOME"])]        # Hermes's own override: nothing else is looked at
+    else:
+        homes = []
+        if os.environ.get("LOCALAPPDATA"):
+            homes.append(Path(os.environ["LOCALAPPDATA"]) / "hermes")      # Windows
+        homes.append(Path.home() / ".hermes")                            # Linux and macOS
+        homes.append(Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hermes")
+    return next((home for home in homes if (home / ".env").is_file()), None)
+
+
+def _hermes_autostart(home: Optional[Path]) -> dict:
+    """`hermes gateway` on this machine: the binary Hermes installed, else the name on the PATH."""
+    exe = (home / "bin" / ("hermes.exe" if os.name == "nt" else "hermes")) if home else None
+    command = str(exe) if exe is not None and exe.is_file() else (shutil.which("hermes") or "")
+    if not command:
+        fallback = Path.home() / ".local" / "bin" / "hermes"
+        command = str(fallback) if fallback.is_file() else "hermes"
+    auto = {"command": command, "args": ["gateway"]}
+    if home is not None:
+        auto["cwd"] = str(home)
+    return auto
+
+
+def _env_key(path: Path, name: str) -> str:
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            key, _, value = line.strip().partition("=")
+            if key.strip() == name:
+                return value.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return ""
+
+
+def _ensure_hermes_agent(root: Path, args) -> None:
+    home = _hermes_home()
+    key = _env_key(home / ".env", "API_SERVER_KEY") if home else ""
+    if len(key) < HERMES_KEY_MIN or key.lower().startswith(("your_", "paste", "changeme")):
+        row("-- ", "Hermes Agent", "not configured: no API_SERVER_KEY in its .env (install Hermes Agent, or set "
+                                    "HERMES_HOME; then run this script again)")
+        return
+    config_dir = root / "config"
+    path = config_dir / "mcp_servers.json"
+    example_path = config_dir / "mcp_servers.example.json"
+    if not example_path.is_file():
+        row("-- ", "Hermes Agent", f"not configured: {example_path} is missing")
+        return
+    example = json.loads(example_path.read_text(encoding="utf-8"))["mcpServers"]["hermes"]
+    servers = {}
+    if path.is_file():
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as error:
+            raise SetupError(f"config/mcp_servers.json cannot be read ({error}): fix it, or delete it and run this "
+                             "script again") from error
+        if not isinstance(doc, dict) or not isinstance(doc.get("mcpServers"), dict):
+            raise SetupError('config/mcp_servers.json must hold one object with "mcpServers"')
+        servers = doc["mcpServers"]
+    current = servers.get("hermes") if isinstance(servers.get("hermes"), dict) else {}
+    entry = {**example, **current, "enabled": True, "kind": "agent"}
+    entry["env"] = {**(entry.get("env") or {}), "HERMES_API_KEY": key}
+    old_auto = current.get("autostart") if isinstance(current.get("autostart"), dict) else None
+    generic = old_auto is not None and str(old_auto.get("command") or "") == "hermes" and not old_auto.get("cwd")
+    if old_auto is None or generic or ("%LOCALAPPDATA%" in str(old_auto.get("command") or "") and os.name != "nt"):
+        entry["autostart"] = _hermes_autostart(home)      # the path installed here, not a Windows-only one
+    where = f"{home}/.env"
+    if current == entry:
+        row("OK ", "Hermes Agent", f"already configured in config/mcp_servers.json (key from {where})")
+        return
+    if args.check:
+        row("-- ", "Hermes Agent", f"would be configured in config/mcp_servers.json (key from {where})")
+        return
+    servers["hermes"] = entry
+    config_dir.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"mcpServers": servers}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    row("OK ", "Hermes Agent", f"configured in config/mcp_servers.json (key from {where}, switched on)")
+
+
 
 
 # ---- main -------------------------------------------------------------------------------------------------------
@@ -744,6 +834,7 @@ def _install(args) -> int:
         # last: settings.json names the environments made above (a run stopped before them leaves none behind, and
         # a re-run after a failed step finds its own environments instead of a !! row for them)
         steps.run("settings.json", ensure_settings, device, args)
+        steps.run("Hermes Agent", ensure_hermes_agent, args)
     except KeyboardInterrupt:
         row("!! ", "interrupted", "Ctrl-C (run this script again to resume; finished steps are kept)")
         rc = 130
