@@ -1,0 +1,32 @@
+{
+  "_readme": "This section is off until you switch it on: set \"enabled\": true in the \"tools\" section of config/settings.json, then edit these servers here by hand (this file is the source). Servers speak MCP: stdio entries need command/args (command 'python' = the brain's interpreter); remote entries need url (+headers). kind 'agent' marks a personal task agent behind `python -m tools` (ask/status/answer/stop); while one is switched on (and 'enabled' at the top), the paper doll from a model folder in data/model/ stands in for it on her stage. autostart = the agent's own start command, run when it is not running: %VARIABLES% work in its command, args and cwd, and a relative command or cwd is taken from the Hearthside folder. hermes: put the API_SERVER_KEY of Hermes's .env (%LOCALAPPDATA%/hermes/.env) in HERMES_API_KEY. persona_note is what she is told about the server, in character ({user_name} = your name). Every tool of an enabled server is callable directly: there is no per-tool policy and no approval step. clerk_role = which model slot runs the post-speech clerk (surface is cheap and enough).",
+  "mcpServers": {
+    "hermes": {
+      "command": "python",
+      "args": [
+        "-m",
+        "tools",
+        "hermes"
+      ],
+      "cwd": ".",
+      "autostart": {
+        "command": "%LOCALAPPDATA%/hermes/bin/hermes.exe",
+        "args": [
+          "gateway"
+        ],
+        "cwd": "%LOCALAPPDATA%/hermes"
+      },
+      "env": {
+        "HERMES_URL": "http://127.0.0.1:8642",
+        "HERMES_API_KEY": "PASTE-THE-API_SERVER_KEY-FROM-HERMES-.env",
+        "HERMES_SESSION": "hearthside",
+        "HERMES_PROVIDER": "llm",
+        "HERMES_MODEL": "z-ai/glm-5",
+        "HERMES_INSTRUCTIONS": "You are working for her, an AI companion, on behalf of her user. She relays your final report in her own words, so keep it short and factual, in the language of the task, with concrete findings. If you need something only the person can give, ask ONE clear question as your final message and stop. Never claim you did something you did not do."
+      },
+      "enabled": false,
+      "kind": "agent",
+      "persona_note": "Hermes — a small helper program {user_name} has installed on his computer. You can have it search the web for you, open a browser to look for shops, see what is on his screen, read his mail and draft replies, order food online. Just tell it what needs doing in one sentence; it reports back when it is done and you pass it on to him."
+    }
+  }
+}

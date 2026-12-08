@@ -1,0 +1,237 @@
+"""The service-control gate at work: its one flag, the brain controls that pass through it, and /ws/dialog."""
+
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import aiohttp
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
+
+from web.status import _LLM_FIELDS, _TOOLS_FIELDS
+from voice.dialog import (
+    _session_busy,
+    _dialog_sessions,
+)
+from voice.dialog import DialogSession
+from hearthside import config as app_config
+from hearthside.config import logger
+from hearthside.config import BRAIN_URL
+
+
+router = APIRouter()
+
+# Shared admission gate: `control_in_progress` while a control is applied, `dialog_active` while a session lives.
+_gate = SimpleNamespace(control_in_progress=False, dialog_active=False)
+
+
+async def _forward_control(request, route, action, allowed_fields, max_body=8192, check_busy=True, timeout=10):
+    """timeout: seconds for the brain's answer (a model detection probes several models; it takes longer).
+    A refusal from the brain that carries a "code" reaches the page as detail {code, message}."""
+    expected_origin = f"{request.url.scheme}://{request.url.netloc}"
+    if request.headers.get("origin") != expected_origin or request.headers.get("x-hearthside-action") != action:
+        raise HTTPException(status_code=403, detail="Use the Hearthside page for this action.")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="JSON is required.")
+    # check_busy=False: actions that touch nothing of hers may run while she talks. The header
+    # X-Hearthside-Force: 1 is the page's model switch after Unlock: what she is saying keeps the model it started with.
+    forced = request.headers.get("x-hearthside-force") == "1"
+    if _gate.control_in_progress or (check_busy and not forced and any(_session_busy(s) for s in list(_dialog_sessions))):
+        raise HTTPException(status_code=409, detail={"code": "busy", "message": f"Wait for {app_config.persona_name()} to finish speaking, "
+                            "updating memory and applying service controls, or press Unlock (she stops what she is doing)."})
+    _gate.control_in_progress = True
+    try:
+        body = await request.body()
+        if len(body) > max_body:
+            raise HTTPException(status_code=400, detail="Control request is too large.")
+        try:
+            payload = json.loads(body)
+        except (ValueError, UnicodeError):
+            raise HTTPException(status_code=400, detail="Invalid JSON.") from None
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="A JSON object is required.")
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout)) as client:
+            async with client.post(BRAIN_URL.rstrip("/") + route, json=payload,
+                                   headers={"X-Hearthside-Action": action}, allow_redirects=False) as response:
+                result = await response.json()
+                if response.status in (400, 403, 409, 503):
+                    message = (result.get("error", "Action was refused.") if isinstance(result, dict)
+                               else "Action was refused.")
+                    code = result.get("code") if isinstance(result, dict) else None
+                    raise HTTPException(status_code=response.status,
+                                        detail={"code": code, "message": message} if isinstance(code, str) and code else message)
+                if response.status != 200 or not isinstance(result, dict) or result.get("ok") is not True:
+                    raise ValueError("Control result is unconfirmed")
+        return {key: result.get(key) for key in allowed_fields}
+    except HTTPException:
+        raise
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        raise HTTPException(status_code=503, detail="The action's result is unconfirmed. Refresh status before retrying.") from None
+    finally:
+        _gate.control_in_progress = False
+
+
+
+
+
+
+
+
+@router.post("/api/tools/config")
+async def tools_config(request: Request):
+    """Save the tool layer's config: the whole document, settings.json → tools plus mcp_servers.json."""
+    return await _forward_control(request, "/api/tools/config", "tools-config", _TOOLS_FIELDS, max_body=65536)
+
+
+@router.post("/api/tools/test")
+async def tools_test(request: Request):
+    return await _forward_control(request, "/api/tools/test", "tools-test", ("ok", "server", "kind", "tools", "health"))
+
+
+@router.post("/api/tools/start")
+async def tools_start(request: Request):
+    """Start an agent's own process (config autostart) — {server}."""
+    return await _forward_control(request, "/api/tools/start", "tools-start", ("ok", "server", "health", "started"))
+
+
+@router.post("/api/tools/job")
+async def tools_job(request: Request):
+    """Stop a running agent job or answer its question — {server, job, action, text}."""
+    return await _forward_control(request, "/api/tools/job", "tools-job", ("ok", "result", "job"))
+
+
+
+
+@router.post("/api/persona/identity")
+async def persona_identity(request: Request):
+    return await _forward_control(request, "/api/persona/identity", "persona-identity",
+                                  ("ok", "user_name", "persona_name", "timezone", "city", "onboarded", "clock", "note"))
+
+
+
+
+@router.post("/api/llm/detect")
+async def llm_detect(request: Request):
+    """Probe the server and record its models; touches no conversation state, so it may run while she talks."""
+    return await _forward_control(request, "/api/llm/detect", "llm-detect", _LLM_FIELDS,
+                                  check_busy=False, timeout=60)
+
+
+@router.post("/api/llm/use")
+async def llm_use(request: Request):
+    return await _forward_control(request, "/api/llm/use", "llm-use",
+                                  ("ok", "selections", "transport", "in_use"))
+
+
+
+
+def _dialog_refusal() -> str:
+    """Why a new dialog cannot open, or "" when it can."""
+    if _gate.control_in_progress:
+        return "A service control is in progress. Reconnect when it finishes."
+    if _gate.dialog_active:
+        return "Hearthside is open in another tab. Disconnect it first."
+    return ""
+
+
+async def _start_session(ws: WebSocket) -> DialogSession:
+    """Admit one dialog: connect her brain and voice, then tell the page the frame format."""
+    session = DialogSession(ws)
+    session._connecting = True
+    session._input_busy = False
+    _dialog_sessions.add(session)
+    await asyncio.gather(session.brain.connect(), session.tts.connect())
+    session._connecting = False
+    await ws.send_json({"type": "ready", "sample_rate": DialogSession.SAMPLE_RATE,
+                        "frame_samples": DialogSession.FRAME_SAMPLES,
+                        "format": "pcm_s16le_mono", "brain": session.brain._connected,
+                        "tts": session.tts._connected})
+    return session
+
+
+async def _end_session(session: DialogSession):
+    """Close one dialog: no queued partial, no round left open, and both links down."""
+    _dialog_sessions.discard(session)
+    if session._pending_partial and not session._pending_partial.done():
+        session._pending_partial.cancel()
+    session._committed_turn_id = None
+    await session.brain.disconnect()
+    await session.tts.disconnect()
+
+
+async def _refuse_during_control(session, msg) -> bool:
+    """True when a service control is running and this message would start work."""
+    if not _gate.control_in_progress:
+        return False
+    # Her playback acks still count during a control: they start nothing, and dropping one left her clip
+    # "playing" forever, so every later model switch answered "busy" .
+    kind = None
+    if msg.get("text") is not None:
+        try:
+            peek = json.loads(msg["text"])
+            kind = peek.get("type") if isinstance(peek, dict) else None
+        except json.JSONDecodeError:
+            pass
+    if kind in ("tts_playing", "tts_finished"):
+        return False
+    await session._send({"type": "ai_error", "message": "A service control is in progress. This input was not sent; try again when it finishes."})
+    return True
+
+
+async def _handle_page_message(session, msg):
+    """One message from the page: a control object or a block of PCM."""
+    if msg.get("text") is not None:
+        try:
+            data = json.loads(msg["text"])
+        except json.JSONDecodeError:
+            return
+        if not isinstance(data, dict):
+            return
+        kind = data.get("type")
+        if kind in ("text", "inject"):
+            await session.on_text(data)
+        elif kind == "context_inject":
+            await session.queue_context(data)
+        elif kind == "settings":
+            session.voice_output = bool(data.get("voice_output", True))
+        elif kind == "reset":
+            session._reset_utterance()
+        elif kind == "stop":
+            await session.force_stop()
+        elif kind == "tts_playing":
+            await session.on_frontend_tts_playing(data)
+        elif kind == "tts_finished":
+            await session.on_frontend_tts_finished(data)
+    elif msg.get("bytes") is not None:
+        await session.feed_pcm(msg["bytes"])
+
+
+@router.websocket("/ws/dialog")
+async def ws_dialog(ws: WebSocket):
+    await ws.accept()
+    refusal = _dialog_refusal()
+    if refusal:
+        await ws.send_json({"type": "ai_error", "message": refusal})
+        await ws.close(code=1008)
+        return
+    _gate.dialog_active = True
+    session = None
+    try:
+        session = await _start_session(ws)
+        while True:
+            msg = await ws.receive()
+            if msg.get("type") == "websocket.disconnect":
+                break
+            if await _refuse_during_control(session, msg):
+                continue
+            session._input_busy = True
+            await _handle_page_message(session, msg)
+            session._input_busy = False
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        logger.exception("Hearthside dialog failed")
+    finally:
+        if session is not None:
+            await _end_session(session)
+        _gate.dialog_active = False

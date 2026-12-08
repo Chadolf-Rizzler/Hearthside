@@ -1,0 +1,33 @@
+{
+  "app_python": "envs/app/bin/python",
+  "brain_port": 5202,
+  "chat_port": 53000,
+  "stt": {
+    "device": "cuda:0",
+    "model": "large-v3-turbo",
+    "compute_type": "float16"
+  },
+  "tts": {
+    "port": 8002,
+    "character": ""
+  },
+  "embedder": {
+    "port": 8011,
+    "model": "BAAI/bge-m3",
+    "device": "cuda"
+  },
+  "app": {
+    "user_name": "User",
+    "user_language": "en",
+    "persona_name": "Companion",
+    "timezone": "Europe/Paris",
+    "idle_reflection": true,
+    "auto_open_from_reflection": true,
+    "silence_remarks": "normal",
+    "city": "",
+    "onboarded": false
+  },
+  "tools": {
+    "enabled": true
+  }
+}

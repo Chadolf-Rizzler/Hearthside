@@ -1,0 +1,43 @@
+# ── Yours: configuration (it holds keys) and everything she keeps ─────
+/config/settings.json
+/config/settings.json.bak
+/config/mcp_servers.json
+/config/tools.json
+/config/*.tmp
+/data/
+/downloads/
+
+# ── Secrets in a dotenv file (never committed) ────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Built by the installer, never committed ───────────────────────────
+/envs/
+/vendor/
+
+# ── Python / tests ────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+tests/output/
+*.sqlite
+*.sqlite-journal
+*.log
+
+# ── OS / editor noise ─────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.bak
+*.tmp
+*.orig
+
+# ── Local TLS material ────────────────────────────────────────────────
+certs/
+*.pem
+*.key

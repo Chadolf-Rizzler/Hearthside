@@ -1,0 +1,29 @@
+# Hearthside's app environment (envs/app): her brain, the launcher, the speech gateway and her memory's embedder.
+# torch + torchaudio are installed first by scripts/install.py from the matching index (CUDA 12.8,
+# else CPU) and held by a constraints file, so they are not repeated here.
+# the brain and the launcher (no torch needed)
+flask==3.0.0
+flask-cors==4.0.0
+flask-socketio==5.3.6
+simple-websocket==1.0.0
+requests==2.31.0
+python-dotenv==1.0.0
+numpy>=1.26
+tzdata   # her clock (zoneinfo): a time-zone database the brain can rely on
+mcp>=1.2,<2   # the tool layer's MCP client (dormant without config/mcp_servers.json)
+# the speech gateway
+torch>=2.1
+torchaudio
+soundfile
+faster-whisper>=1.1,<2
+silero-vad>=6.0,<7
+fastapi>=0.111.1
+uvicorn[standard]
+websockets
+python-multipart
+python-socketio[client,asyncio_client]==5.11.0   # one client for the brain, one for the gateway
+aiohttp>=3.9
+# her memory's embedder (BAAI/bge-m3, about 2.3 GB in the Hugging Face cache)
+sentence-transformers>=3.0,<6
+transformers>=4.40,<6
+huggingface_hub>=0.23,<2

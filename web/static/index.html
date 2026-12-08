@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0a12">
+<title data-i18n="use.title">Hearthside · Use</title>
+<link rel="stylesheet" href="/ui/css/hearthside.css">
+<link rel="stylesheet" href="/ui/css/use.css">
+<script type="module" src="/ui/js/i18n.js"></script>
+</head>
+<body class="use-page">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="m3 3 18 18"/><path d="M9 9v2a3 3 0 0 0 5 2.2"/><path d="M15 9.3V6a3 3 0 0 0-5.7-1.3"/><path d="M19 11a7 7 0 0 1-1 3.5M5 11a7 7 0 0 0 11 5.7"/><path d="M12 18v3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></symbol>
+    <symbol id="i-window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 8h20"/><path d="M6 6h.01M9 6h.01"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  </defs>
+</svg>
+
+<main class="u-main">
+  <div class="u-grid">
+    <!-- ═══ the stage: her, her scene, and every control you need while talking ═══ -->
+    <section class="u-stage" id="stageArea" data-i18n-aria-label="use.stage.label" aria-label="Her stage">
+      <div class="u-vignette"></div>
+      <canvas id="stageCanvas"></canvas>
+      <div class="u-avatar-loading" id="avatarLoading" role="status">
+        <span class="u-avatar-spinner" aria-hidden="true"></span>
+        <span id="avatarLoadingText" data-i18n="use.stage.loading">Loading avatar…</span>
+      </div>
+      <div class="bubble her" id="bubbleHer" aria-live="polite"><span class="who"></span><span class="text"></span></div>
+      <div class="bubble agent" id="bubbleAgent" aria-live="polite"><span class="who"></span><span class="text"></span></div>
+      <div class="stage-empty" id="stageEmpty" hidden>
+        <div class="big" data-i18n="use.stage.no_model_title">No Live2D model yet</div>
+        <div><span data-i18n="use.stage.no_model_1">Her model comes with her voice: run</span><br><code>python -m scripts.install</code><br><span data-i18n="use.stage.no_model_2">(README, “Install her”), then reload this page.</span><br><span data-i18n="use.stage.no_model_3">Any other Cubism model works too: put its folder in </span><code>data/model/</code><span data-i18n="use.stage.no_model_4">.</span></div>
+      </div>
+
+      <div class="u-top">
+        <div class="u-status u-glass" role="status" id="statusChip">
+          <img src="/ui/assets/hearthside-avatar.png" alt="">
+          <span class="u-status-text"><b id="personaName"></b> <span id="powerState" data-i18n="use.power.offline">Offline</span><span class="u-status-detail" id="powerDetail"></span></span>
+          <span class="dot" id="sessionDot"></span>
+        </div>
+        <div class="u-tools u-glass" role="toolbar" data-i18n-aria-label="use.stage.toolbar" aria-label="Stage">
+          <button type="button" class="u-ibtn u-lock" id="lockBtn" aria-pressed="false" data-i18n-title="use.stage.lock" title="Lock her position (L)">
+            <svg class="u-i"><use href="#i-unlock"/></svg><span class="u-sr" data-i18n="use.stage.lock_sr">Lock position</span>
+          </button>
+          <button type="button" class="u-ibtn" id="fsBtn" aria-expanded="false" aria-haspopup="menu" aria-controls="expandMenu" data-i18n-title="use.stage.expand" title="Go big">
+            <svg class="u-i"><use href="#i-expand"/></svg><span class="u-sr" data-i18n="use.stage.expand_sr">Expand</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="u-menu u-glass" id="expandMenu" role="menu" hidden>
+        <button type="button" class="u-opt" role="menuitem" data-mode="window">
+          <svg class="u-i"><use href="#i-window"/></svg>
+          <span><b data-i18n="use.menu.window">Fill window</b><span data-i18n="use.menu.window_sub">Stage fills this tab; the browser stays</span></span><kbd>W</kbd>
+        </button>
+        <button type="button" class="u-opt" role="menuitem" data-mode="fullscreen" id="fsOpt">
+          <svg class="u-i"><use href="#i-expand"/></svg>
+          <span><b data-i18n="use.menu.fullscreen">Fullscreen</b><span data-i18n="use.menu.fullscreen_sub">Hides the browser and taskbar</span></span><kbd>F</kbd>
+        </button>
+      </div>
+
+      <div class="u-chip u-glass u-lock-hint" id="lockHint" aria-hidden="true"><svg class="u-i" style="width:14px;height:14px"><use href="#i-lock"/></svg> <span data-i18n="use.stage.locked_hint">Position locked</span></div>
+
+      <div class="stage-hud u-caption" aria-live="polite">
+        <div class="say" id="hudSay"></div>
+        <div class="hear" id="hudHear"></div>
+      </div>
+
+      <div class="u-drawer u-glass" id="drawer" hidden>
+        <header><span data-i18n="use.stage.transcript">Transcript</span> <button type="button" class="u-ibtn" id="drawerClose" data-i18n-title="use.stage.close_transcript" title="Close transcript"><svg class="u-i"><use href="#i-x"/></svg><span class="u-sr" data-i18n="use.stage.close_transcript">Close transcript</span></button></header>
+        <div class="u-log" id="drawerLog"><div class="u-empty" data-i18n="use.stage.empty_log">Nothing yet — say hi.</div></div>
+      </div>
+
+      <div class="u-dock u-glass" role="toolbar" data-i18n-aria-label="use.dock.toolbar" aria-label="Talk to her">
+        <button type="button" class="u-dbtn u-power" id="powerBtn" aria-pressed="false" data-i18n-title="use.power.connect" title="Connect"><svg class="u-i"><use href="#i-power"/></svg><span class="u-sr" data-i18n="use.dock.power">Power</span></button>
+        <button type="button" class="u-dbtn u-mic" id="micBtn" aria-pressed="false" data-i18n-title="use.power.mic_off_title" title="Mic off — tap to talk (M)"><svg class="u-i"><use href="#i-mic-off"/></svg><span class="u-sr" data-i18n="use.dock.mic_sr">Microphone</span></button>
+        <span class="u-sep"></span>
+        <form id="sayForm">
+          <input type="text" id="sayInput" placeholder="Type to her…" data-i18n-placeholder="use.dock.placeholder" autocomplete="off" maxlength="2000" data-i18n-aria-label="use.dock.message" aria-label="Message">
+          <button class="u-send" type="submit" id="sayBtn" disabled data-i18n-title="use.dock.send" title="Send"><svg class="u-i"><use href="#i-send"/></svg><span class="u-sr" data-i18n="use.dock.send">Send</span></button>
+        </form>
+        <span class="u-spacer"></span>
+        <button type="button" class="u-dbtn" id="stopBtn" disabled data-i18n-title="use.dock.stop" title="Stop her talking"><svg class="u-i"><use href="#i-stop"/></svg><span class="u-sr" data-i18n="use.dock.stop_sr">Stop her</span></button>
+        <button type="button" class="u-dbtn u-only-big" id="drawerBtn" aria-pressed="false" data-i18n-title="use.dock.transcript_sr" title="Transcript"><svg class="u-i"><use href="#i-chat"/></svg><span class="u-sr" data-i18n="use.dock.transcript_sr">Transcript</span></button>
+      </div>
+    </section>
+
+    <!-- ═══ side panel ═══ -->
+    <aside class="u-side" data-i18n-aria-label="use.side.label" aria-label="Conversation and settings">
+      <div class="u-tabs" role="tablist">
+        <button type="button" class="u-tab" role="tab" aria-selected="true" aria-controls="tp-chat" id="t-chat" data-i18n="use.side.tab_chat">Transcript</button>
+        <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-set" id="t-set" tabindex="-1" data-i18n="use.side.tab_settings">Settings</button>
+        <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-help" id="t-help" tabindex="-1" hidden>Helpers <span class="u-count" id="helpCount" hidden></span></button>
+      </div>
+
+      <div class="u-tabpanel" role="tabpanel" id="tp-chat" aria-labelledby="t-chat">
+        <div class="u-log" id="chatLog"><div class="u-empty" data-i18n="use.stage.empty_log">Nothing yet — say hi.</div></div>
+      </div>
+
+      <div class="u-tabpanel" role="tabpanel" id="tp-set" aria-labelledby="t-set" hidden>
+        <div class="u-toggle-row"><span><span data-i18n="use.set.voice_output">Voice output</span><small data-i18n="use.set.voice_output_sub">She speaks her replies aloud</small></span>
+          <span class="u-switch"><input type="checkbox" id="voiceOutToggle" checked data-i18n-aria-label="use.set.voice_output" aria-label="Voice output"><i></i></span></div>
+        <label class="u-field"><span data-i18n="use.set.volume">Volume</span><input type="range" id="volSlider" min="0" max="2" step="0.05" value="1"></label>
+        <div class="u-section-h" data-i18n="use.set.devices">Devices</div>
+        <label class="u-field"><span data-i18n="use.set.mic">Microphone</span><select id="micSelect"><option value="" data-i18n="use.set.default">System default</option></select></label>
+        <label class="u-field" id="speakerField"><span data-i18n="use.set.speaker">Speaker</span><select id="speakerSelect"><option value="" data-i18n="use.set.default">System default</option></select></label>
+        <div class="u-section-h" id="modelHead" hidden data-i18n="use.scene.model">Model</div>
+        <select id="modelSelect" data-i18n-aria-label="use.scene.model_aria" aria-label="Live2D model" hidden></select>
+        <button type="button" class="u-btn" id="resetViewBtn" hidden style="margin-bottom:16px"><svg class="u-i" style="width:16px;height:16px"><use href="#i-center"/></svg><span data-i18n="use.scene.recenter">Re-center her</span></button>
+        <div class="u-section-h" data-i18n="use.set.model_server">Model server</div>
+        <label class="u-field"><span data-i18n="onboard.llm_url">Model server URL (OpenAI-compatible, optional)</span>
+          <input type="url" id="llmUrl" placeholder="http://127.0.0.1:1234/v1" autocomplete="off"></label>
+        <label class="u-field"><span data-i18n="onboard.llm_key">API key (only if the server asks for one)</span>
+          <input type="password" id="llmKey" autocomplete="off"></label>
+        <div class="u-inline" style="margin-bottom:10px">
+          <select id="llmModel" data-i18n-aria-label="use.set.model_for_roles" aria-label="Model for every role"></select>
+          <button type="button" class="u-btn" id="llmDetect" data-i18n="use.set.find_models">Find models</button>
+          <button type="button" class="u-btn" id="llmUse" data-i18n="use.set.use_model">Use this model</button>
+        </div>
+        <p class="card-hint" id="llmStatus" role="status"></p>
+        <details class="u-details">
+          <summary data-i18n="use.set.advanced">Advanced: cue &amp; context injection</summary>
+          <label class="u-field"><span data-i18n="use.set.cue_label">Deep cue (she reacts without you speaking)</span>
+            <span class="u-inline"><input type="text" id="injectInput" placeholder="e.g. she notices it started raining outside" data-i18n-placeholder="use.set.cue_placeholder"><button type="button" class="u-btn" id="injectBtn" disabled data-i18n="use.set.inject">Inject</button></span></label>
+          <label class="u-field"><span data-i18n="use.set.ctx_label">Queued context (attached to your next message)</span>
+            <span class="u-inline"><input type="text" id="ctxInput" placeholder="e.g. (we're looking at the new artwork together)" data-i18n-placeholder="use.set.ctx_placeholder"><button type="button" class="u-btn" id="ctxBtn" disabled data-i18n="use.set.queue">Queue</button></span></label>
+        </details>
+      </div>
+
+      <div class="u-tabpanel" role="tabpanel" id="tp-help" aria-labelledby="t-help" hidden>
+        <!-- her helpers: jobs in flight and anything its question is waiting on you for — from the same /api/tools poll -->
+        <section id="jobsCard" hidden>
+          <div class="u-section-h"><span class="dot" id="jobsDot"></span> Jobs</div>
+          <div id="jobsBox"></div>
+        </section>
+        <section id="toolDialogCard" hidden>
+          <div class="u-section-h"><span class="dot" id="toolDot"></span> <span data-i18n="use.help.tool_dialogue">Tool dialogue</span></div>
+          <div class="chat-log tool-log" id="toolLog"><div class="card-hint" data-i18n="use.help.tool_dialogue_hint">When she hands something to Hermes, her request and everything that comes back shows up here.</div></div>
+        </section>
+        <div class="u-empty" id="helpEmpty" data-i18n="use.help.empty">Nothing running.</div>
+      </div>
+    </aside>
+  </div>
+
+</main>
+
+<!-- first launch: shown while /api/persona says onboarded=false (js/use/onboard.js) -->
+<section class="u-onboard" id="onboardPanel" role="dialog" aria-modal="true" aria-labelledby="onboardTitle" hidden>
+  <form class="u-onboard-card u-glass" id="onboardForm">
+    <h1 id="onboardTitle" data-i18n="onboard.title">Welcome — let's set the two of you up</h1>
+    <p class="u-onboard-sub" data-i18n="onboard.sub">She keeps these: what she calls you, where she thinks you are, her clock, and the language she answers in. You can change them later in config/settings.json → app.</p>
+    <div class="u-onboard-grid">
+      <label class="u-field"><span data-i18n="onboard.you">Your name</span>
+        <input type="text" id="obYou" maxlength="40" autocomplete="off"></label>
+      <label class="u-field"><span data-i18n="onboard.her">Her name</span>
+        <input type="text" id="obHer" maxlength="40" autocomplete="off"></label>
+      <label class="u-field"><span data-i18n="onboard.city">Your city</span>
+        <input type="text" id="obCity" maxlength="80" autocomplete="off"></label>
+      <label class="u-field"><span data-i18n="onboard.timezone">Time zone (her clock)</span>
+        <select id="obTimezone"></select></label>
+      <label class="u-field"><span data-i18n="onboard.language">Language you speak</span>
+        <select id="obLanguage"></select></label>
+      <label class="u-field"><span data-i18n="onboard.llm_url">Model server URL (OpenAI-compatible, optional)</span>
+        <input type="url" id="obLlmUrl" placeholder="http://127.0.0.1:1234/v1" autocomplete="off"></label>
+      <label class="u-field"><span data-i18n="onboard.llm_key">API key (only if the server asks for one)</span>
+        <input type="password" id="obLlmKey" autocomplete="off"></label>
+      <label class="u-field" id="obLlmModelField" hidden><span data-i18n="onboard.llm_model">Model she answers with</span>
+        <select id="obLlmModel"></select></label>
+    </div>
+    <p class="u-onboard-note" data-i18n="onboard.llm_hint">Leave the URL empty if no model server is installed yet: she cannot answer until config/settings.json → llm names one.</p>
+    <div class="u-onboard-foot">
+      <button type="submit" class="u-btn" id="obStart" data-i18n="onboard.start">Let's begin</button>
+    </div>
+  </form>
+</section>
+
+<script src="/ui/js/vendor/live2dcubismcore.min.js"></script>
+<script src="/ui/js/vendor/pixi-legacy.min.js"></script>
+<script src="/ui/js/vendor/cubism4.min.js"></script>
+<script src="/ui/js/common.js"></script>
+<script type="module" src="/ui/js/live2d-engine.js"></script>
+<script type="module" src="/ui/js/use.js"></script>
+</body>
+</html>
