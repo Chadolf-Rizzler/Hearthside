@@ -7,8 +7,8 @@ import json
 import sys
 from pathlib import Path
 
-from contract import CONTRACT_VERSION, VALID_EMOTIONS, emotion_vocab_lines
-from contract.emotions import SFX_NAMES
+from contract import CONTRACT_VERSION
+from contract.emotions import SFX_NAMES, VALID_EMOTIONS, emotion_vocab_lines
 from contract.templates import check_template_dir
 
 
