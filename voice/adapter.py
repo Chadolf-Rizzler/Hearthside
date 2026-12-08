@@ -56,8 +56,6 @@ V1_IDS = [
 ]
 V1_ID_SET = set(V1_IDS)
 
-# A V1 speaker id kept by name; any non-empty character_id is accepted (the gateway is the final validator).
-V1_VOICES = ["MekaHime_Amika"]
 DEFAULT_VOICE = ""      # resolved to the first voice pack in data/voice/ by pick_voice
 # Shipping policy: only V1 voices are distributed, so the adapter defaults to ON.
 DEFAULT_ENABLED = True

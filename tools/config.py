@@ -149,7 +149,7 @@ _EVENT_KINDS = {"progress": "progress", "text": "text", "question": "question", 
 
 
 def _say(server: str, who: str, kind: str, text, job=None, **extra) -> dict:
-    """One line of the tool dialogue. who: amika (her words to the helper) · agent (the helper's words back) ·
+    """One line of the tool dialogue. who: her (her words to the helper) · agent (the helper's words back) ·
     you (a Tools-page click) · system (the brain itself: not sent, retracted…)."""
     entry = {"ts": round(time.time(), 3), "server": server, "job": job, "who": who, "kind": kind,
              "text": ("" if text is None else str(text))[:2000]}
@@ -169,7 +169,7 @@ def _type_and_send(server: str, line: str, send, kind: str = "ask", job=None, **
     (send()'s result, the dialogue entry). Typing is serialized, so her outbox is a queue."""
     with _SEND_LOCK:
         ms = _typing_ms(line)
-        entry = _say(server, "amika", kind, line, job=job, typing_ms=ms, **extra)
+        entry = _say(server, "her", kind, line, job=job, typing_ms=ms, **extra)
         time.sleep(ms / 1000.0)
     return send(), entry
 

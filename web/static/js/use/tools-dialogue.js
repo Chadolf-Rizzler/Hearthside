@@ -6,7 +6,7 @@ import { $, el, shared } from "./shared.js";
   let toolSeen = "";
 export function toolLabel(e) {
     const her = shared.personaName || "her";
-    if (e.who === "amika") return her + " \u2192 " + e.server;
+    if (e.who === "her") return her + " \u2192 " + e.server;
     if (e.who === "agent") return e.server + " \u2192 " + her;
     if (e.who === "you") return "you \u2192 " + e.server;
     return "system \u00b7 " + e.server;
@@ -18,7 +18,7 @@ export function renderToolDialogue(entries) {
     if (!entries.length) return;
     toolLog.replaceChildren();
     for (const e of entries) {
-      const cls = e.who === "amika" ? "her" : e.who === "you" ? "you" : e.who === "system" ? "sys" : "tool";
+      const cls = e.who === "you" ? "you" : e.who === "system" ? "sys" : e.who === "her" ? "her" : "tool";
       const when = new Date((e.ts || 0) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       const line = el("div", { class: "chat-line " + cls + " k-" + (e.kind || "") },
         el("span", { class: "who", text: toolLabel(e) + " \u00b7 " + (shared.TOOL_KIND[e.kind] || e.kind || "") + " \u00b7 " + when }),

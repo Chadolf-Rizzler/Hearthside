@@ -220,7 +220,7 @@ def _register_job(server: str, task: str, turn_id: str, doc: dict, reply_lang=No
     if asked is not None:
         asked["job"] = job_id
     else:
-        config._say(server, "amika", "ask", task + (f"\n(context: {context})" if context else ""), job=job_id, quote=quote)
+        config._say(server, "her", "ask", task + (f"\n(context: {context})" if context else ""), job=job_id, quote=quote)
     config._note_events(record, [e for e in (doc.get("events") or []) if isinstance(e, dict)])
     if record["state"] in TERMINAL:
         _relay_terminal(record)
@@ -235,7 +235,7 @@ def _job_control(job: dict, tool: str, arguments: dict, turn_id: str = "", quote
     limits = config._limits()
     # a click (Use page) and the bridge's own auto-approval go out at once; her spoken answer types first
     immediate = quote in ("Use page", "auto")
-    who = "you" if quote == "Use page" else "system" if quote == "auto" else "amika"
+    who = "you" if quote == "Use page" else "system" if quote == "auto" else "her"
     if tool == "stop":
         kind, line = "stop", ("stopped" if quote != "expired" else "nobody answered; given up after half an hour")
     elif "approved" in arguments:
