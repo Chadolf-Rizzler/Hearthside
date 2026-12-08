@@ -42,7 +42,6 @@ SFX_OPEN = "[[SFX:"
 SFX_CLOSE = "]]"
 SFX_TAG_RE = re.compile(r"\[\[\s*SFX\s*:\s*([A-Za-z][A-Za-z_ \-]*)\s*\]\]")
 ANY_SFX_LIKE_RE = re.compile(r"\[\[\s*SFX\s*:\s*([^\]\n]{1,24}?)\s*\]\]")
-_ANY_SFX_LIKE_RE = ANY_SFX_LIKE_RE      # alias still imported by the parser and sfx
 
 
 # ── The language label at the very start of a stream: `(English)`.

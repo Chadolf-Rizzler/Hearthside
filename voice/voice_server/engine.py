@@ -355,7 +355,7 @@ class VoiceEngine:
         lines = [("Hello! I'm awake now. It's so nice to see you.", "English"),
                  ("你好呀，我准备好了。", "Chinese"),
                  ("おかえりなさい。今日もおつかれさま。", "Japanese"),
-                 ("Welcome home! アミカ missed you.", "English")]
+                 ("Welcome home! I missed you.", "English")]
         for text, language in lines:
             r = self.synth(text, config.DEFAULT_TAG, language)
             config.LOG.info("warm-up %s: %.2f s audio in %.2f s", language, len(r["pcm"]) / r["sr"], r["synth_s"])

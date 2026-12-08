@@ -9,8 +9,9 @@ from typing import Dict, Optional, List
 
 from contract.emotions import resolve_emotion, DEFAULT_EMOTION
 from contract.emotions import lang_counts
-from contract.emotions import strip_controls, CONTINUE_RE, HELP_RE, _ANY_SFX_LIKE_RE, strip_sfx
+from contract.emotions import strip_controls, CONTINUE_RE, HELP_RE, strip_sfx
 from contract import markers as _markers
+from contract.markers import ANY_SFX_LIKE_RE
 
 
 OPEN_QUOTES = "“\"「『"
@@ -300,7 +301,7 @@ def _line_prefix_is_clear(masked: str, line_start: int, i: int) -> bool:
     """True when only whitespace, punctuation, masked spans, an SFX tag or a [[SAY]] label precedes i."""
     prefix = masked[line_start:i]
     prefix = SAY_RE.sub("", prefix)
-    prefix = _ANY_SFX_LIKE_RE.sub("", prefix)
+    prefix = ANY_SFX_LIKE_RE.sub("", prefix)
     return bool(_PUNCT_ONLY_RE.match(prefix))
 
 
@@ -354,7 +355,7 @@ def _untagged_quotes(mask: List[str], found: List[dict], think_pos: int) -> None
             continue
         nl2 = masked.find("\n", close + 1)
         tail = masked[close + 1:nl2 if nl2 != -1 else len(masked)]
-        tail = _ANY_SFX_LIKE_RE.sub("", tail).lstrip()
+        tail = ANY_SFX_LIKE_RE.sub("", tail).lstrip()
         if not (_PUNCT_ONLY_RE.match(tail) or tail[:1] in OPEN_QUOTES or tail.startswith("[")):
             i += 1
             continue

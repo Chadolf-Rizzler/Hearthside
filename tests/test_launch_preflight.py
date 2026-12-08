@@ -105,9 +105,9 @@ def test_nothing_installed_is_named_with_its_fix_and_never_crashes(fresh):
 
 
 def install_voice(engine, clips=2, missing_clip=False):
-    voice = config.TTS_VOICES / "MekaHime_Amika"
+    voice = config.TTS_VOICES / "Sample_Voice"
     (voice / "references").mkdir(parents=True)
-    (voice / "character.json").write_text(json.dumps({"character_id": "MekaHime_Amika"}), "utf-8")
+    (voice / "character.json").write_text(json.dumps({"character_id": "Sample_Voice"}), "utf-8")
     table = {f"tag{i}": {"audio": f"clip{i}.wav", "text": f"line {i}"} for i in range(clips)}
     (voice / "references" / "emotions.json").write_text(json.dumps(table), "utf-8")
     for i in range(clips - (1 if missing_clip else 0)):
@@ -123,7 +123,7 @@ def install_voice(engine, clips=2, missing_clip=False):
         weight.write_bytes(b"x")
 
 
-def install_model(models, name="Amika", role=None):
+def install_model(models, name="Avatar", role=None):
     folder = models / name
     folder.mkdir(parents=True)
     (folder / f"{name}V4.model3.json").write_text("{}", "utf-8")
@@ -139,8 +139,8 @@ def test_installed_voice_and_model_are_green(fresh):
     cfg, (services, agents) = services_for(example_cfg(fresh))
     got = checks(hearthside_preflight.preflight(cfg, None, None, None, services, agents, []))
     assert got["TTS (voice)"][0] == "warn" and "will be started" in got["TTS (voice)"][1]
-    assert got["her voice"] == ("ok", "MekaHime_Amika · 2/2 emotion clips")
-    assert got["Live2D model"] == ("ok", "Amika (AmikaV4.model3.json, 1 motions)")
+    assert got["her voice"] == ("ok", "Sample_Voice · 2/2 emotion clips")
+    assert got["Live2D model"] == ("ok", "Avatar (AvatarV4.model3.json, 1 motions)")
 
 
 def test_an_incomplete_voice_server_and_an_agent_only_stage(fresh):
@@ -182,21 +182,21 @@ def test_a_voice_server_without_her_voice_on_her_port_is_a_problem(fresh):
     port = free_port()
     cfg = example_cfg(fresh)
     cfg["tts"]["port"] = port
-    cfg["tts"]["character"] = "MekaHime_Amika"      # the voice it answers with; the check compares it
+    cfg["tts"]["character"] = "Sample_Voice"      # the voice it answers with; the check compares it
     cfg, (services, agents) = services_for(cfg)
 
     def run():
         return checks(hearthside_preflight.preflight(cfg, None, None, None, services, agents, []))
 
-    sakura = {"/ping": "ok", "/api/characters": {"characters": {"MekaHime_Sakura": {}}, "current": "MekaHime_Sakura"}}
-    with serve(port, sakura):                                         # another voice server answers on her port
+    other = {"/ping": "ok", "/api/characters": {"characters": {"Other_Voice": {}}, "current": "Other_Voice"}}
+    with serve(port, other):                                         # another voice server answers on her port
         level, detail = run()["TTS (voice)"]
-    assert level == "err" and f"port {port} answers but has no voice MekaHime_Amika" in detail
+    assert level == "err" and f"port {port} answers but has no voice Sample_Voice" in detail
     assert "another voice server" in detail and "tts.port" in detail
     with serve(port, {"/ping": "ok"}):                                # not a voice server Hearthside can use at all
         assert run()["TTS (voice)"][0] == "err"
-    with serve(port, {"/ping": "ok", "/api/characters": {"characters": {"MekaHime_Amika": {}}}}):
-        assert run()["TTS (voice)"] == ("ok", f"http://127.0.0.1:{port} answers · voice MekaHime_Amika")
+    with serve(port, {"/ping": "ok", "/api/characters": {"characters": {"Sample_Voice": {}}}}):
+        assert run()["TTS (voice)"] == ("ok", f"http://127.0.0.1:{port} answers · voice Sample_Voice")
 
 
 def test_ports_held_by_this_hearthside_are_fine_and_others_are_named(fresh, monkeypatch):
@@ -330,7 +330,7 @@ def test_the_paper_doll_row(fresh):
     assert hearthside_preflight.paper_doll(cfg, None)[1].endswith("shown beside her while a task agent is switched on (settings.json → tools)")
     services, agents = hearthside_preflight.start_plan(cfg, hermes)
     got = checks(hearthside_preflight.preflight(cfg, None, hermes, None, services, agents, []))
-    assert got["paper doll"][0] == "ok" and got["Live2D model"][1].startswith("Amika (")      # the doll is not her body
+    assert got["paper doll"][0] == "ok" and got["Live2D model"][1].startswith("Avatar (")      # the doll is not her body
 
 
 def test_the_shipped_mcp_servers_example_starts_the_helper_from_its_documented_home(fresh, monkeypatch):

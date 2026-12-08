@@ -56,10 +56,9 @@ V1_IDS = [
 ]
 V1_ID_SET = set(V1_IDS)
 
-# A V1 speaker id kept by name; any non-empty character_id is accepted (the gateway is the final validator).
-V1_VOICES = ["MekaHime_Amika"]
 DEFAULT_VOICE = ""      # resolved to the first voice pack in data/voice/ by pick_voice
-# Shipping policy: only V1 voices are distributed, so the adapter defaults to ON.
+# On by default: any non-empty character_id is accepted (the gateway is the final validator), and the
+# operator can switch the remap off with "enabled": false in settings.json's voice_map section.
 DEFAULT_ENABLED = True
 
 # Default 69 → 67 map: keep the feeling; delivery-flavored V1 ids only on a register's own neutral

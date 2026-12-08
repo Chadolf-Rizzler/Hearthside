@@ -6,8 +6,8 @@ import random
 import re
 from typing import Dict, List, Optional, Tuple
 
-from contract.emotions import _ANY_SFX_LIKE_RE, canonical_sfx
-from contract.markers import SFX_CLOSE, SFX_OPEN
+from contract.emotions import canonical_sfx
+from contract.markers import ANY_SFX_LIKE_RE, SFX_CLOSE, SFX_OPEN
 from hearthside import paths
 
 
@@ -192,7 +192,7 @@ class SfxScanner:
             i = _next_open(buf, pos)
             if i == -1:
                 break
-            m = _ANY_SFX_LIKE_RE.match(buf, i)
+            m = ANY_SFX_LIKE_RE.match(buf, i)
             if m:
                 if i > text_start:
                     out.append(("text", buf[text_start:i]))
@@ -206,7 +206,7 @@ class SfxScanner:
             # not shaped yet: the closer (or one more character, then it) could still match, so hold it
             close = SFX_CLOSE
             if (not final and close not in buf[i:]
-                    and (_ANY_SFX_LIKE_RE.match(buf[i:] + close) or _ANY_SFX_LIKE_RE.match(buf[i:] + "x" + close))):
+                    and (ANY_SFX_LIKE_RE.match(buf[i:] + close) or ANY_SFX_LIKE_RE.match(buf[i:] + "x" + close))):
                 if i > text_start:
                     out.append(("text", buf[text_start:i]))
                 self._buf = buf[i:]

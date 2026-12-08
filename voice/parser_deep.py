@@ -7,8 +7,8 @@ import logging
 import sys
 from typing import List, Optional
 
-from contract.emotions import DEFAULT_EMOTION, HELP_RE, _ANY_SFX_LIKE_RE, resolve_emotion
-from contract.markers import THINK_MORE_TAG, THINK_RE
+from contract.emotions import DEFAULT_EMOTION, HELP_RE, resolve_emotion
+from contract.markers import ANY_SFX_LIKE_RE, THINK_MORE_TAG, THINK_RE
 from contract.parsing import OPEN_QUOTES, TAGGED_BARE_RE, TAGGED_QUOTE_RE, _PUNCT_ONLY_RE, _QUOTE_CLOSE_FOR, _line_prefix_is_clear, sanitize_speech
 from voice.parser import SurfaceSpeechExtractor
 from voice.parser import Parts
@@ -25,7 +25,7 @@ _MARKER_LOOKBACK = len(THINK_MORE_TAG) - 1
 def _tail_decision(tail: str, complete: bool) -> Optional[bool]:
     """What is left on the line after an untagged quote closes: True = speech, False = not, None = still
     undecided."""
-    t = _ANY_SFX_LIKE_RE.sub("", tail).lstrip()
+    t = ANY_SFX_LIKE_RE.sub("", tail).lstrip()
     if complete:
         return bool(_PUNCT_ONLY_RE.match(t) or t[:1] in OPEN_QUOTES or t.startswith("["))
     if not t:
