@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Filet de sécurité d'Hearthside : sans modèle et sans GPU (imports, templates, parseurs, prompt deep, langue).
-Code de sortie 0 si tout passe, 1 sinon."""
+"""Hearthside's safety net: no model and no GPU (imports, templates, parsers, deep prompt, language).
+Exit code 0 when everything passes, 1 otherwise."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ DEEP_BLURT_SAMPLE = (
 
 
 class CheckFailed(Exception):
-    """Une vérification a échoué."""
+    """A check failed."""
 
 
 def _expect(condition, message: str) -> None:
@@ -128,15 +128,15 @@ def check_imports() -> str:
             else:
                 failures.append((name, f"{type(error).__name__}: {error}"))
     for name, missing in skips:
-        print(f"  SKIP {name} (dépendance tierce absente : {missing})")
+        print(f"  SKIP {name} (third-party dependency missing: {missing})")
     for name, detail in failures:
         print(f"  FAIL {name}: {detail}")
     if failures:
-        raise CheckFailed(f"{len(failures)} module(s) ne s'importent pas")
+        raise CheckFailed(f"{len(failures)} module(s) failed to import")
     deps = sorted({missing for _, missing in skips})
-    suffix = f", SKIP {len(skips)} (dépendances absentes : {', '.join(deps)})" if skips else ""
-    entrypoint = " (brain.__main__ avec main() neutralisé)" if neutralized else ""
-    return f"{imported} module(s) importé(s){entrypoint}{suffix}"
+    suffix = f", SKIP {len(skips)} (missing dependencies: {', '.join(deps)})" if skips else ""
+    entrypoint = " (brain.__main__ with main() neutralized)" if neutralized else ""
+    return f"{imported} module(s) imported{entrypoint}{suffix}"
 
 
 def check_templates() -> str:
@@ -148,8 +148,8 @@ def check_templates() -> str:
         for item in items:
             print(f"  FAIL template {name}: {item}")
     if problems:
-        raise CheckFailed(f"{len(problems)} template(s) invalide(s)")
-    return f"{len(result)} template(s) valide(s) ({', '.join(result)})"
+        raise CheckFailed(f"{len(problems)} invalid template(s)")
+    return f"{len(result)} valid template(s) ({', '.join(result)})"
 
 
 def _canon_tags(text: str) -> str:
@@ -180,32 +180,32 @@ def _deep_stream(raw: str) -> list:
 def check_deep_parser() -> str:
     new = _deep_contract(DEEP_SAMPLE)
     segments = new["segments"]
-    _expect(len(segments) == 2, f"2 segments attendus, obtenu {len(segments)}")
+    _expect(len(segments) == 2, f"expected 2 segments, got {len(segments)}")
     _expect([s["tone"] for s in segments] == ["casual_happy", "casual_shy"],
-            f"tons inattendus : {[s['tone'] for s in segments]}")
-    _expect("<tag>" in segments[0]["text"], "le tag de son n'est pas gardé dans le segment")
-    _expect("<tag>" not in new["speech"] and "Haha" in new["speech"], f"parole inattendue : {new['speech']!r}")
-    _expect("I-I was not" in new["speech"], f"le second segment manque dans la parole : {new['speech']!r}")
-    _expect(new["thought"] == "He is teasing me again.", f"pensée inattendue : {new['thought']!r}")
-    _expect(new["needs_help"] is True, "[[THINK_MORE]] n'est pas reconnu")
-    _expect(_deep_stream(DEEP_SAMPLE) == segments, "le parseur streaming diffère de parsing.extract_deep")
+            f"unexpected tones: {[s['tone'] for s in segments]}")
+    _expect("<tag>" in segments[0]["text"], "the sound tag is not kept in the segment")
+    _expect("<tag>" not in new["speech"] and "Haha" in new["speech"], f"unexpected speech: {new['speech']!r}")
+    _expect("I-I was not" in new["speech"], f"the second segment is missing from the speech: {new['speech']!r}")
+    _expect(new["thought"] == "He is teasing me again.", f"unexpected thought: {new['thought']!r}")
+    _expect(new["needs_help"] is True, "[[THINK_MORE]] is not recognized")
+    _expect(_deep_stream(DEEP_SAMPLE) == segments, "the streaming parser differs from parsing.extract_deep")
     return (f"deep: {len(segments)} segments, {segments[0]['tone']} -> {segments[1]['tone']}, "
-            "pensée et [[THINK_MORE]] reconnus, streaming identique")
+            "thought and [[THINK_MORE]] recognized, identical streaming")
 
 
 def check_deep_untagged() -> str:
     new = _deep_contract('[[SAY]] "Sure, I can hear you."\n[[THINK]] Unlike some loner.')
     _expect([s["text"] for s in new["segments"]] == ["Sure, I can hear you."],
-            f"réplique non taguée mal extraite : {new['segments']}")
-    _expect(new["thought"] == "Unlike some loner.", f"pensée inattendue : {new['thought']!r}")
-    return "deep non tagué: [[SAY]] et [[THINK]] séparent la parole de la pensée"
+            f"untagged reply badly extracted: {new['segments']}")
+    _expect(new["thought"] == "Unlike some loner.", f"unexpected thought: {new['thought']!r}")
+    return "untagged deep: [[SAY]] and [[THINK]] separate speech from thought"
 
 
 def check_deep_blurt() -> str:
     new = _deep_contract(DEEP_BLURT_SAMPLE, BLURT_LINE)
     _expect([s["text"] for s in new["segments"]] == ["That sounds exhausting."],
-            f"blurt mal dédupliqué : {new['segments']}")
-    return "blurt: l'écho du surface est retiré"
+            f"blurt badly deduplicated: {new['segments']}")
+    return "blurt: the surface's echo is removed"
 
 
 def _surface_parts(sample: str) -> tuple:
@@ -229,36 +229,36 @@ def check_surface_parser() -> str:
     from contract import parsing
 
     parsed = parsing.parse_surface(SURFACE_SAMPLE)
-    _expect(parsed.get("status") == "ok", f"status inattendu : {parsed.get('status')!r}")
-    _expect(parsed.get("tone") == "casual_happy", f"ton inattendu : {parsed.get('tone')!r}")
-    _expect(parsed.get("mode") == "say", f"mode inattendu : {parsed.get('mode')!r}")
+    _expect(parsed.get("status") == "ok", f"unexpected status: {parsed.get('status')!r}")
+    _expect(parsed.get("tone") == "casual_happy", f"unexpected tone: {parsed.get('tone')!r}")
+    _expect(parsed.get("mode") == "say", f"unexpected mode: {parsed.get('mode')!r}")
     expected = "Hi there, nice weather today.<tag>"
-    _expect(_canon_tags(parsed.get("reply", "")) == expected, f"reply inattendu : {parsed.get('reply')!r}")
+    _expect(_canon_tags(parsed.get("reply", "")) == expected, f"unexpected reply: {parsed.get('reply')!r}")
 
     stream, parts = _surface_parts(SURFACE_SAMPLE)
-    _expect(_canon_tags(stream.reply_text) == expected, f"streaming reply inattendu : {stream.reply_text!r}")
+    _expect(_canon_tags(stream.reply_text) == expected, f"unexpected streaming reply: {stream.reply_text!r}")
     _expect(stream.current_emotion_key == parsed.get("tone"),
-            f"streaming tone inattendu : {stream.current_emotion_key!r}")
-    _expect(_sfx_names(parts) == ["Laugh"], f"événements de son inattendus : {_sfx_names(parts)}")
-    return f"surface: status ok, mode say, reply et son restitués ({expected!r})"
+            f"unexpected streaming tone: {stream.current_emotion_key!r}")
+    _expect(_sfx_names(parts) == ["Laugh"], f"unexpected sound events: {_sfx_names(parts)}")
+    return f"surface: status ok, mode say, reply and sound extracted ({expected!r})"
 
 
 def check_reflection_parser() -> str:
     from brain.prompts import parse_thinking_response
 
     new = parse_thinking_response(REFLECTION_SAMPLE)
-    _expect(new["channels"] == ["hint", "plan", "speak"], f"canaux inattendus : {new['channels']}")
-    _expect(new["hint"] == "Let her finish first.", f"hint inattendu : {new['hint']!r}")
-    _expect(new["plan"].startswith("1. Answer"), f"plan inattendu : {new['plan']!r}")
-    _expect(new["speak"] == "Hey, take your time.", f"speak inattendu : {new['speak']!r}")
-    _expect(new["analysis"] == "She is tired after work.", f"analysis inattendu : {new['analysis']!r}")
+    _expect(new["channels"] == ["hint", "plan", "speak"], f"unexpected channels: {new['channels']}")
+    _expect(new["hint"] == "Let her finish first.", f"unexpected hint: {new['hint']!r}")
+    _expect(new["plan"].startswith("1. Answer"), f"unexpected plan: {new['plan']!r}")
+    _expect(new["speak"] == "Hey, take your time.", f"unexpected speak: {new['speak']!r}")
+    _expect(new["analysis"] == "She is tired after work.", f"unexpected analysis: {new['analysis']!r}")
 
     from brain.prompt_history import _render_thinking_note
 
     note = _render_thinking_note({"analysis": "a", "hint": "h", "plan": "p", "speak": "s"})
     _expect(all(part in note for part in ("a", "h", "p", "s")),
-            f"les clés renommées hint/plan/speak ne sont pas rendues : {note!r}")
-    return "réflexion: canaux hint/plan/speak et [ANALYSIS] reconnus"
+            f"the renamed hint/plan/speak keys are not rendered: {note!r}")
+    return "reflection: hint/plan/speak channels and [ANALYSIS] recognized"
 
 
 def check_sfx_markers() -> str:
@@ -276,22 +276,22 @@ def check_sfx_markers() -> str:
     new = events(["Haha, too fun", "ny.[[SFX:Can_t", "_help_laughing]]No", "[[SFX:Yawn]]",
                   "[[SFX:Na", "me]]ok[[SFX:Nope]]"])
     names = [val for kind, val in new if kind == "sfx"]
-    _expect(names == ["Can_t_help_laughing", "Yawn"], f"sons inattendus : {names}")
-    _expect(emotions.canonical_sfx("Name") is None, "le placeholder [[SFX:Name]] n'est pas rejeté")
-    _expect(emotions.strip_sfx("a[[SFX:Laugh]]b") == "a b", "strip_sfx ne retire pas le tag")
-    return "sfx: [[SFX:X]] lu, placeholders et inconnus rejetés"
+    _expect(names == ["Can_t_help_laughing", "Yawn"], f"unexpected sounds: {names}")
+    _expect(emotions.canonical_sfx("Name") is None, "the [[SFX:Name]] placeholder is not rejected")
+    _expect(emotions.strip_sfx("a[[SFX:Laugh]]b") == "a b", "strip_sfx does not remove the tag")
+    return "sfx: [[SFX:X]] read, placeholders and unknown names rejected"
 
 
 def check_language_label() -> str:
     from contract import parsing
 
     for raw in ("(English) Hello.", "(English) Hello.", "(Japanese)Hello."):
-        _expect(parsing.sanitize_speech(raw) == "Hello.", f"étiquette de langue non retirée : {raw!r}")
+        _expect(parsing.sanitize_speech(raw) == "Hello.", f"language label not removed: {raw!r}")
     _expect(parsing.sanitize_speech("Hi [[THINK]] there") == "Hi there",
-            "un marqueur non-son fuit dans la parole")
+            "a non-sound marker leaks into the speech")
     _expect(parsing.sanitize_speech("Hi [[SFX:Laugh]] there") == "Hi [[SFX:Laugh]] there",
-            "le tag de son doit rester dans la parole")
-    return "langue: (English)/(English) et marqueurs fuités traités, tag de son conservé"
+            "the sound tag must stay in the speech")
+    return "language: (English)/(English) and leaked markers handled, sound tag kept"
 
 
 def check_deep_prompt() -> str:
@@ -313,19 +313,19 @@ def check_deep_prompt() -> str:
 
     parts = build_messages("Smoke User：Tu as passé une bonne journée ?", reply_lang="en")
     system = parts.get("system") or ""
-    _expect(system, "le prompt deep est vide")
+    _expect(system, "the deep prompt is empty")
     leftovers = templates.leftover_placeholders(system)
     unresolved = sorted(set(re.findall(r"\{[a-z_]+\}", system)))
     _expect(not leftovers and not unresolved,
-            f"placeholders non résolus : {leftovers or unresolved}")
-    _expect("Reply with what you want to say" in system, "l'instruction deep est absente")
-    _expect("[Language]" in system, "la ligne de langue est absente")
-    _expect("Tu as passé une bonne journée" in system, "l'historique factice n'apparaît pas")
+            f"unresolved placeholders: {leftovers or unresolved}")
+    _expect("Reply with what you want to say" in system, "the deep instruction is missing")
+    _expect("[Language]" in system, "the language line is missing")
+    _expect("Tu as passé une bonne journée" in system, "the fabricated history does not appear")
     _expect(live.DEEP_TEMPLATE_SAY_MARKER == "[[SAY]]\n[[THINK]]",
-            f"{{say_marker}} inattendu : {live.DEEP_TEMPLATE_SAY_MARKER!r}")
+            f"{{say_marker}} unexpected: {live.DEEP_TEMPLATE_SAY_MARKER!r}")
     _expect(live.DEEP_TEMPLATE_SAY_MARKER_BLURT == "[[SAY_CONTINUE]]\n[[THINK]]",
-            f"{{say_marker}} blurt inattendu : {live.DEEP_TEMPLATE_SAY_MARKER_BLURT!r}")
-    return f"prompt deep: {len(system)} caractères, 0 placeholder non résolu, historique et marqueurs inclus"
+            f"{{say_marker}} blurt unexpected: {live.DEEP_TEMPLATE_SAY_MARKER_BLURT!r}")
+    return f"deep prompt: {len(system)} characters, 0 unresolved placeholder, history and markers included"
 
 
 def check_user_language_prompt() -> str:
@@ -345,17 +345,17 @@ def check_user_language_prompt() -> str:
             lang, reason = emotions.reply_lang(forced=setting)
             system = build_messages(f"Smoke User：{text}", reply_lang=lang,
                                     reply_lang_reason=reason).get("system") or ""
-            _expect(not templates.leftover_placeholders(system), f"{setting} : placeholder non résolu")
+            _expect(not templates.leftover_placeholders(system), f"{setting}: unresolved placeholder")
             language_lines = [line.strip() for line in system.splitlines() if line.startswith("[Language]")]
-            _expect(language_lines, f"{setting} : la ligne de langue est absente")
+            _expect(language_lines, f"{setting}: the language line is missing")
             line = language_lines[-1]
-            _expect(expected in line, f"{setting} : ligne de langue inattendue {line!r}")
+            _expect(expected in line, f"{setting}: unexpected language line {line!r}")
             name = emotions.LANG_NAMES[setting]
-            _expect(f"in {name}" in line, f"{setting} : la langue parlée n'est pas imposée {line!r}")
-            _expect(reason == "setting", f"{setting} : raison inattendue {reason!r}")
+            _expect(f"in {name}" in line, f"{setting}: the spoken language is not enforced {line!r}")
+            _expect(reason == "setting", f"{setting}: unexpected reason {reason!r}")
             surface = build_surface_messages(f"Smoke User：{text}").get("system") or ""
             _expect(f"language is {surface_name}" in surface,
-                    f"{setting} : {{detected_lang}} devrait être {surface_name}")
+                    f"{setting}: {{detected_lang}} should be {surface_name}")
             lines.append(f"{setting} -> {line}")
     finally:
         live.ctx.user_language = original
@@ -366,13 +366,13 @@ def _run(name: str, check) -> bool:
     try:
         detail = check()
     except CheckFailed as error:
-        print(f"[FAIL] {name} : {error}")
+        print(f"[FAIL] {name}: {error}")
         return False
     except Exception:  # a smoke test reports every unexpected failure the same way
-        print(f"[FAIL] {name} : erreur inattendue")
+        print(f"[FAIL] {name}: unexpected error")
         traceback.print_exc(limit=4)
         return False
-    print(f"[OK]   {name} : {detail}")
+    print(f"[OK]   {name}: {detail}")
     return True
 
 
@@ -381,22 +381,22 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except (AttributeError, OSError, ValueError):
         pass
-    print("Hearthside smoke test (sans modèle ni GPU)")
+    print("Hearthside smoke test (no model, no GPU)")
     if _inject_example_app_config():
-        print('  note: config/settings.json absent, section "app" de settings.example.json '
-              "injectée en mémoire")
+        print('  note: config/settings.json is absent, the "app" section of settings.example.json '
+              "was injected in memory")
     checks = (
         ("imports", check_imports),
         ("templates", check_templates),
-        ("parseur deep", check_deep_parser),
-        ("deep non tagué", check_deep_untagged),
+        ("deep parser", check_deep_parser),
+        ("untagged deep", check_deep_untagged),
         ("blurt", check_deep_blurt),
-        ("parseur surface", check_surface_parser),
-        ("parseur réflexion", check_reflection_parser),
+        ("surface parser", check_surface_parser),
+        ("reflection parser", check_reflection_parser),
         ("sfx", check_sfx_markers),
-        ("étiquette de langue", check_language_label),
-        ("prompt deep", check_deep_prompt),
-        ("langue de l'utilisateur", check_user_language_prompt),
+        ("language label", check_language_label),
+        ("deep prompt", check_deep_prompt),
+        ("user language", check_user_language_prompt),
     )
     passed = failed = 0
     for name, check in checks:
@@ -404,7 +404,7 @@ def main() -> int:
             passed += 1
         else:
             failed += 1
-    print(f"\nRésultat : {passed} OK, {failed} FAIL, {len(checks)} vérifications")
+    print(f"\nResult: {passed} OK, {failed} FAIL, {len(checks)} checks")
     return 0 if failed == 0 else 1
 
 
