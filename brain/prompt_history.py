@@ -11,6 +11,11 @@ from brain import state as live
 from contract import emotions, markers, parsing, templates
 
 
+def _load(path) -> str:
+    """A template file with its shared fragments expanded, ready to fill and cache."""
+    return templates.expand_fragments(templates.read_text_bom(path), Path(path).parent).strip()
+
+
 def load_template() -> str:
     """The cached template, loaded from its file on the first call."""
     if live._template_cache is None:
@@ -23,7 +28,7 @@ def reload_template():
     if not path.exists():
         raise FileNotFoundError(f"template file not found: {live.TEMPLATE_FILE}")
 
-    live._template_cache = templates.read_text_bom(path).strip()
+    live._template_cache = _load(path)
     if not live._template_cache:
         raise ValueError(f"{live.TEMPLATE_FILE} is empty")
     print(f"[brain] deep template loaded: {live.TEMPLATE_FILE} ({len(live._template_cache)} characters)")
@@ -39,7 +44,7 @@ def reload_surface_template():
     path = Path(live.SURFACE_TEMPLATE_FILE)
     if not path.exists():
         raise FileNotFoundError(f"surface template not found: {live.SURFACE_TEMPLATE_FILE}")
-    live._surface_template_cache = templates.read_text_bom(path).strip()
+    live._surface_template_cache = _load(path)
     print(f"[brain] surface template loaded: {live.SURFACE_TEMPLATE_FILE} ({len(live._surface_template_cache)} characters)")
 
 
@@ -53,7 +58,7 @@ def reload_thinking_template():
     path = Path(live.THINKING_TEMPLATE_FILE)
     if not path.exists():
         raise FileNotFoundError(f"reflection template not found: {live.THINKING_TEMPLATE_FILE}")
-    live._thinking_template_cache = templates.read_text_bom(path).strip()
+    live._thinking_template_cache = _load(path)
     print(f"[brain] reflection template loaded: {live.THINKING_TEMPLATE_FILE} ({len(live._thinking_template_cache)} characters)")
 
 
@@ -65,7 +70,8 @@ def run_template_check() -> dict:
                        ("thinking", live.THINKING_TEMPLATE_FILE)):
         path = Path(name)
         try:
-            problems = templates.check_template(kind, path.read_bytes().decode("utf-8", errors="replace"))
+            text = templates.expand_fragments(path.read_bytes().decode("utf-8", errors="replace"), path.parent)
+            problems = templates.check_template(kind, text)
         except OSError as e:
             problems = [f"cannot read {name}: {e}"]
         result[name] = problems

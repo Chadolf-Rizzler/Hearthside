@@ -1,0 +1,6 @@
+EMOTION (emotion suffix): each register has only the emotions on its own line; pick one from that same line:
+polite: neutral smile happy caring sad worried cold angry embarrassed surprise fear
+casual: neutral smile happy very_happy playful laughing relieved shy embarrassed mumbling jealous caring surprise angry frustrated sad tired fear worried
+serious: neutral cold disappointed surprise angry very_angry protective worried anxious sad fear
+intimate: neutral happy very_happy smile playful shy very_shy caring very_caring jealous mumbling relieved tearful sad very_sad sleepy tired worried
+whisper: neutral happy smile caring relieved shy sad worried tearful sleepy

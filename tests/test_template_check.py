@@ -58,7 +58,7 @@ class TemplateCheckTests(unittest.TestCase):
 
     def test_static_region_has_only_identity_placeholders(self):
         for name in FILES.values():
-            text = read(name)
+            text = templates.expand_fragments(read(name), PROMPTS)
             static, _ = templates.split_static(text)
             # identity tokens ({user_name}, {city}, {persona_name}) are prose and belong to the static prefix too
             found = set(PLACEHOLDER_RE.findall(static)) - set(templates.IDENTITY_PLACEHOLDERS)

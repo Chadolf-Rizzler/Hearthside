@@ -102,6 +102,39 @@ def split_static(template: str) -> Tuple[str, str]:
     return template[:idx], template[idx:]
 
 
+# ── Shared prompt fragments: one text block injected into more than one persona file.
+# `shared/<name>.txt` replaces `{shared_<name>}` at load time; the indentation of the placeholder
+# line is applied to every fragment line, so each template keeps its own layout.
+FRAGMENT_SUBDIR = "shared"
+_FRAGMENT_PREFIX = "shared_"
+
+
+def fragment_path(folder, name: str) -> Path:
+    return Path(folder) / FRAGMENT_SUBDIR / (name + ".txt")
+
+
+def _inject_fragment(text: str, placeholder: str, block: str) -> str:
+    """A placeholder at the start of a line takes that line's indentation on every fragment line;
+    anywhere else it is replaced in place."""
+    pattern = re.compile(r"(?m)^([ \t]*)" + re.escape(placeholder))
+    text, _ = pattern.subn(lambda m: m.group(1) + block.replace("\n", "\n" + m.group(1)), text)
+    return text.replace(placeholder, block)
+
+
+def expand_fragments(text: str, folder) -> str:
+    """Every `{shared_<name>}` becomes `shared/<name>.txt`, laid out under the placeholder's
+    indentation. A missing fragment is an error: the raw placeholder must never reach the model."""
+    names = sorted({n for n in _PLACEHOLDER_RE.findall(text) if n.startswith(_FRAGMENT_PREFIX)})
+    for name in names:
+        path = fragment_path(folder, name[len(_FRAGMENT_PREFIX):])
+        try:
+            block = path.read_bytes().decode("utf-8-sig").rstrip("\n")
+        except OSError as error:
+            raise FileNotFoundError(f"prompt fragment not found: {path}") from error
+        text = _inject_fragment(text, "{" + name + "}", block)
+    return text
+
+
 def check_template_dir(folder: Path) -> Dict[str, List[str]]:
     files = {"deep": "deep.txt", "surface": "surface.txt", "thinking": "thinking.txt"}
     out = {}
@@ -110,7 +143,12 @@ def check_template_dir(folder: Path) -> Dict[str, List[str]]:
         if not p.is_file():
             out[name] = [f"missing file {p}"]
             continue
-        out[name] = check_template(kind, p.read_bytes().decode("utf-8"))
+        try:
+            text = expand_fragments(p.read_bytes().decode("utf-8"), folder)
+        except FileNotFoundError as error:
+            out[name] = [str(error)]
+            continue
+        out[name] = check_template(kind, text)
     return out
 
 

@@ -225,6 +225,18 @@ class TemplateCheckTests(unittest.TestCase):
         self.assertTrue(dynamic.startswith("{current_time}"))
         self.assertEqual(templates.leftover_placeholders("x {memories_block} {not_ours} {\"json\": 1}"), ["memories_block"])
 
+    def test_shared_fragments_expand_under_their_indentation(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            shared = Path(folder) / templates.FRAGMENT_SUBDIR
+            shared.mkdir()
+            (shared / "block.txt").write_text("one\ntwo\n", encoding="utf-8")
+            self.assertEqual(templates.expand_fragments("   {shared_block}\n", folder), "   one\n   two\n")
+            self.assertEqual(templates.expand_fragments("a {shared_block} b", folder), "a one\ntwo b")
+            with self.assertRaises(FileNotFoundError):
+                templates.expand_fragments("{shared_missing}", folder)
+
 
 class PerceivedTimeTests(unittest.TestCase):
     NOW = "2026-09-27 15:00:00"

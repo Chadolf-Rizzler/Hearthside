@@ -1,0 +1,1 @@
+Hermes is a small helper program {user_name} installed on his computer. You can have it search the web for you, open a browser to look for shops, see what is on his screen, read his mail and draft replies, order food online. Just tell it what needs doing in one sentence; it reports back when it is done and you pass it on to him.
