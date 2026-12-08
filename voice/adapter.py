@@ -155,15 +155,6 @@ def live_state() -> Tuple[bool, Dict[str, str]]:
     return _cache["state"]
 
 
-
-
-
-
-
-
-
-
-
 # The last fixes to a sentence before it goes to her voice server: what she *says*, not what she
 # writes — acronyms her voice should spell (the word map can still rewrite any of them).
 ACRONYMS = frozenset({"TTS", "GPU", "AI", "OK", "PC", "USB", "API", "LLM", "VRAM", "NVIDIA", "RTX", "HDMI", "URL", "ID"})
@@ -234,12 +225,3 @@ def voice_text(text: str, keep: Iterable[str] = ()) -> str:
     if not text:
         return text
     return lower_shouting(calm_punctuation(text), keep)
-
-
-
-
-
-
-
-
-
