@@ -23,9 +23,9 @@ THINK_RE = re.compile(r"\[\[\s*THINK\s*\]\]\s*[:：]?", re.IGNORECASE)
 ANY_MARKER_RE = re.compile(
     r"\[\[\s*(?:SAY_CONTINUE|SAY|THINK_MORE|THINK|CONTINUE)\s*\]\]", re.IGNORECASE)
 
-# ── Control markers (she asks for help, or to keep going).
+# ── Control markers (she asks for help). [[CONTINUE]] has no feature behind it any more: the patterns below
+# still strip it when the model writes it, but nothing acts on it.
 THINK_MORE_TAG = "[[THINK_MORE]]"
-CONTINUE_TAG = "[[CONTINUE]]"
 
 CONTROL_RE = re.compile(r"\[\[\s*(?:THINK_MORE|CONTINUE)\s*\]\]", re.IGNORECASE)
 HELP_RE = re.compile(r"\[\[\s*THINK_MORE\s*\]\]", re.IGNORECASE)

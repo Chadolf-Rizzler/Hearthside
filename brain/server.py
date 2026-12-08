@@ -168,8 +168,8 @@ def ws_commit(data=None):
 
 @socketio.on("speech_done")
 def ws_speech_done(data=None):
-    """The voice side's notice that a turn's TTS audio has finished playing and drained. [[CONTINUE]] is no
-    longer used, so this starts no follow-up turn; the handler stays for the event STT still sends."""
+    """The voice side's notice that a turn's TTS audio has finished playing and drained. It starts no
+    follow-up turn; the handler stays for the event STT still sends."""
     return {"ok": True}
 
 

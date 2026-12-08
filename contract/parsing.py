@@ -9,7 +9,7 @@ from typing import Dict, Optional, List
 
 from contract.emotions import resolve_emotion, DEFAULT_EMOTION
 from contract.emotions import lang_counts
-from contract.emotions import strip_controls, CONTINUE_RE, HELP_RE, _ANY_SFX_LIKE_RE, strip_sfx
+from contract.emotions import strip_controls, HELP_RE, _ANY_SFX_LIKE_RE, strip_sfx
 from contract import markers as _markers
 
 
@@ -398,7 +398,7 @@ def _thought(masked: str, think_m) -> str:
 
 
 def extract_deep(raw: str, blurt: Optional[str] = None) -> dict:
-    """Non-streaming extraction (brain side) -> {segments, speech, thought, needs_help, wants_continue}; the
+    """Non-streaming extraction (brain side) -> {segments, speech, thought, needs_help}; the
     rules mirror the streaming extractor (tagged/quoted speech, then thought after the [[THINK]] boundary)."""
     raw = raw or ""
     think_m = THINK_RE.search(raw)
@@ -413,4 +413,4 @@ def extract_deep(raw: str, blurt: Optional[str] = None) -> dict:
     _untagged_quotes(mask, found, think_pos)
     segments = _segments(found, blurt)
     return {"segments": segments, "speech": _speech(segments), "thought": _thought("".join(mask), think_m),
-            "needs_help": bool(HELP_RE.search(raw)), "wants_continue": bool(CONTINUE_RE.search(raw))}
+            "needs_help": bool(HELP_RE.search(raw))}

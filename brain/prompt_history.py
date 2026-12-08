@@ -94,7 +94,7 @@ def _turn_deep(t: dict) -> dict:
     the deep's repeated opening is not counted twice."""
     raw = t.get("deep_raw", "")
     if not raw:
-        return {"speech": "", "thought": "", "segments": [], "needs_help": False, "wants_continue": False}
+        return {"speech": "", "thought": "", "segments": [], "needs_help": False}
     return parse_response(raw, blurt=t.get("surface_reply") or None)[0]
 
 
@@ -105,10 +105,10 @@ def _spoken_text(text: str) -> str:
 
 def parse_response(raw: str, blurt: str = None) -> list:
     """Deep output -> the parsed fields, by contract.parsing.extract_deep. segments keep their sound-effect tags
-    (the voice side plays them); [[THINK_MORE]] / [[CONTINUE]] are only the needs_help / wants_continue switches."""
+    (the voice side plays them); [[THINK_MORE]] is only the needs_help switch."""
     d = parsing.extract_deep(raw or "", blurt)
     return [{"speech": d["speech"], "thought": d["thought"], "segments": d["segments"],
-             "needs_help": d["needs_help"], "wants_continue": d["wants_continue"]}]
+             "needs_help": d["needs_help"]}]
 
 
 def _extract_surface_fields(raw: str) -> dict:
