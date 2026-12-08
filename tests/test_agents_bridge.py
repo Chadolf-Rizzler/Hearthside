@@ -1,4 +1,4 @@
-"""servers/hearthside-agents — the Hermes adapter against a fake Hermes server, plus one real MCP
+"""The tools bridge — the Hermes adapter against a fake Hermes server, plus one real MCP
 stdio round trip through `python -m tools hermes`."""
 from __future__ import annotations
 

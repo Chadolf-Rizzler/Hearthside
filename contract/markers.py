@@ -23,9 +23,9 @@ THINK_RE = re.compile(r"\[\[\s*THINK\s*\]\]\s*[:：]?", re.IGNORECASE)
 ANY_MARKER_RE = re.compile(
     r"\[\[\s*(?:SAY_CONTINUE|SAY|THINK_MORE|THINK|CONTINUE)\s*\]\]", re.IGNORECASE)
 
-# ── Control markers (she asks for help, or to keep going).
+# ── Control markers (she asks for help). [[CONTINUE]] has no feature behind it any more: the patterns below
+# still strip it when the model writes it, but nothing acts on it.
 THINK_MORE_TAG = "[[THINK_MORE]]"
-CONTINUE_TAG = "[[CONTINUE]]"
 
 CONTROL_RE = re.compile(r"\[\[\s*(?:THINK_MORE|CONTINUE)\s*\]\]", re.IGNORECASE)
 HELP_RE = re.compile(r"\[\[\s*THINK_MORE\s*\]\]", re.IGNORECASE)
@@ -42,7 +42,6 @@ SFX_OPEN = "[[SFX:"
 SFX_CLOSE = "]]"
 SFX_TAG_RE = re.compile(r"\[\[\s*SFX\s*:\s*([A-Za-z][A-Za-z_ \-]*)\s*\]\]")
 ANY_SFX_LIKE_RE = re.compile(r"\[\[\s*SFX\s*:\s*([^\]\n]{1,24}?)\s*\]\]")
-_ANY_SFX_LIKE_RE = ANY_SFX_LIKE_RE      # alias still imported by the parser and sfx
 
 
 # ── The language label at the very start of a stream: `(English)`.

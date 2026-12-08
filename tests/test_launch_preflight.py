@@ -107,7 +107,7 @@ def test_nothing_installed_is_named_with_its_fix_and_never_crashes(fresh):
 def install_voice(engine, clips=2, missing_clip=False):
     voice = config.TTS_VOICES                      # the one pack, directly in data/voice/
     (voice / "references").mkdir(parents=True)
-    (voice / "character.json").write_text(json.dumps({"name": "Amika"}), "utf-8")
+    (voice / "character.json").write_text(json.dumps({"name": "Sample_Voice"}), "utf-8")
     table = {f"tag{i}": {"audio": f"clip{i}.wav", "text": f"line {i}"} for i in range(clips)}
     (voice / "references" / "emotions.json").write_text(json.dumps(table), "utf-8")
     for i in range(clips - (1 if missing_clip else 0)):
@@ -123,7 +123,7 @@ def install_voice(engine, clips=2, missing_clip=False):
         weight.write_bytes(b"x")
 
 
-def install_model(models, name="Amika", role=None):
+def install_model(models, name="Avatar", role=None):
     folder = models / name
     folder.mkdir(parents=True)
     (folder / f"{name}V4.model3.json").write_text("{}", "utf-8")
@@ -139,8 +139,8 @@ def test_installed_voice_and_model_are_green(fresh):
     cfg, (services, agents) = services_for(example_cfg(fresh))
     got = checks(hearthside_preflight.preflight(cfg, None, None, None, services, agents, []))
     assert got["TTS (voice)"][0] == "warn" and "will be started" in got["TTS (voice)"][1]
-    assert got["her voice"] == ("ok", "Amika · 2/2 emotion clips")
-    assert got["Live2D model"] == ("ok", "Amika (AmikaV4.model3.json, 1 motions)")
+    assert got["her voice"] == ("ok", "Sample_Voice · 2/2 emotion clips")
+    assert got["Live2D model"] == ("ok", "Avatar (AvatarV4.model3.json, 1 motions)")
 
 
 def test_an_incomplete_voice_server_and_an_agent_only_stage(fresh):
@@ -191,7 +191,7 @@ def test_a_voice_server_without_a_voice_on_her_port_is_a_problem(fresh):
         level, detail = run()["TTS (voice)"]
     assert level == "err" and f"port {port} answers but serves no voice" in detail
     assert "another voice server" in detail and "tts.port" in detail
-    with serve(port, {"/ping": "ok", "/api/voice": {"name": "Amika", "emotions": ["neutral1"]}}):
+    with serve(port, {"/ping": "ok", "/api/voice": {"name": "Sample_Voice", "emotions": ["neutral1"]}}):
         assert run()["TTS (voice)"] == ("ok", f"http://127.0.0.1:{port} answers")
 
 
@@ -326,7 +326,7 @@ def test_the_paper_doll_row(fresh):
     assert hearthside_preflight.paper_doll(cfg, None)[1].endswith("shown beside her while a task agent is switched on (settings.json → tools)")
     services, agents = hearthside_preflight.start_plan(cfg, hermes)
     got = checks(hearthside_preflight.preflight(cfg, None, hermes, None, services, agents, []))
-    assert got["paper doll"][0] == "ok" and got["Live2D model"][1].startswith("Amika (")      # the doll is not her body
+    assert got["paper doll"][0] == "ok" and got["Live2D model"][1].startswith("Avatar (")      # the doll is not her body
 
 
 def test_the_shipped_mcp_servers_example_starts_the_helper_from_its_documented_home(fresh, monkeypatch):

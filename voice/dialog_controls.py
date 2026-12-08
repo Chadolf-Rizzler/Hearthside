@@ -31,7 +31,7 @@ class DialogControls:
 
     async def _maybe_send_speech_done(self):
         """Once this turn's audio is drained (ai_end, empty queue, nothing in flight or playing), send
-        speech_done once: the brain may continue the reply after a breath, claiming the voice."""
+        speech_done once; a buffered proactive turn can then claim the voice."""
         if self._speech_done_sent:
             return
         if self._committed_turn_id is None or not self._ai_end_received:
@@ -86,7 +86,7 @@ class DialogControls:
                     "duration": self._tts_playing.get("duration"),
                 }
             self._tts_playing = None
-        # once this clip ends and the whole turn drained, tell the brain (it may continue the reply)
+        # once this clip ends and the whole turn drained, tell the brain (a buffered turn may claim the voice)
         await self._maybe_send_speech_done()
 
     async def on_text(self, data: dict):

@@ -398,9 +398,7 @@ def her_ports(cfg):
 
 
 # ── The local services she talks to, and the voice she speaks them with.
-# BRAIN_URL is the current name; HEARTHSIDE_HANE_URL is still read and HANE_URL stays importable for old code.
-BRAIN_URL = get("BRAIN_URL", get("HANE_URL", "http://127.0.0.1:5202"))
-HANE_URL = BRAIN_URL
+BRAIN_URL = get("BRAIN_URL", "http://127.0.0.1:5202")
 TTS_URL = get("TTS_URL", "http://127.0.0.1:8002")
 # The browser's Web Audio decodeAudioData only decodes audio with a container (WAV/MP3/Ogg/
 # WebM…), never raw Opus frames. On a local network bandwidth is free, so asking for WAV is simplest.

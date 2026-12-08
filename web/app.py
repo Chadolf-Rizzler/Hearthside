@@ -40,11 +40,10 @@ async def _refuse_other_pages(request: Request, call_next):
         return JSONResponse(status_code=403, content={"detail": reason})
     return await call_next(request)
 
-# /static/sfx is the folder the person drops their own sound files into (data/sfx); /static and /ui both serve
-# web/static, so every URL her pages already use keeps working.
+# /static/sfx is the folder the person drops their own sound files into (data/sfx); /ui serves the pages'
+# own scripts and styles.
 SFX_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static/sfx", StaticFiles(directory=str(SFX_DIR)), name="sfx")
-app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 app.mount("/ui", StaticFiles(directory=str(WEB_DIR)), name="ui")
 
 @app.middleware("http")

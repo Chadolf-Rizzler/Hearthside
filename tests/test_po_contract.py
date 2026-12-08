@@ -65,7 +65,6 @@ class DeepExtractTests(unittest.TestCase):
         self.assertEqual(r["speech"], "哈哈，太好笑了。 不行我缓缓。 才、才没有。")
         self.assertEqual(r["thought"], "他又在逗我。我转了转杯子。")
         self.assertTrue(r["needs_help"])
-        self.assertFalse(r["wants_continue"])
 
     def test_untagged_quote_before_think_is_speech_after_think_is_thought(self):
         raw = ('[[SAY]] "Sure, I can hear you."\n'
@@ -138,7 +137,7 @@ class DeepExtractTests(unittest.TestCase):
 
     def test_empty(self):
         r = parsing.extract_deep("")
-        self.assertEqual(r, {"segments": [], "speech": "", "thought": "", "needs_help": False, "wants_continue": False})
+        self.assertEqual(r, {"segments": [], "speech": "", "thought": "", "needs_help": False})
 
 
 class SurfaceTests(unittest.TestCase):

@@ -17,6 +17,7 @@ from pathlib import Path
 from tools import config
 from tools.config import AGENT_TOOLS, HEARTHSIDE as _HEARTHSIDE, _AUTOSTART, _HEALTH
 from hearthside import paths
+from hearthside.platform_compat import expand_vars as _expand_vars     # the launcher's own expansion
 
 
 _connect_fail_until = {}          # server -> monotonic time before which we do not retry connecting
@@ -222,17 +223,6 @@ def _active_tools(cfg):
 _AUTOSTART_GRACE = 90.0           # seconds an agent gets to come up after we launched it
 _AUTOSTART_MIN_GAP = 120.0        # never relaunch more often than this
 _AUTOSTART_MAX_ATTEMPTS = 3       # per enable cycle (reset by a config save, the Start button, or the agent coming up)
-
-# The repository root holds platform_compat.py: the same variable expansion as the launcher's (hearthside/__main__.py), so the
-# brain starts exactly what the launcher starts. A brain folder copied on its own keeps the expansion written out.
-try:
-    from platform_compat import expand_vars as _expand_vars
-except ImportError:     # pragma: no cover - the repository layout always has it
-    def _expand_vars(value) -> str:
-        """%NAME% (as Windows writes it, and as the shipped examples are written) and $NAME, on every platform."""
-        text = os.path.expanduser(str(value).strip())
-        text = os.path.expandvars(text)
-        return re.sub(r"%([A-Za-z_][A-Za-z0-9_()]*?)%", lambda m: os.environ.get(m.group(1), m.group(0)), text)
 
 
 def autostart_config(scfg: dict):

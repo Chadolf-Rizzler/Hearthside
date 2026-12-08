@@ -100,7 +100,6 @@ THINKING_LOG: list = []
 # the reflection tier's master switch (idle / open / injected / a [[THINK_MORE]] from the deep): it
 # starts once that turn is protected and its output (hint/plan/speak) hangs back on history.
 THINKING_ENABLED = True
-# [[CONTINUE]] continuation is disabled (it tended to loop and spam): the code and switch stay, never triggered.
 # The speak channel (an open turn) and the idle rhythm, overridden by runtime from settings.json → app.
 AUTO_OPEN = False
 IDLE_REFLECTION = False

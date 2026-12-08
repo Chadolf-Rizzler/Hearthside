@@ -37,29 +37,6 @@ _cache = {"sig": None, "doc": None}
 _cfg_lock = threading.Lock()
 
 
-_OLD_BRIDGE = ("hearthside_agents", "hearthside.agents", "tools.bridge")
-
-
-def modern_agent_entries(servers):
-    """Rewrite agent entries kept from the earlier layouts: `-m hearthside_agents` and `-m hearthside.agents` are now
-    `-m tools`, and the old bridge folder is the project folder."""
-    changed = False
-    for scfg in servers.values():
-        if not isinstance(scfg, dict):
-            continue
-        args = scfg.get("args")
-        if isinstance(args, list) and any(a in _OLD_BRIDGE for a in args):
-            scfg["args"] = ["tools" if a in _OLD_BRIDGE else a for a in args]
-            changed = True
-        cwd = str(scfg.get("cwd") or "").replace("\\", "/").rstrip("/")
-        if cwd.endswith("servers/hearthside-agents") or cwd == "../servers/hearthside-agents":
-            scfg["cwd"] = "."
-            changed = True
-    if changed:
-        print("[tools] the \"tools\" section still names an earlier agent bridge; using `python -m tools`")
-    return servers
-
-
 def _config():
     """mtime-gated load of the "tools" section with last-good retention."""
     default = {"enabled": False, "clerk_role": "surface", "limits": {}, "mcpServers": {}}
@@ -76,7 +53,6 @@ def _config():
             raw.setdefault("clerk_role", "surface")
             raw.setdefault("limits", {})
             raw["mcpServers"] = config.load_mcp_servers(HEARTHSIDE) or {}     # only config/mcp_servers.json
-            modern_agent_entries(raw.get("mcpServers") or {})
             _cache["sig"], _cache["doc"] = sig, raw
         except Exception as error:
             print(f"[tools] config unreadable, keeping last good: {error}")

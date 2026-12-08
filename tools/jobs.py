@@ -139,8 +139,6 @@ def _drain_relays():
             tid = start(sid, note, context=context, reply_lang=reply_lang)
         else:
             tid = start(sid, note, context=context)
-    except TypeError:
-        tid = start(sid, note, context=context)    # an older brain without the reply_lang parameter
     except Exception as error:
         print(f"[tools] relay failed: {error}")
         return

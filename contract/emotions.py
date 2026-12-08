@@ -155,7 +155,6 @@ SFX_TAG_RE = _markers.SFX_TAG_RE
 CONTROL_RE = _markers.CONTROL_RE
 HELP_RE = _markers.HELP_RE
 CONTINUE_RE = _markers.CONTINUE_RE
-_ANY_SFX_LIKE_RE = _markers.ANY_SFX_LIKE_RE
 
 
 def canonical_sfx(name: Optional[str]) -> Optional[str]:
@@ -172,7 +171,7 @@ def canonical_sfx(name: Optional[str]) -> Optional[str]:
 def strip_sfx(text: str) -> str:
     """Remove every sound-effect or placeholder tag (not the control markers, which are stripped
     by strip_controls)."""
-    out = _ANY_SFX_LIKE_RE.sub(
+    out = _markers.ANY_SFX_LIKE_RE.sub(
         lambda m: m.group(0) if _markers._CONTROL_INNER_RE.fullmatch(m.group(1).strip()) else " ", text)
     return re.sub(r"[ \t]{2,}", " ", out)
 

@@ -164,7 +164,7 @@ def _deep_contract(raw: str, blurt: str = None) -> dict:
     d = parsing.extract_deep(raw, blurt)
     return {"segments": [{"text": _canon_tags(s["text"]), "tone": s["tone"]} for s in d["segments"]],
             "speech": _canon_tags(d["speech"]), "thought": d["thought"],
-            "needs_help": d["needs_help"], "wants_continue": d["wants_continue"]}
+            "needs_help": d["needs_help"]}
 
 
 def _deep_stream(raw: str) -> list:
@@ -188,7 +188,6 @@ def check_deep_parser() -> str:
     _expect("I-I was not" in new["speech"], f"le second segment manque dans la parole : {new['speech']!r}")
     _expect(new["thought"] == "He is teasing me again.", f"pensée inattendue : {new['thought']!r}")
     _expect(new["needs_help"] is True, "[[THINK_MORE]] n'est pas reconnu")
-    _expect(new["wants_continue"] is False, "[[CONTINUE]] détecté à tort")
     _expect(_deep_stream(DEEP_SAMPLE) == segments, "le parseur streaming diffère de parsing.extract_deep")
     return (f"deep: {len(segments)} segments, {segments[0]['tone']} -> {segments[1]['tone']}, "
             "pensée et [[THINK_MORE]] reconnus, streaming identique")

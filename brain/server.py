@@ -138,7 +138,7 @@ def ws_inject(data):
     state._LAST_SID = ctx.last_sid = request.sid
     _mark_activity()
     data = data or {}
-    note = str(data.get("text") or data.get("note") or "").strip()
+    note = str(data.get("text") or "").strip()
     if not note:
         return {"ok": False}
     tid = ctx.start_inject(request.sid, note, ctx.default_surface_model, ctx.default_deep_model,
@@ -168,8 +168,8 @@ def ws_commit(data=None):
 
 @socketio.on("speech_done")
 def ws_speech_done(data=None):
-    """The voice side's notice that a turn's TTS audio has finished playing and drained. [[CONTINUE]] is no
-    longer used, so this starts no follow-up turn; the handler stays for the event STT still sends."""
+    """The voice side's notice that a turn's TTS audio has finished playing and drained. It starts no
+    follow-up turn; the handler stays for the event STT still sends."""
     return {"ok": True}
 
 
@@ -248,8 +248,8 @@ def main():
     print(f"[{state.APP_NAME}] Evidence memory active; idle reflection "
           f"{'on' if state.IDLE_REFLECTION else 'off'}, reflection-initiated speech "
           f"{'on' if state.AUTO_OPEN else 'off'}; self-continuation disabled.")
-    host = config.get("BRAIN_HOST", config.get("HANE_HOST", "127.0.0.1"))
-    port = int(config.get("BRAIN_PORT", config.get("HANE_PORT", "5202")))
+    host = config.get("BRAIN_HOST", "127.0.0.1")
+    port = int(config.get("BRAIN_PORT", "5202"))
     print(f"[{state.APP_NAME} brain] http://{host}:{port}")
     socketio.run(app, host=host, port=port, debug=False, use_reloader=False,
                  allow_unsafe_werkzeug=True)
