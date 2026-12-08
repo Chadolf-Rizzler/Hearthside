@@ -509,13 +509,13 @@ def test_autostart_reports_the_exit_code_when_the_process_dies(launchable):
 def test_autostart_paths_expand_variables_and_resolve_from_the_hearthside_folder(launchable, monkeypatch):
     """The brain starts what the launcher starts (hearthside/__main__.py launch_path): %LOCALAPPDATA%-style
     variables, paths relative to the Hearthside folder, a bare command left to the PATH; the page shows it as written."""
-    monkeypatch.setenv("OA_TEST_HOME", "C:/oa-test-home")
+    monkeypatch.setenv("OA_TEST_HOME", "C:/hearthside-test-home")
     cfg = launchable["cfg"]["mcpServers"]["hermes"]
     cfg["autostart"] = {"command": "%OA_TEST_HOME%/bin/hermes.exe", "args": ["gateway", "--home=%OA_TEST_HOME%"],
                         "cwd": "%OA_TEST_HOME%"}
     tools_hub.start_agent("hermes", cfg, force=True)
-    assert FakeProc.launches[-1].cmd == ["C:/oa-test-home/bin/hermes.exe", "gateway", "--home=C:/oa-test-home"]
-    assert FakeProc.launches[-1].kwargs["cwd"] == "C:/oa-test-home"
+    assert FakeProc.launches[-1].cmd == ["C:/hearthside-test-home/bin/hermes.exe", "gateway", "--home=C:/hearthside-test-home"]
+    assert FakeProc.launches[-1].kwargs["cwd"] == "C:/hearthside-test-home"
     assert tools_routes._status_payload()["servers"]["hermes"]["autostart"]["command"] == "%OA_TEST_HOME%/bin/hermes.exe"
     cfg["autostart"] = {"command": "Hermes/bin/hermes.exe", "args": ["gateway"], "cwd": "Hermes/home"}
     tools_hub.start_agent("hermes", cfg, force=True)

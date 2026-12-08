@@ -304,7 +304,7 @@ test('a dropped connection cancels pending microphone capture; permission denial
   await pressed(p, 'micBtn', false);
   await p.evaluate(() => { fixture.holdMedia = false; fixture.denyMedia = true; });
   await p.locator('#micBtn').click();
-  await p.waitForFunction(() => document.querySelector('.oa-toast')?.textContent.includes('refused'));
+  await p.waitForFunction(() => document.querySelector('.hs-toast')?.textContent.includes('refused'));
   await p.evaluate(() => { fixture.denyMedia = false; });
   await p.locator('#micBtn').click();
   await pressed(p, 'micBtn', true);
@@ -320,7 +320,7 @@ test('a refused microphone switch turns the microphone off and the status says s
   await p.locator('#t-set').click();
   await p.evaluate(() => { fixture.denyMedia = true; });
   await p.locator('#micSelect').selectOption({ index: 1 });
-  await p.waitForFunction(() => document.querySelector('.oa-toast')?.textContent.includes('refused'));
+  await p.waitForFunction(() => document.querySelector('.hs-toast')?.textContent.includes('refused'));
   await pressed(p, 'micBtn', false);
   assert.equal(await p.locator('#powerState').textContent(), 'Online');
   assert.equal(await p.locator('#powerDetail').textContent(), 'mic off');
@@ -341,7 +341,7 @@ test('a microphone that cannot be wired up is closed again and can be retried', 
     };
   });
   await p.locator('#micBtn').click();
-  await p.waitForFunction(() => document.querySelector('.oa-toast')?.textContent.includes('could not start'));
+  await p.waitForFunction(() => document.querySelector('.hs-toast')?.textContent.includes('could not start'));
   await pressed(p, 'micBtn', false);
   await noTracks(p);
   assert.equal(await p.evaluate(() => fixture.streams.length), 1);
@@ -367,16 +367,16 @@ test('full screen enter/exit restores navigation and a blocked request fills the
   await p.locator('#fsBtn').click();
   await p.locator('[data-mode="fullscreen"]').click();
   await p.waitForFunction(() => document.fullscreenElement?.id === 'stageArea');
-  assert.equal(await p.locator('.oa-nav').evaluate(e => e.inert), true);
+  assert.equal(await p.locator('.hs-nav').evaluate(e => e.inert), true);
   await p.locator('#fsBtn').click();
-  await p.waitForFunction(() => !document.fullscreenElement && !document.querySelector('.oa-nav').inert);
+  await p.waitForFunction(() => !document.fullscreenElement && !document.querySelector('.hs-nav').inert);
   await p.evaluate(() => { stageArea.requestFullscreen = () => Promise.reject(new Error('blocked')); });
   await p.locator('#fsBtn').click();
   await p.locator('[data-mode="fullscreen"]').click();
   await p.waitForFunction(() => stageArea.classList.contains('u-big'));
   await p.locator('#sayInput').focus();
   await p.keyboard.press('Escape');
-  assert.equal(await p.locator('.oa-nav').evaluate(e => e.inert), false);
+  assert.equal(await p.locator('.hs-nav').evaluate(e => e.inert), false);
 });
 
 test('navigation fits through the compact breakpoint without widening the page', async t => {
@@ -386,10 +386,10 @@ test('navigation fits through the compact breakpoint without widening the page',
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `no overflow at ${width}px`);
     const stage = await p.locator('#stageArea').boundingBox();
     assert.ok(Math.abs(stage.x - (width - stage.x - stage.width)) < 1, `equal stage margins at ${width}px`);
-    await p.locator('.oa-mode button[data-mode="simple"]').click();
+    await p.locator('.hs-mode button[data-mode="simple"]').click();
     if (width <= 760) {
       assert.equal(await p.evaluate(() => document.documentElement.classList.contains('mode-pro')), true);
-      await p.locator('.oa-mode button[data-mode="pro"]').click();
+      await p.locator('.hs-mode button[data-mode="pro"]').click();
       assert.equal(await p.evaluate(() => document.documentElement.classList.contains('mode-simple')), true);
     }
   }
@@ -407,9 +407,9 @@ test('compact health indicator is circular and centered, and still opens status 
     assert.ok(Math.abs(button.x + button.width / 2 - dot.x - dot.width / 2) < 1, `centered horizontally at ${width}px`);
     assert.ok(Math.abs(button.y + button.height / 2 - dot.y - dot.height / 2) < 1, `centered vertically at ${width}px`);
     await p.locator('#navHealth').click();
-    assert.equal(await p.locator('.oa-health-pop').isVisible(), true);
+    assert.equal(await p.locator('.hs-health-pop').isVisible(), true);
     await p.keyboard.press('Escape');
-    assert.equal(await p.locator('.oa-health-pop').count(), 0);
+    assert.equal(await p.locator('.hs-health-pop').count(), 0);
   }
   await p.setViewportSize({ width: 1101, height: 900 });
   assert.equal(await p.locator('#navHealthLabel').isVisible(), true);
@@ -421,15 +421,15 @@ test('links wrap only when the active mode needs the space, and wrapped links ar
   for (const mode of ['simple', 'pro']) {
     await p.setViewportSize({ width: 760, height: 900 });
     if (!(await p.evaluate(mode => document.documentElement.classList.contains('mode-' + mode), mode))) {
-      await p.locator('.oa-mode button.active').click();
+      await p.locator('.hs-mode button.active').click();
     }
     for (let width = 320; width <= 760; width += 10) {
       await p.setViewportSize({ width, height: 900 });
       await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const layout = await p.evaluate(() => {
-        const links = [...document.querySelectorAll('.oa-nav-links a')].filter(e => e.getBoundingClientRect().width);
+        const links = [...document.querySelectorAll('.hs-nav-links a')].filter(e => e.getBoundingClientRect().width);
         const boxes = links.map(e => e.getBoundingClientRect());
-        const brand = document.querySelector('.oa-wordmark').getBoundingClientRect();
+        const brand = document.querySelector('.hs-wordmark').getBoundingClientRect();
         return { wrapped: boxes[0].top >= brand.bottom, center: (boxes[0].left + boxes.at(-1).right) / 2,
           overflow: document.documentElement.scrollWidth > innerWidth };
       });
@@ -442,17 +442,17 @@ test('links wrap only when the active mode needs the space, and wrapped links ar
   assert.ok(firstSingleRow.simple < firstSingleRow.pro, 'shorter Simple label leaves room for links sooner');
   // Resize is not required: changing the mode itself must recompute the layout.
   await p.setViewportSize({ width: firstSingleRow.simple, height: 900 });
-  await p.locator('.oa-mode button.active').click();
-  assert.equal(await p.locator('.oa-nav').evaluate(e => e.classList.contains('oa-nav-wrapped')), false);
-  await p.locator('.oa-mode button.active').click();
-  assert.equal(await p.locator('.oa-nav').evaluate(e => e.classList.contains('oa-nav-wrapped')), true);
+  await p.locator('.hs-mode button.active').click();
+  assert.equal(await p.locator('.hs-nav').evaluate(e => e.classList.contains('hs-nav-wrapped')), false);
+  await p.locator('.hs-mode button.active').click();
+  assert.equal(await p.locator('.hs-nav').evaluate(e => e.classList.contains('hs-nav-wrapped')), true);
 });
 
 test('painted health dot and ring share a center at different display scales', async t => {
   for (const scale of [1, 1.25, 1.5, 2]) {
     const p = await open(t, { width: 650, height: 900 }, scale);
     await p.waitForFunction(() => navHealthLabel.textContent !== 'Checking…');
-    await p.addStyleTag({ content: '.oa-health .light { transition: none; }' });
+    await p.addStyleTag({ content: '.hs-health .light { transition: none; }' });
     await p.locator('#navHealthLight').evaluate(e => { e.className = 'light ok'; });
     const b = await p.locator('#navHealth').boundingBox();
     const shot = await p.screenshot({ clip: { x: Math.floor(b.x) - 4, y: Math.floor(b.y) - 4, width: Math.ceil(b.width) + 8, height: Math.ceil(b.height) + 8 } });
@@ -487,7 +487,7 @@ for (const [width, height] of [[320, 740], [390, 844], [844, 390], [1024, 768], 
     assert.equal(await p.locator('#tp-set').isVisible(), true);
     await p.keyboard.press('ArrowLeft');
     assert.equal(await p.locator('#tp-chat').isVisible(), true);
-    await p.locator('.oa-mode button[data-mode="simple"]').click();
+    await p.locator('.hs-mode button[data-mode="simple"]').click();
     if (width <= 760) assert.equal(await p.evaluate(() => document.documentElement.classList.contains('mode-pro')), true);
     await p.locator('#fsBtn').click();
     await p.locator('[data-mode="window"]').click();

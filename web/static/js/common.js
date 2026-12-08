@@ -9,7 +9,7 @@
   const tn = (base, n, vars) => (window.OAi18n ? window.OAi18n.tn(base, n, vars) : base);
   const i18nReady = () => (window.OAi18n ? window.OAi18n.ready : Promise.resolve());
 
-  const SAKURA = `<svg class="oa-sakura" viewBox="0 0 100 100" aria-hidden="true">
+  const SAKURA = `<svg class="hs-sakura" viewBox="0 0 100 100" aria-hidden="true">
     <g fill="#f4a8c1">
       <ellipse cx="50" cy="26" rx="11" ry="17" transform="rotate(0 50 50)"/>
       <ellipse cx="50" cy="26" rx="11" ry="17" transform="rotate(72 50 50)"/>
@@ -21,17 +21,17 @@
 
   function nav() {
     const el = document.createElement("nav");
-    el.className = "oa-nav";
+    el.className = "hs-nav";
     el.innerHTML = `
-      <a class="oa-wordmark" href="/" data-i18n-aria-label="nav.home" aria-label="Hearthside home">
+      <a class="hs-wordmark" href="/" data-i18n-aria-label="nav.home" aria-label="Hearthside home">
         ${SAKURA}
         <span class="mark-name">Hearth<em>side</em></span>
       </a>
-      <div class="oa-nav-controls">
-        <label class="oa-lang" data-i18n-title="nav.lang.label" title="Interface language">
+      <div class="hs-nav-controls">
+        <label class="hs-lang" data-i18n-title="nav.lang.label" title="Interface language">
           <select id="navLang" data-i18n-aria-label="nav.lang.label" aria-label="Interface language"></select>
         </label>
-        <button type="button" class="oa-health" id="navHealth" aria-haspopup="true" aria-expanded="false" data-i18n-title="common.health.title" title="System health">
+        <button type="button" class="hs-health" id="navHealth" aria-haspopup="true" aria-expanded="false" data-i18n-title="common.health.title" title="System health">
           <span class="light" id="navHealthLight"></span><span class="label" id="navHealthLabel" data-i18n="common.checking">Checking…</span>
         </button>
       </div>`;
@@ -57,12 +57,12 @@
       i18nReady().then(syncLang);
     }
     i18nReady().then(() => { if (window.OAi18n) window.OAi18n.applyI18n(el); });
-    const brand = el.querySelector(".oa-wordmark"), controls = el.querySelector(".oa-nav-controls");
+    const brand = el.querySelector(".hs-wordmark"), controls = el.querySelector(".hs-nav-controls");
     function fitNav() {
       const style = getComputedStyle(el), gap = parseFloat(style.columnGap) || 0;
       const available = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const endsWidth = brand.getBoundingClientRect().width + controls.getBoundingClientRect().width;
-      el.classList.toggle("oa-nav-stacked", compactMode.matches && endsWidth + gap > available);
+      el.classList.toggle("hs-nav-stacked", compactMode.matches && endsWidth + gap > available);
     }
     const navResize = new ResizeObserver(fitNav);
     [el, brand, controls].forEach((node) => navResize.observe(node));
@@ -76,7 +76,7 @@
   function toast(message, isError) {
     if (!toastEl) {
       toastEl = document.createElement("div");
-      toastEl.className = "oa-toast";
+      toastEl.className = "hs-toast";
       document.body.append(toastEl);
     }
     // in true fullscreen only the fullscreen element is drawn: the toast has to live inside it to be seen
@@ -247,7 +247,7 @@
       button.setAttribute("aria-expanded", "false");
       return;
     }
-    health.pop = el("div", { class: "oa-health-pop", role: "dialog", "aria-label": t("common.health.title") });
+    health.pop = el("div", { class: "hs-health-pop", role: "dialog", "aria-label": t("common.health.title") });
     document.body.append(health.pop);
     button.setAttribute("aria-expanded", "true");
     renderHealthPop();

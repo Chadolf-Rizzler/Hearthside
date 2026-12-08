@@ -65,7 +65,7 @@ import { $, nav, shared, t, toast } from "./shared.js";
     btn.querySelector("use").setAttribute("href", mode ? "#i-shrink" : "#i-expand");
     btn.title = mode ? t("use.stage.exit") : t("use.stage.go_big");
     btn.setAttribute("aria-haspopup", mode ? "false" : "menu");
-    for (const outside of document.querySelectorAll(".oa-nav, .u-side")) outside.inert = !!mode;
+    for (const outside of document.querySelectorAll(".hs-nav, .u-side")) outside.inert = !!mode;
     if (!mode) drawerOpen(false);
     btn.focus();
     afterResize();

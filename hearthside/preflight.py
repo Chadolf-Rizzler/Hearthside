@@ -139,7 +139,7 @@ def core_services(cfg, emb):
                            cwd=state.ROOT, env=env, health=f"http://127.0.0.1:{int(emb['port'])}/health", expect_ok=True,
                            timeout=int(emb['load_timeout_s']), kind='core', url=f"http://127.0.0.1:{int(emb['port'])}"))
     out.append(Service('brain', [python, '-u', '-m', 'brain'], cwd=state.ROOT, env=env,
-                       health=f'http://127.0.0.1:{ports[0]}/api/evo/health', expect_app=True, timeout=90, kind='core',
+                       health=f'http://127.0.0.1:{ports[0]}/api/health', expect_app=True, timeout=90, kind='core',
                        url=f'http://127.0.0.1:{ports[0]}'))
     out.append(Service('speech', [python, '-u', '-m', 'web'], cwd=state.ROOT, env=env,
                        health=f'http://127.0.0.1:{ports[1]}/health', expect_app=True, timeout=90, kind='core',

@@ -77,8 +77,8 @@ install_write_guard(app, paths.ROOT)
 state.app, state.socketio = app, socketio
 
 
-@app.route("/api/evo/health")
-def evo_health():
+@app.route("/api/health")
+def health():
     return jsonify({"app": state.APP_NAME, "component": "brain", "status": "ok"})
 
 

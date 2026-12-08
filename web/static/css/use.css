@@ -31,8 +31,8 @@ html:has(body.use-page) { background: #0e0a12; }
 .use-page::before { content: none; }                 /* no film grain over her */
 .use-page.u-big-open { overflow: hidden; }
 /* while big, notices sit above the dock (in real fullscreen the toast lives inside the stage) */
-.u-big-open .oa-toast, .u-stage .oa-toast { bottom: calc(96px + var(--u-safe-b)); }
-@media (max-width: 600px) { .u-big-open .oa-toast, .u-stage .oa-toast { bottom: calc(136px + var(--u-safe-b)); } }
+.u-big-open .hs-toast, .u-stage .hs-toast { bottom: calc(96px + var(--u-safe-b)); }
+@media (max-width: 600px) { .u-big-open .hs-toast, .u-stage .hs-toast { bottom: calc(136px + var(--u-safe-b)); } }
 .use-page :focus-visible { outline: 2px solid var(--u-accent); outline-offset: 2px; }
 .u-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .u-i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
