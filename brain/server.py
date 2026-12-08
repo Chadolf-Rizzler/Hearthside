@@ -166,13 +166,6 @@ def ws_commit(data=None):
     return {"ok": bool(tid) and _mark_committed(tid)}
 
 
-@socketio.on("speech_done")
-def ws_speech_done(data=None):
-    """The voice side's notice that a turn's TTS audio has finished playing and drained. It starts no
-    follow-up turn; the handler stays for the event STT still sends."""
-    return {"ok": True}
-
-
 # What the server injects into the one AppContext: the turn bookkeeping, the prompt builders, the
 # parsers and the orchestration hooks, all passed to the constructor so nothing is patched on afterwards.
 _HOOKS = {

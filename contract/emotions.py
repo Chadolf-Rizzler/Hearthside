@@ -154,7 +154,6 @@ SFX_PLACEHOLDERS = frozenset({"name", "sound_name", "sound_effect", "sfx", "sfx_
 SFX_TAG_RE = _markers.SFX_TAG_RE
 CONTROL_RE = _markers.CONTROL_RE
 HELP_RE = _markers.HELP_RE
-CONTINUE_RE = _markers.CONTINUE_RE
 
 
 def canonical_sfx(name: Optional[str]) -> Optional[str]:

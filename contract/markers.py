@@ -21,17 +21,15 @@ THINK_RE = re.compile(r"\[\[\s*THINK\s*\]\]\s*[:：]?", re.IGNORECASE)
 # A non-effect marker (`[[THINK]]`, `[[SAY]]`, …), for stripping one that leaked into the speech text
 # instead of letting TAG_RE split it into stray brackets. Sound-effect tags are left to the SFX scanner.
 ANY_MARKER_RE = re.compile(
-    r"\[\[\s*(?:SAY_CONTINUE|SAY|THINK_MORE|THINK|CONTINUE)\s*\]\]", re.IGNORECASE)
+    r"\[\[\s*(?:SAY_CONTINUE|SAY|THINK_MORE|THINK)\s*\]\]", re.IGNORECASE)
 
-# ── Control markers (she asks for help). [[CONTINUE]] has no feature behind it any more: the patterns below
-# still strip it when the model writes it, but nothing acts on it.
+# ── Control markers (she asks for help).
 THINK_MORE_TAG = "[[THINK_MORE]]"
 
-CONTROL_RE = re.compile(r"\[\[\s*(?:THINK_MORE|CONTINUE)\s*\]\]", re.IGNORECASE)
 HELP_RE = re.compile(r"\[\[\s*THINK_MORE\s*\]\]", re.IGNORECASE)
-CONTINUE_RE = re.compile(r"\[\[\s*CONTINUE\s*\]\]", re.IGNORECASE)
+CONTROL_RE = HELP_RE                 # the help marker is the one control marker she writes
 # The names inside a control marker, for strip_sfx (which keeps control markers while dropping tags).
-_CONTROL_INNER_RE = re.compile(r"(?:THINK_MORE|CONTINUE)", re.IGNORECASE)
+_CONTROL_INNER_RE = re.compile(r"THINK_MORE", re.IGNORECASE)
 
 # A tail that could still become a control marker: [[ + an unfinished token.
 # A complete marker does not fullmatch it (no `]` is consumed), so it is released at once.
