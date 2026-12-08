@@ -6,7 +6,6 @@ from __future__ import annotations
 import errno
 import os
 import re
-import shutil
 import signal
 import time
 from pathlib import Path
@@ -29,11 +28,6 @@ def venv_python_for_platform(path) -> Path:
         other = Path(*parts[:cut], "bin", "python")
         return other if other.is_file() else path
     return path
-
-
-def data_home(app: str = "Hearthside") -> Path:
-    """Where a user's data goes: $XDG_DATA_HOME/<app> (or ~/.local/share/<app>)."""
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / app
 
 
 def config_home(app: str = "Hearthside") -> Path:
@@ -238,9 +232,3 @@ def _listeners_proc() -> dict:
 def setup_command() -> str:
     """The command that installs her environments and models and then her voice (scripts/install.py), as the person types it."""
     return "python -m scripts.install"
-
-
-# ── small helpers used by the setup scripts ─────────────────────────────────────────────────────────────────────
-def python_on_path(*names) -> list:
-    """The interpreters found on PATH among `names` (python3.11, python3.12), in the order given."""
-    return [shutil.which(name) for name in names if shutil.which(name)]

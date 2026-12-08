@@ -30,10 +30,8 @@ def test_a_virtual_environment_interpreter_is_bin_python():
 
 
 def test_the_user_folders_follow_the_platform(monkeypatch):
-    monkeypatch.setenv("XDG_DATA_HOME", "/tmp/oa-data")
-    monkeypatch.setenv("XDG_CONFIG_HOME", "/tmp/oa-config")
-    assert compat.data_home("Hearthside") == Path("/tmp/oa-data/Hearthside")
-    assert compat.config_home("hermes") == Path("/tmp/oa-config/hermes")
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/tmp/hearthside-config")
+    assert compat.config_home("hermes") == Path("/tmp/hearthside-config/hermes")
 
 
 def test_a_backslash_path_is_read_on_linux(tmp_path):

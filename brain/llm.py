@@ -94,11 +94,6 @@ def base_url(url):
     return url if parts.path else url + "/v1"
 
 
-def is_local(url):
-    """True for a plain-http address: the kind that is usually a server on the person's own machine or network."""
-    return urlsplit(url).scheme == "http"
-
-
 def addresses_for(url):
     """The addresses a plain-http name stands for right now ([] for https, or a name with one address). A name can
     come to stand for another address later, so this is asked before every call."""
@@ -229,40 +224,6 @@ def _body_size(body):
     if size > MAX_BODY_BYTES:
         raise ValueError("Request exceeds the 120 KB input ceiling")
     return size
-
-
-def normalize_usage(raw, *, embedding=False):
-    """No estimates: keep the server's own counts."""
-    raw = raw if isinstance(raw, dict) else {}
-    issues, warnings = [], []
-
-    def count(mapping, key, required=False):
-        value = mapping.get(key)
-        if value is None and not required:
-            return 0
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            issues.append("invalid_or_missing_" + key)
-            return 0
-        return value
-
-    prompt = count(raw, "prompt_tokens", True)
-    completion = count(raw, "completion_tokens", not embedding)
-    pd = raw.get("prompt_tokens_details")
-    pd = pd if isinstance(pd, dict) else {}
-    cd = raw.get("completion_tokens_details")
-    cd = cd if isinstance(cd, dict) else {}
-    cached, written = count(pd, "cached_tokens"), count(pd, "cache_write_tokens")
-    reasoning = count(cd, "reasoning_tokens")
-    if cached + written > prompt:
-        issues.append("cache_tokens_exceed_prompt")
-    if reasoning > completion:
-        # Some servers report reasoning tokens under a different convention; keep the count for analysis.
-        warnings.append("reasoning_count_exceeds_completion_provider_convention")
-    return {"complete": not issues, "issues": issues, "warnings": warnings,
-            "tokens": {"total_input_tokens": prompt, "input_uncached_tokens": max(0, prompt - cached - written),
-                       "cache_read_tokens": cached, "cache_write_tokens": written,
-                       "output_tokens": completion, "reasoning_tokens": reasoning,
-                       "total_tokens": prompt + completion}}
 
 
 def _merge(target, incoming):

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import math
 import os
 import re
 import shutil
@@ -136,16 +135,6 @@ def stretch(pcm, speed: float):
     import numpy as np
     out = librosa.effects.time_stretch(pcm.astype(np.float32) / 32768.0, rate=speed)
     return np.clip(np.rint(out * 32768.0), -32768, 32767).astype(np.int16)
-
-
-def resample(pcm, sr_from: int, sr_to: int):
-    """int16 samples at sr_from -> sr_to (polyphase filter)."""
-    import numpy as np
-    from scipy.signal import resample_poly
-
-    g = math.gcd(int(sr_from), int(sr_to))
-    out = resample_poly(pcm.astype(np.float32), int(sr_to) // g, int(sr_from) // g)
-    return np.clip(np.rint(out), -32768, 32767).astype(np.int16)
 
 
 def find_ffmpeg(explicit: Optional[str]) -> Optional[str]:

@@ -13,7 +13,6 @@ from hearthside import paths
 
 
 # V2: the 69 register_emotion keys (single source of truth: contract)
-V2_GROUPED = {reg: list(emotions.EMOTION_SETS[reg]) for reg in emotions.REGISTERS}
 V2_KEYS = [f"{reg}_{emo}" for reg in emotions.REGISTERS for emo in emotions.EMOTION_SETS[reg]]
 V2_KEY_SET = set(V2_KEYS)
 

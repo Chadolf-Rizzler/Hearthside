@@ -12,9 +12,6 @@ SAY_TAG = "[[SAY]]"
 SAY_CONTINUE_TAG = "[[SAY_CONTINUE]]"
 THINK_TAG = "[[THINK]]"
 
-SAY_MARKER = SAY_TAG                 # {say_marker}: the deep runs alone
-SAY_MARKER_BLURT = SAY_CONTINUE_TAG  # {say_marker}: the surface already spoke
-
 SAY_RE = re.compile(r"\[\[\s*(?:SAY_CONTINUE|SAY)\s*\]\]\s*[:：]?", re.IGNORECASE)
 THINK_RE = re.compile(r"\[\[\s*THINK\s*\]\]\s*[:：]?", re.IGNORECASE)
 
@@ -53,7 +50,6 @@ ANALYSIS = "ANALYSIS"
 GUIDANCE_MODE = "GUIDANCE_MODE"
 GUIDANCE = "GUIDANCE"
 ANALYSIS_TAG = "[" + ANALYSIS + "]"
-GUIDANCE_MODE_TAG = "[" + GUIDANCE_MODE + "]"
 GUIDANCE_TAG = "[" + GUIDANCE + "]"
 _SECTION_NAMES = {ANALYSIS: ANALYSIS, GUIDANCE_MODE: GUIDANCE_MODE, GUIDANCE: GUIDANCE}
 
@@ -72,7 +68,6 @@ SECTION_OR_CHANNEL_RE = re.compile(r"\[(?:ANALYSIS|GUIDANCE_MODE|GUIDANCE)\]|</?
                                    re.IGNORECASE)
 # Post-normalisation tests: every tag is canonical English by then.
 SECTION_ANALYSIS_RE = re.compile(r"\[ANALYSIS\]")
-CHANNELS_DECLARED_RE = re.compile(r"<HINT>|<PLAN>|<SPEAK>")
 CLOSING_CHANNEL_RE = re.compile(r"</(?:HINT|PLAN|SPEAK)>")
 
 

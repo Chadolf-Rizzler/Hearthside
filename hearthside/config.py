@@ -27,8 +27,6 @@ def get(name: str, default: str = "") -> str:
 
 # ── config/settings.json: the one configuration file (mode 0600, never committed; .example.json is its template).
 # Ports and interpreter at its top level; the sections hold her identity, models, tools, voice map, ears and voice server.
-SECTIONS = ("app", "llm", "tools", "voice_map", "stt", "tts")
-
 _write_lock = threading.Lock()
 
 
@@ -153,16 +151,6 @@ def write_section(name: str, doc: dict, root=None) -> None:
         write_settings(whole, root)
 
 
-def delete_section(name: str, root=None) -> bool:
-    with _write_lock:
-        whole = load_settings(root)
-        if name not in whole:
-            return False
-        del whole[name]
-        write_settings(whole, root)
-        return True
-
-
 def settings_mtime(root=None) -> int:
     """The file's modification time in ns (0 when it is missing): what a hot reload compares."""
     try:
@@ -248,11 +236,6 @@ NOISE = {
     'hermes': re.compile(r'aiohttp\.access|auxiliary_client|auxiliary_unavailable'),
     'tts': re.compile(r'GET /ping|GET /api/voice|HTTP/1\.1" 200'),
 }
-
-# her own ports in settings.json: (pre-flight row, keys in settings.json). Her voice server has one too ("tts" port):
-# the launcher starts it on that port, so moving the port moves the whole voice server with it.
-PORT_SETTINGS = (('web/speech port', ('chat_port',)), ('brain port', ('brain_port',)),
-                 ('embedder port', ('embedder', 'port')), ('tts port', ('tts', 'port')))
 
 # ── her voice server, her voice and her Live2D model: file checks only (nothing heavy is imported) ───────────
 SETUP = compat.setup_command()          # python -m scripts.install: environments, speech model, then her voice

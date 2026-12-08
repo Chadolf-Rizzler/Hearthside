@@ -345,11 +345,6 @@ def _health_note(record) -> str:
     return _HEALTH_NOTES.get(str((record or {}).get("reason") or ""), "something went wrong on its side")
 
 
-def agent_health(name: str):
-    """Last known health of Hermes's bridge (None when never probed, or not Hermes)."""
-    return _HEALTH.get(name)
-
-
 def probe_health(name: str, scfg: dict | None = None, force: bool = False):
     """Ask the bridge whether Hermes is really up (its `health` tool), cached for
     _HEALTH_TTL seconds unless forced; None for servers without a health tool. Never raises."""

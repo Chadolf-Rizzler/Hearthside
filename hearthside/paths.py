@@ -4,7 +4,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 CONFIG_DIR = ROOT / "config"
-SETTINGS_FILE = CONFIG_DIR / "settings.json"
 
 DATA_DIR = ROOT / "data"
 MEMORY_DIR = DATA_DIR / "memory"
@@ -18,6 +17,5 @@ SFX_DIR = DATA_DIR / "sfx"
 WEB_DIR = ROOT / "web" / "static"
 PERSONA_DIR = ROOT / "brain" / "persona"
 VENDOR_DIR = ROOT / "vendor"
-TTS_ENGINE_DIR = VENDOR_DIR / "tts-engine"
 ENVS_DIR = ROOT / "envs"
 TTS_VENV_DIR = ENVS_DIR / "tts"

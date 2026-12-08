@@ -6,7 +6,6 @@ from __future__ import annotations
 import contextlib
 import copy
 import os
-import re
 from datetime import datetime
 
 from memory.method import EvidenceMemory
@@ -409,40 +408,6 @@ class JobOpsMixin:
             self._ingested.append((path, job))
             self._mark_dirty()
         return True
-
-    # requests' raise_for_status text for a request the provider rejected outright,
-    # e.g. a 404 from a server that no longer lists the model.
-    REJECTED_REQUEST = re.compile(r"^HTTPError: 4\d\d ")
-
-    def requeue_blocked(self, *, force=False, max_jobs=None):
-        """Re-dispatch blocked jobs a 4xx rejected before any paid work; uncertain blocks need ``force``."""
-        limit = None if max_jobs is None else max(0, int(max_jobs))
-        requeued, skipped = [], []
-        with self._lock:
-            self._require_ready()
-            jobs = sorted(((path, _read(path)) for path in self.jobs_dir.glob("*.json")),
-                          key=lambda pair: (pair[1]["created_at"], pair[1]["id"]))
-            for path, job in jobs:
-                if job["state"] != "blocked":
-                    continue
-                error = str(job.get("error") or "")
-                if not force and not self.REJECTED_REQUEST.match(error):
-                    skipped.append({"event_id": job["event"]["id"], "error": error})
-                    continue
-                if limit is not None and len(requeued) >= limit:
-                    break
-                state = self._resume_state(job)
-                history = list(job.get("requeue_history") or [])
-                history.append({"error": error, "blocked_at": job.get("blocked_at"), "requeued_at": _now(),
-                                "resumed_state": state, "forced": bool(force)})
-                job.update(state=state, error=None, requeue_history=history)
-                job.pop("blocked_at", None)
-                if job.get("auto_retry"):
-                    record = {k: v for k, v in job["auto_retry"].items() if k != "exhausted_at"}
-                    job["auto_retry"] = dict(record, used=0, active=False)
-                _write(path, job)
-                requeued.append({"event_id": job["event"]["id"], "resumed_state": state})
-        return {"count": len(requeued), "requeued": requeued, "skipped": skipped}
 
     def flush_pending(self, max_jobs=None):
         """Run a bounded batch; blocked jobs are never retried here. A due "retry_wait" job resumes at its

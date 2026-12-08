@@ -20,13 +20,6 @@ def _make_raw_cp(sd: str, hour: int, cp_num: int) -> str:
     return f"{mmdd} {hour} {cp_num}"
 
 
-def _session_minutes(h: int, m: int = 0) -> int:
-    """Hours and minutes as minutes into the session (5 a.m. = 0, 6 a.m. = 60, 4 a.m. = 1380), for ordering."""
-    if h < live.SESSION_BOUNDARY_HOUR:
-        h += 24
-    return (h - live.SESSION_BOUNDARY_HOUR) * 60 + m
-
-
 def _session_date(now: datetime = None) -> str:
     """The current session date (before 5 a.m. it is still the day before)."""
     if now is None:

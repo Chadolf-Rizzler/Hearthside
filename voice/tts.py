@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Optional, Tuple
 import socketio
 
 from contract import emotions
-from contract.emotions import DEFAULT_EMOTION
 from voice import adapter as voice_adapter
 from hearthside import config as app_config
 from hearthside import paths
@@ -104,9 +103,6 @@ class TTSClient:
 
 # TTS emotion keys: the suffixes that really exist per register (the contract keeps them ordered).
 EMOTION_SETS = {register: set(suffixes) for register, suffixes in emotions.EMOTION_SETS.items()}
-
-# fallback when the character has no emotion tag or the tag is unknown
-FALLBACK = DEFAULT_EMOTION
 
 _DEFAULT_REGISTER = "casual"
 

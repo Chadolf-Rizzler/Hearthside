@@ -22,11 +22,6 @@ class InflightMeter:
         self._lock = threading.Lock()
         # request id -> {id, provider, model, phase, turn_id, started_at, thread, monotonic}
         self._open = {}
-        self._finish_listeners = []
-
-    def add_finish_listener(self, callback) -> None:
-        """``callback(receipt)`` runs after every finish(); errors are ignored."""
-        self._finish_listeners.append(callback)
 
     def begin(self, provider: str, model: str, phase: str, turn_id: str = "") -> str:
         request_id = uuid.uuid4().hex
@@ -40,16 +35,10 @@ class InflightMeter:
     def finish(self, request_id: str, usage: dict | None = None, status: str = "complete", error=None,
                actual_model: str | None = None) -> dict:
         """Stop counting this call as in flight and answer a receipt. A call already retired by
-        retire_all/retire_dead (Unlock stopped it) still settles here without error."""
+        retire_dead (Unlock stopped it) still settles here without error."""
         with self._lock:
             call = self._open.pop(request_id, None)
-        receipt = self._receipt(request_id, call, status, actual_model)
-        for callback in list(self._finish_listeners):
-            try:
-                callback(receipt)
-            except Exception:
-                pass        # one listener must never fail a finished receipt
-        return receipt
+        return self._receipt(request_id, call, status, actual_model)
 
     @staticmethod
     def _receipt(request_id, call, status, actual_model) -> dict:
@@ -82,13 +71,6 @@ class InflightMeter:
             dead = [call["id"] for call in self._open.values()
                     if not call["thread"].is_alive() and now - call["monotonic"] >= grace]
         return self._retire(dead)
-
-    def retire_all(self) -> list:
-        """Force (Unlock): retire every running call; the ones still running settle later
-        through finish(). Returns the retired ids."""
-        with self._lock:
-            ids = list(self._open)
-        return self._retire(ids)
 
     def summary(self) -> dict:
         """What the status route and the busy checks need: how many calls are in flight."""

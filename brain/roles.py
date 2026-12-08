@@ -105,9 +105,6 @@ class RoleManager:
             setattr(self.ctx, LIST_NAMES[role].lower(), list(self.options[role]))
         self.selections = copy.deepcopy(selections)
 
-    def transport_of(self, selections=None):
-        return LLM
-
     def get(self):
         with self.lock:
             options = {}

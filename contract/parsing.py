@@ -15,7 +15,6 @@ from contract.markers import ANY_SFX_LIKE_RE
 
 
 OPEN_QUOTES = "“\"「『"
-CLOSE_QUOTES = "”\"」』"
 _QUOTE_CLOSE_FOR = {"“": "”\"", "\"": "”\"", "「": "」", "『": "』"}
 # `(?<!\[)` keeps the tag pattern off the inside of a `[[THINK]]` / `[[SFX:Laugh]]` marker: without
 # it, the `[THINK]` part of the marker would parse as an emotion tag with `] …` as bare speech.
@@ -64,13 +63,7 @@ def sanitize_speech(text: str) -> str:
     return t.strip()
 
 
-def _norm_for_match(s: str) -> str:
-    return "".join(ch for ch in (s or "").lower()
-                   if not unicodedata.category(ch).startswith(("P", "S", "Z")))
-
-
 # ── Surface-output parsing (status / tone / mode / reply).
-SURFACE_FIELDS = ("status", "tone", "mode", "reply")
 _FIELD_LINE_RE = re.compile(r"^\s*(status|tone|mode|reply)\s*[:：][ \t]*(.*?)\s*$", re.I)
 
 
