@@ -3,6 +3,7 @@
 
 import errno
 import json
+import logging
 import os
 import shutil
 import socket
@@ -97,7 +98,7 @@ class Dashboard(threading.Thread):
             try:
                 self.draw()
             except Exception:
-                pass        # a frame that failed to draw must not kill the dashboard
+                logging.getLogger(__name__).debug("the dashboard frame failed to draw", exc_info=True)
             self.frame += 1
             time.sleep(0.12)
         try:

@@ -333,18 +333,18 @@ class Service:
             self.state, self.detail = 'external', 'running already — started elsewhere, left alone at exit'
             return
         state.LOGS.mkdir(parents=True, exist_ok=True)
-        handle = open(self.log, 'ab')
-        handle.write(f"\n--- {datetime.now():%Y-%m-%d %H:%M:%S} {state.APP} starting {self.name}: {' '.join(self.cmd)}\n".encode('utf-8'))
-        handle.flush()
-        env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1', **self.env}
-        kwargs = dict(cwd=self.cwd, env=env, stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT,
-                      **compat.popen_kwargs())     # Linux: its own session, so kill_tree stops the whole tree
-        try:
-            self.proc = subprocess.Popen(self.cmd, **kwargs)
-        except OSError as error:
-            self.state, self.detail = 'failed', f'could not start: {error}'
-            log(f'{self.name}: could not start: {error}')
-            return
+        with open(self.log, 'ab') as handle:
+            handle.write(f"\n--- {datetime.now():%Y-%m-%d %H:%M:%S} {state.APP} starting {self.name}: {' '.join(self.cmd)}\n".encode('utf-8'))
+            handle.flush()
+            env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1', **self.env}
+            kwargs = dict(cwd=self.cwd, env=env, stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT,
+                          **compat.popen_kwargs())     # Linux: its own session, so kill_tree stops the whole tree
+            try:
+                self.proc = subprocess.Popen(self.cmd, **kwargs)
+            except OSError as error:
+                self.state, self.detail = 'failed', f'could not start: {error}'
+                log(f'{self.name}: could not start: {error}')
+                return
         self.started_by_me = True
         self.started_at = time.monotonic()
         self.state = 'starting'

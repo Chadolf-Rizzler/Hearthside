@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import re
 import threading
 import time
@@ -307,7 +308,7 @@ def _poll_once():
             try:
                 _job_control(job, "stop", {"job": job["job"]}, job.get("turn_id", ""), quote="expired")
             except Exception:
-                pass        # the agent is gone; the job is dropped below either way
+                logging.getLogger(__name__).debug("could not stop the expired job %s", job.get("job"), exc_info=True)
             job["state"] = "stopped"
             continue
         try:
@@ -371,7 +372,7 @@ def _emit_progress(job: dict, step: str):
         socketio.emit("tool_progress", {"server": job["server"], "job": job["job"], "task": job["task"][:120],
                                         "state": job["state"], "step": step[:160]})
     except Exception:
-        pass            # no page listening, or one that went away mid-emit
+        logging.getLogger(__name__).debug("could not emit tool_progress", exc_info=True)
 
 
 def _auto_approve(job: dict) -> bool:

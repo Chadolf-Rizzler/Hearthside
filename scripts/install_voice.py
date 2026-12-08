@@ -8,6 +8,7 @@ import errno
 import hashlib
 import http.client
 import json
+import logging
 import os
 import platform
 import re
@@ -100,7 +101,7 @@ PY_RANGE = f"{PY_MIN[0]}.{PY_MIN[1]} or {PY_MAX[0]}.{PY_MAX[1]}"
 
 # ---- verification -------------------------------------------------------------------------------
 IMPORT_PROBE = r"""
-import json, importlib, sys
+import json, importlib, logging, sys
 mods = ["torch", "torchaudio", "transformers", "numpy", "scipy", "librosa", "soundfile", "resampy", "natsort",
         "tqdm", "loguru", "hydra", "omegaconf", "click", "tiktoken", "vector_quantize_pytorch", "einx", "einops",
         "zstandard", "pydantic", "rich", "yaml", "psutil", "lightning", "pytorch_lightning", "loralib",
@@ -121,7 +122,7 @@ if bad:                  # installed but not importable: the distributions (name
                 if m + "/__init__.py" in files or any(f.startswith(m + ".") and "/" not in f[len(m):] for f in files):
                     dists.setdefault(m, []).append(dist.metadata["Name"] + "==" + dist.version)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("could not look up the broken modules' distributions", exc_info=True)
 cuda = False
 if "torch" in out:
     import torch
@@ -872,7 +873,7 @@ def verify_imports(vpy: Path) -> dict:
     try:
         res = json.loads(p.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise SetupError(f"import check failed:\n{p.stderr[-1500:]}")
+        raise SetupError(f"import check failed:\n{p.stderr[-1500:]}") from None
     bad = dict(res["bad"])
     if bad:
         detail = "; ".join(f"{k}: {v}" for k, v in bad.items())
@@ -1052,7 +1053,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         try:  # file names and messages can be non-ASCII; never die on a cp1252 console or log file
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("could not reconfigure a console stream", exc_info=True)
     if args.speech_model:
         return download_whisper_model(args.speech_model, args.verify)
     ROWS.clear()

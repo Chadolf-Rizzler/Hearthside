@@ -5,6 +5,7 @@ or a streamable-HTTP address; a dead server is retried once, then left alone for
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import re
 import shlex
@@ -128,7 +129,7 @@ class _Hub:
             try:
                 await stack.aclose()
             except Exception:
-                pass        # the connect already failed; a close failure adds nothing
+                logging.getLogger(__name__).debug("could not close the failed MCP session for %s", name, exc_info=True)
             raise
         self._sessions[name] = (stack, session)
         self.tools[name] = tools
@@ -141,7 +142,7 @@ class _Hub:
             try:
                 await entry[0].aclose()
             except Exception:
-                pass        # a session whose server is already gone needs no close log
+                logging.getLogger(__name__).debug("could not close the MCP session for %s", name, exc_info=True)
         self.status[name] = {"connected": False, "error": self.status.get(name, {}).get("error"), "at": time.time()}
 
     async def _call_async(self, name, tool, arguments, timeout):
@@ -288,16 +289,16 @@ def start_agent(name: str, scfg: dict, *, force: bool = False):
     cmd = [launch_path(cfg["command"], command=True), *(_expand_vars(a) for a in cfg["args"])]
     rec.update({"attempts": rec["attempts"] + 1, "last": now, "started_at": now, "cmd": " ".join(cmd), "error": None})
     try:
-        log = open(_agent_log_path(name), "ab")
-        log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} Hearthside starting {name}: {rec['cmd']}\n".encode("utf-8"))
-        kwargs = dict(cwd=launch_path(cfg["cwd"]) if cfg["cwd"] else None,
-                      env={**os.environ, "PYTHONIOENCODING": "utf-8", **cfg["env"]},
-                      stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
-        if os.name == "nt":
-            kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
-        else:
-            kwargs["start_new_session"] = True
-        rec["proc"] = subprocess.Popen(cmd, **kwargs)
+        with open(_agent_log_path(name), "ab") as log:
+            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} Hearthside starting {name}: {rec['cmd']}\n".encode("utf-8"))
+            kwargs = dict(cwd=launch_path(cfg["cwd"]) if cfg["cwd"] else None,
+                          env={**os.environ, "PYTHONIOENCODING": "utf-8", **cfg["env"]},
+                          stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+            if os.name == "nt":
+                kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+            else:
+                kwargs["start_new_session"] = True
+            rec["proc"] = subprocess.Popen(cmd, **kwargs)
         print(f"[tools] {name}: starting agent (pid {rec['proc'].pid}): {rec['cmd']}")
     except Exception as error:
         rec["proc"], rec["error"] = None, f"{type(error).__name__}: {str(error)[:200]}"

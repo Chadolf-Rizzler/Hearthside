@@ -22,7 +22,7 @@ VECTOR_TOLERANCE = 1e-6      # float32 storage: a vector read back equals the on
 
 
 def _same_vector(a, b):
-    return len(a) == len(b) and all(abs(float(x) - float(y)) <= VECTOR_TOLERANCE for x, y in zip(a, b))
+    return len(a) == len(b) and all(abs(float(x) - float(y)) <= VECTOR_TOLERANCE for x, y in zip(a, b, strict=False))
 
 
 def _replace_file(target, data):
@@ -120,7 +120,7 @@ def _read_sidecar(state_path, stored):
     if len(ids) != int(meta.get("count", len(ids))):
         raise ValueError("The memory snapshot's vector id list does not match its recorded count")
     blob = VectorBlob.from_bytes(int(meta.get("dimensions") or 0), ids, data)
-    documents = dict(zip(blob.ids, blob.rows()))
+    documents = dict(zip(blob.ids, blob.rows(), strict=True))   # one row per id, by construction
     return blob, {"documents": documents, "queries": dict(stored.get("queries") or {})}
 
 
@@ -190,7 +190,7 @@ def _cosine(left: Iterable[float], right: Iterable[float]) -> float:
     a, b = list(left), list(right)
     if not a or len(a) != len(b):
         return 0.0
-    product = sum(float(x) * float(y) for x, y in zip(a, b))
+    product = sum(float(x) * float(y) for x, y in zip(a, b, strict=False))
     norm = math.sqrt(sum(float(x) ** 2 for x in a) * sum(float(y) ** 2 for y in b))
     return product / norm if norm else 0.0
 

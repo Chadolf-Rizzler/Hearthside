@@ -395,7 +395,7 @@ class JobOpsMixin:
         """Normalisation: the embedder's answer must be one finite unit vector per id."""
         vectors = _vectors(job["embedding_result"], len(job["embedding_ids"]))
         with self._lock:
-            job.update(vectors=dict(zip(job["embedding_ids"], vectors)), state="vectors_ready")
+            job.update(vectors=dict(zip(job["embedding_ids"], vectors, strict=True)), state="vectors_ready")   # _vectors checked the count
             _write(path, job)
         return "vectors_ready"
 

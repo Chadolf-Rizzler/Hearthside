@@ -145,7 +145,7 @@ def setup_logging(verbose: bool) -> None:
         try:  # never die on a cp1252 console or log file
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("could not reconfigure a console stream", exc_info=True)
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO,
                         format="%(asctime)s %(levelname).1s %(name)s: %(message)s", datefmt="%H:%M:%S",
                         stream=sys.stderr)

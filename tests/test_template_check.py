@@ -85,7 +85,7 @@ class TemplateLayoutTests(unittest.TestCase):
         for kind, order in orders.items():
             text = read(FILES[kind])
             pos = [text.find("{" + n + "}") for n in order]
-            self.assertEqual([n for n, p in zip(order, pos) if p == -1], [], f"{FILES[kind]}: missing placeholders")
+            self.assertEqual([n for n, p in zip(order, pos, strict=False) if p == -1], [], f"{FILES[kind]}: missing placeholders")
             self.assertEqual(pos, sorted(pos), f"{FILES[kind]}: dynamic placeholders out of the expected order")
 
     def test_deep_has_no_template_literal_or_action_ban(self):

@@ -364,7 +364,7 @@ class MemoryRuntimeTests(unittest.TestCase):
         reloaded = EvidenceMemory.reload(self.folder / "state.json")
         stored = reloaded._vector_payload(reloaded.vectors)["documents"]
         self.assertEqual(len(stored), 2)
-        self.assertLess(max(abs(a - b) for a, b in zip(stored["e1"], unit)), 1e-6)
+        self.assertLess(max(abs(a - b) for a, b in zip(stored["e1"], unit, strict=False)), 1e-6)
         self.assertIn("Alder Bay", memory.retrieve("Alder Bay")["text"])
         # unchanged vectors: a further write touches the JSON only
         with patch.object(memory_method, "_replace_file", wraps=memory_store._replace_file) as replaced:

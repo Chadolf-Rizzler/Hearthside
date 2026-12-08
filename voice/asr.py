@@ -146,7 +146,7 @@ async def _read_clips(files) -> Tuple[List[torch.Tensor], List[float]]:
             audios.append(audio_tensor)
             audio_lengths.append(len(audio_tensor) / TARGET_FS)
         except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Could not read the audio file {file.filename}: {str(e)}")
+            raise HTTPException(status_code=400, detail=f"Could not read the audio file {file.filename}: {str(e)}") from e
     return audios, audio_lengths
 
 
@@ -161,7 +161,7 @@ def _recognise(audios, key, files, language) -> list:
                            "text": text, "clean_text": text, "raw_text": text})
     except Exception as e:
         logger.error(f"Inference failed: {e}")
-        raise HTTPException(status_code=500, detail=f"Speech recognition failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Speech recognition failed: {str(e)}") from e
     return result
 
 

@@ -195,7 +195,7 @@ class MemoryMethod:
         average = total / len(items) or 1.0
         result = {}
         terms = set(tokenize(query))
-        for item, count in zip(items, counts):
+        for item, count in zip(items, counts, strict=False):
             size = sum(count.values())
             score = 0.0
             for term in terms:

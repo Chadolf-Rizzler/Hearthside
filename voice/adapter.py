@@ -4,6 +4,7 @@ the vocabularies and the default map live here only (the UI reads them over /api
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Dict, Optional, Tuple, Iterable
 
@@ -150,7 +151,7 @@ def live_state() -> Tuple[bool, Dict[str, str]]:
         _cache["sig"] = sig
         _cache["state"] = (enabled, full)
     except Exception:
-        pass  # keep last good state; a broken file must never break speech
+        logging.getLogger(__name__).debug("could not read the voice map; keeping the last good state", exc_info=True)
     return _cache["state"]
 
 

@@ -84,7 +84,8 @@ def _devtools_port(temp_dir: str | None = None):
     files.sort(key=lambda p: os.path.getmtime(p), reverse=True)
     for path in files:
         try:
-            port = int(open(path, encoding="utf-8").readline().strip())
+            with open(path, encoding="utf-8") as stream:
+                port = int(stream.readline().strip())
             if port > 0:
                 return port
         except (OSError, ValueError):

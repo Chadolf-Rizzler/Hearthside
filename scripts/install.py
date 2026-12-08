@@ -9,6 +9,7 @@ import hashlib
 import http.client
 import importlib
 import json
+import logging
 import os
 import platform
 import re
@@ -57,7 +58,7 @@ TORCH_LOCAL = {"cuda": "+cu128", "cpu": "+cpu"}
 TORCH_DISTS = ("torch", "torchaudio")   # installed from the PyTorch index only (ensure_torch)
 
 PROBE = r"""
-import importlib, json, sys
+import importlib, json, logging, sys
 out, bad, broken = {}, {}, {}
 for name in sys.argv[1:]:
     try:
@@ -78,7 +79,7 @@ if bad:
                                                          for f in files):
                     broken.setdefault(name, []).append(dist.metadata["Name"] + "==" + dist.version)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("could not look up the broken modules' distributions", exc_info=True)
 if "torch" in out:
     import torch
     out["_cuda"] = torch.version.cuda or ""
@@ -771,7 +772,7 @@ def _quiet_console() -> None:
         try:  # never die on a cp1252 console or a redirected log
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("could not reconfigure a console stream", exc_info=True)
 
 
 def _introduce(args):
@@ -998,7 +999,7 @@ def main(argv=None) -> int:
         try:  # never die on a cp1252 console or a redirected log
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("could not reconfigure a console stream", exc_info=True)
     if BUILD_COMMANDS & set(sys.argv[1:] if argv is None else argv):
         print("scripts/install.py is Hearthside's setup, not a packaging script: nothing is published, the dependencies are "
               "requirements.txt and requirements-tts.txt, and `python -m scripts.install` installs them.", file=sys.stderr)

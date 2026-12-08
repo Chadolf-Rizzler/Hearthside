@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import threading
 import time
 import traceback
@@ -162,7 +163,7 @@ class Server:
         self.engine.requests += 1
         return {"audio": audio, "audio_format": fmt, "sr": sr, "duration": len(pcm) / float(sr),
                 "text": " ".join(s.text for s in piece), "emotions": [o["tag"] for o in outs],
-                "fallback": [s.tag for s, o in zip(piece, outs) if o["fallback"]],
+                "fallback": [s.tag for s, o in zip(piece, outs, strict=False) if o["fallback"]],
                 "lang": job.language,
                 "synth_s": synth_s, "encode_s": time.perf_counter() - t1, "warning": "; ".join(warns)}
 
@@ -359,5 +360,5 @@ class Server:
                 await asyncio.wait_for(self.sio.eio.disconnect(), 2.0)   # every client, at the Engine.IO level
             await asyncio.wait_for(self.sio.shutdown(), 1.0)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("the Socket.IO clients did not close in time", exc_info=True)
         await runner.cleanup()

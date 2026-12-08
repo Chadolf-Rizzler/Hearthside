@@ -179,7 +179,7 @@ def parse_isolated_facts(raw, chunk):
     # is valid as well. Restore original-position IDs after its dense numbering.
     normalized = _parse_strict_records(json.dumps({"facts": accepted_rows}, ensure_ascii=False),
                                         chunk)
-    remap = {record["id"]: id_map[row["id"]] for row, record in zip(accepted_rows, normalized)}
+    remap = {record["id"]: id_map[row["id"]] for row, record in zip(accepted_rows, normalized, strict=True)}   # same rows, by construction
     for record in normalized:
         record["id"] = remap[record["id"]]
         record["supersedes"] = [remap[ident] for ident in record.get("supersedes", [])]

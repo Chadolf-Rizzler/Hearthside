@@ -36,7 +36,7 @@ def _segments(path):
 
 def _same(url, route):
     a, b = _segments(url), _segments(route)
-    return len(a) == len(b) and all(x == "*" or y == "*" or x == y for x, y in zip(a, b))
+    return len(a) == len(b) and all(x == "*" or y == "*" or x == y for x, y in zip(a, b, strict=False))
 
 
 def _brain_routes():
