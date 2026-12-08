@@ -195,10 +195,12 @@ def test_the_one_entry_point_runs_the_environments_then_her_voice():
         assert not (ROOT / gone).exists(), gone
 
 
-def test_the_setup_finds_python_3_11_then_3_12():
+def test_the_setup_finds_python_3_11_then_3_12(monkeypatch):
     setup = load_setup()
-    setup.shutil.which = lambda name: f"/usr/bin/{name}" if name in ("python3.12", "python3") else None
-    setup.version_of = lambda command: {"python3.12": (3, 12), "python3": (3, 13)}.get(Path(command[0]).name)
+    monkeypatch.setattr(setup.shutil, "which",            # restored after the test: it is the global shutil module
+                        lambda name: f"/usr/bin/{name}" if name in ("python3.12", "python3") else None)
+    monkeypatch.setattr(setup, "version_of",
+                        lambda command: {"python3.12": (3, 12), "python3": (3, 13)}.get(Path(command[0]).name))
     assert setup.SUPPORTED == ((3, 11), (3, 12))
     assert setup.find_base() == ["/usr/bin/python3.12"]                  # 3.11 was not found, 3.12 is used
     assert setup.find_base("python3") is None                             # 3.13 cannot run her voice server
