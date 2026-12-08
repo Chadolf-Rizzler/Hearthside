@@ -13,7 +13,7 @@ export function bubbleNewLines(entries) {
     const last = entries.length ? Number(entries[entries.length - 1].ts) || 0 : 0;
     if (bubbleSeen === null) { bubbleSeen = last; return; }
     const fresh = entries.filter((e) => (Number(e.ts) || 0) > bubbleSeen && !e.internal &&
-                                        (e.who === "amika" || e.who === "agent"));
+                                        (e.who === "persona" || e.who === "agent"));
     bubbleSeen = Math.max(bubbleSeen, last);
     // replay at the real pace: each line appears as far after the first as it was typed and happened
     const shown = fresh.slice(-8), base = shown.length ? Number(shown[0].ts) || 0 : 0;
@@ -21,7 +21,7 @@ export function bubbleNewLines(entries) {
   }
 
   function showBubble(e) {
-    const side = e.who === "amika" ? "her" : "agent";
+    const side = e.who === "persona" ? "her" : "agent";
     const box = bubbles[side];
     if (!box) return;
     const text = String(e.text || "").replace(/\*\*|__/g, "").replace(/\s+/g, " ").trim();

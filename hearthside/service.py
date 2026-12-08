@@ -19,7 +19,7 @@ from hearthside import config as state
 from hearthside.console import shown, fit, COLOR, RESET, SPINNER, dot, log
 from hearthside.console import http_json, port_open
 from hearthside.processes import kill_tree
-from hearthside.config import app_python, speech_asr, tts_character, tts_port, voice_pack
+from hearthside.config import app_python, speech_asr, tts_port, voice_pack
 from hearthside.config import read_section
 
 
@@ -31,8 +31,7 @@ def voice_folder(folder):
     except (OSError, ValueError):
         return 'err', f'{shown(folder)} is not installed (no character.json)'
     # the folder may be data/voice itself (one pack) or a folder per voice: say which voice it is
-    label = (str(meta.get('name') or meta.get('character_id') or '').strip() if isinstance(meta, dict) else '') \
-        or folder.name
+    label = (str(meta.get('name') or '').strip() if isinstance(meta, dict) else '') or folder.name
     try:
         table = json.loads((folder / 'references' / 'emotions.json').read_text('utf-8-sig'))
     except (OSError, ValueError):
@@ -86,15 +85,14 @@ def voice_checks(cfg, services):
     weights = state.TTS_FISH / 'checkpoints' / 'fish-speech-1.5'
     missing = ['Fish Speech'] if not state.TTS_FISH_MODULE.is_file() else (
         ['its weights'] if any(not (weights / p).is_file() for p in state.TTS_WEIGHTS) else [])
-    voice = tts_character(cfg)
     if http_json(tts_url + '/ping') is not None:
-        # something answers on her voice port: it is used as it is, so it must be a voice server that has her voice
-        listing = http_json(tts_url + '/api/characters')
-        voices = listing.get('characters') if isinstance(listing, dict) else None
-        if isinstance(voices, dict) and (not voice or voice in voices):
-            out.append(('ok', 'TTS (voice)', f'{tts_url} answers · voice {voice or "its first pack"}'))
+        # something answers on her voice port: it is used as it is, so it must serve her one voice pack
+        listing = http_json(tts_url + '/api/voice')
+        voice = listing.get('name') if isinstance(listing, dict) else None
+        if voice:
+            out.append(('ok', 'TTS (voice)', f'{tts_url} answers'))
         else:
-            out.append(('err', 'TTS (voice)', f'port {port} answers but has no voice {voice} (another voice server?) '
+            out.append(('err', 'TTS (voice)', f'port {port} answers but serves no voice (another voice server?) '
                                               f'— stop it, or move this one to another port: tts.port in settings.json'))
     elif tts is None:
         out.append(('err', 'TTS (voice)', f'her voice server is not installed — run {fix}'))
@@ -102,8 +100,9 @@ def voice_checks(cfg, services):
         out.append(('err', 'TTS (voice)', f'her voice server is incomplete ({missing[0]} missing) — run {fix} again'))
     else:
         out.append(('warn', 'TTS (voice)', f'not running — will be started ({shown(tts.cmd[0])})'))
-    if voice:
-        level, detail = voice_folder(voice_pack(voice))
+    pack = voice_pack()
+    if pack is not None:
+        level, detail = voice_folder(pack)
     else:
         level, detail = 'err', f'no voice pack in {state.TTS_VOICES}'
     out.append((level, 'her voice', detail if level == 'ok' else

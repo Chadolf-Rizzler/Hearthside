@@ -8,8 +8,7 @@
     "compute_type": "float16"
   },
   "tts": {
-    "port": 8002,
-    "character": ""
+    "port": 8002
   },
   "embedder": {
     "port": 8011,

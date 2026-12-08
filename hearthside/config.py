@@ -245,7 +245,7 @@ NOISE = {
     'brain': re.compile(r'HTTP/1\.1" 200|Processing request of type|HTTP Request: GET .*(health|threads)|cleared \d+ unprotected turn'),
     'speech': re.compile(r'GET /api|GET /health|GET /api/tts_probe|GET /api/preflight|/api/evo/|HTTP/1\.1" 200|\[lang\] expected|connection (open|closed)|WebSocket'),
     'hermes': re.compile(r'aiohttp\.access|auxiliary_client|auxiliary_unavailable'),
-    'tts': re.compile(r'GET /ping|GET /api/characters|HTTP/1\.1" 200'),
+    'tts': re.compile(r'GET /ping|GET /api/voice|HTTP/1\.1" 200'),
 }
 
 # her own ports in settings.json: (pre-flight row, keys in settings.json). Her voice server has one too ("tts" port):
@@ -262,7 +262,7 @@ TTS_PYTHON = paths.TTS_VENV_DIR / 'bin' / 'python'      # her voice server's int
 
 TTS_FISH = TTS_ENGINE / 'fish-speech'                     # upstream fishaudio/fish-speech, tag v1.5.0
 
-TTS_VOICES = paths.VOICES_DIR                             # her voice packs, one folder per voice id
+TTS_VOICES = paths.VOICES_DIR                             # her one voice pack, directly in it
 
 TTS_FISH_MODULE = TTS_FISH / 'tools' / 'inference_engine' / '__init__.py'   # what voice/voice_server/__main__.py imports
 
@@ -366,43 +366,18 @@ def tts_port(cfg):
         return 8002
 
 
-def pack_id(folder):
-    """The voice id of a pack folder: its character.json "character_id", else the folder name."""
-    try:
-        cid = str(json.loads((folder / 'character.json').read_text('utf-8-sig')).get('character_id') or '').strip()
-    except (OSError, ValueError, AttributeError):
-        cid = ''
-    return cid or folder.name
-
-
-def voice_pack(voice_id):
-    """The folder of the pack `voice_id` in data/voice/: the folder itself when the pack sits there (character.json at
-    its top), else data/voice/<voice id>/."""
+def voice_pack():
+    """Her one voice pack in data/voice/: the folder itself when character.json sits at its top (the shipped layout),
+    else the pack folder under it (an older layout); None when there is no pack."""
     if (TTS_VOICES / 'character.json').is_file():
         return TTS_VOICES
-    return TTS_VOICES / voice_id
-
-
-def first_voice_id():
-    """The id of the voice pack in data/voice/ (its character.json "character_id"), or "" when there is none: what the
-    launcher speaks with when settings.json names no voice."""
-    if (TTS_VOICES / 'character.json').is_file():
-        return pack_id(TTS_VOICES)
     try:
         for folder in sorted(TTS_VOICES.iterdir()):
             if folder.is_dir() and (folder / 'character.json').is_file():
-                return pack_id(folder)
+                return folder
     except OSError:              # no data/voice/ yet
         pass
-    return ''
-
-
-def tts_character(cfg):
-    """The voice her voice server speaks with: settings.json "tts" character, else HEARTHSIDE_TTS_CHARACTER, else the
-    first voice pack in data/voice/ ("" when there is none, and the voice server then takes its own first pack)."""
-    tts = cfg.get('tts') if isinstance(cfg.get('tts'), dict) else {}
-    value = str(tts.get('character') or '').strip()
-    return value or TTS_CHARACTER_ID or first_voice_id()
+    return None
 
 
 def her_ports(cfg):
@@ -427,9 +402,6 @@ def her_ports(cfg):
 BRAIN_URL = get("BRAIN_URL", get("HANE_URL", "http://127.0.0.1:5202"))
 HANE_URL = BRAIN_URL
 TTS_URL = get("TTS_URL", "http://127.0.0.1:8002")
-# The voice adapter swaps character_id per request, so this is the adapter-OFF fallback; tts_character() then falls
-# back to the first voice pack in data/voice/ when it and "tts" character are both empty.
-TTS_CHARACTER_ID = get("TTS_CHARACTER", "")
 # The browser's Web Audio decodeAudioData only decodes audio with a container (WAV/MP3/Ogg/
 # WebM…), never raw Opus frames. On a local network bandwidth is free, so asking for WAV is simplest.
 TTS_AUDIO_FORMAT = "wav"

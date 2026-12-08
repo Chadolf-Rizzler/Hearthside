@@ -58,7 +58,7 @@ def test_settings_point_at_the_one_environment(checkout):
     cfg = core.settings_from_example("cuda")
     assert Path(cfg["app_python"]).parts == ("envs", "app", "bin", "python")
     assert cfg["stt"] == {"device": "cuda:0", "model": "large-v3-turbo", "compute_type": "float16"}
-    assert cfg["tts"] == {"port": 8002, "character": ""}     # empty: the first voice pack in data/voice/
+    assert cfg["tts"] == {"port": 8002}       # her one voice pack in data/voice/ needs no id
     assert cfg["embedder"]["model"] == "BAAI/bge-m3" and cfg["embedder"]["device"] == "cuda"
     assert "python" not in cfg["embedder"]      # the embedder runs with app_python too
     assert "services" not in cfg                # the launcher builds her voice server from "tts"
@@ -68,10 +68,10 @@ def test_settings_point_at_the_one_environment(checkout):
 
 
 def test_the_voice_server_comes_from_the_tts_section(checkout):
-    """settings.json has no "services" block any more: the launcher builds her voice server from "tts" (its port and
-    character) and the interpreter scripts/install_voice.py made in envs/tts."""
+    """settings.json has no "services" block any more: the launcher builds her voice server from "tts" (its port)
+    and the interpreter scripts/install_voice.py made in envs/tts."""
     cfg = core.settings_from_example("cuda")
-    assert cfg["tts"] == {"port": 8002, "character": ""}
+    assert cfg["tts"] == {"port": 8002}
     assert "services" not in cfg
 
 

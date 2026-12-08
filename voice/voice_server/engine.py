@@ -92,10 +92,6 @@ def fish_commit(fish_dir: Path) -> str:
     return marker.read_text(encoding="utf-8").strip() if marker.is_file() else "unknown"
 
 
-class UnknownCharacter(ValueError):
-    pass
-
-
 # ── WAV, silence trimming, speed, and Opus through ffmpeg.
 def wav_bytes(pcm, sr: int) -> bytes:
     buf = io.BytesIO()
@@ -183,12 +179,11 @@ def opus_bytes(pcm, sr: int, ffmpeg: str, bitrate: str) -> bytes:
 class VoiceEngine:
     """Owns the Fish Speech pipeline. Every method runs on the single worker thread."""
 
-    def __init__(self, args: argparse.Namespace, speakers: dict[str, Speaker], ffmpeg: Optional[str]) -> None:
+    def __init__(self, args: argparse.Namespace, speaker: Optional[Speaker], ffmpeg: Optional[str]) -> None:
         self.args = args
-        self.speakers = speakers
         self.ffmpeg = ffmpeg
         self.engine = None
-        self.speaker: Optional[Speaker] = None
+        self.speaker = speaker
         self.device = "cpu"
         self.half = False
         self.sample_rate = 44100
@@ -222,7 +217,8 @@ class VoiceEngine:
             half = False
         return dev, bool(half)
 
-    def load(self, character: Optional[str]) -> None:
+    def load(self) -> None:
+        assert self.speaker is not None   # Server.run() refuses to start without a voice pack
         t0 = time.perf_counter()
         self.state = "loading"
         self.notes = prepare_fish(Path(self.args.fish_dir).expanduser().resolve())
@@ -251,30 +247,11 @@ class VoiceEngine:
         self.engine = TTSInferenceEngine(llama_queue=llama_queue, decoder_model=decoder_model,
                                          precision=precision, compile=False)
         self.sample_rate = int(decoder_model.spec_transform.sample_rate)
-        sp = self.speakers.get(character) if character else next(iter(self.speakers.values()))
-        if sp is None:
-            raise UnknownCharacter(f"unknown character {character!r}; have {sorted(self.speakers)}")
-        self._load_speaker(sp)
         self.load_s = time.perf_counter() - t0
         config.LOG.info("model ready in %.1f s: speaker %s, Fish Speech %s, %d emotion clips, %d Hz, audio loader %s",
-                 self.load_s, sp.id, fish_commit(Path(self.args.fish_dir).expanduser().resolve())[:10],
-                 len(sp.emotions), self.sample_rate, self.notes.get("audio_loader"))
-
-    def _load_speaker(self, sp: Speaker) -> None:
-        self.speaker = sp
-        self._clips.clear()
-        config.LOG.info("loaded speaker %s (%d emotion clips)", sp.id, len(sp.emotions))
-
-    def ensure_speaker(self, cid: Optional[str]) -> Speaker:
-        assert self.speaker is not None
-        if not cid or cid == self.speaker.id:
-            return self.speaker
-        sp = self.speakers.get(cid)
-        if sp is None:
-            raise UnknownCharacter(f"unknown character_id {cid!r} (available: {', '.join(sorted(self.speakers))})")
-        config.LOG.info("switching speaker %s -> %s", self.speaker.id, cid)
-        self._load_speaker(sp)
-        return sp
+                 self.load_s, self.speaker.name,
+                 fish_commit(Path(self.args.fish_dir).expanduser().resolve())[:10],
+                 len(self.speaker.emotions), self.sample_rate, self.notes.get("audio_loader"))
 
     def _clip(self, emo: Emotion) -> bytes:
         """The reference clip's bytes (kept: one per emotion, a few MB at most), read once."""

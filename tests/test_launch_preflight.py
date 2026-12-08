@@ -105,9 +105,9 @@ def test_nothing_installed_is_named_with_its_fix_and_never_crashes(fresh):
 
 
 def install_voice(engine, clips=2, missing_clip=False):
-    voice = config.TTS_VOICES / "MekaHime_Amika"
+    voice = config.TTS_VOICES                      # the one pack, directly in data/voice/
     (voice / "references").mkdir(parents=True)
-    (voice / "character.json").write_text(json.dumps({"character_id": "MekaHime_Amika"}), "utf-8")
+    (voice / "character.json").write_text(json.dumps({"name": "Amika"}), "utf-8")
     table = {f"tag{i}": {"audio": f"clip{i}.wav", "text": f"line {i}"} for i in range(clips)}
     (voice / "references" / "emotions.json").write_text(json.dumps(table), "utf-8")
     for i in range(clips - (1 if missing_clip else 0)):
@@ -139,7 +139,7 @@ def test_installed_voice_and_model_are_green(fresh):
     cfg, (services, agents) = services_for(example_cfg(fresh))
     got = checks(hearthside_preflight.preflight(cfg, None, None, None, services, agents, []))
     assert got["TTS (voice)"][0] == "warn" and "will be started" in got["TTS (voice)"][1]
-    assert got["her voice"] == ("ok", "MekaHime_Amika · 2/2 emotion clips")
+    assert got["her voice"] == ("ok", "Amika · 2/2 emotion clips")
     assert got["Live2D model"] == ("ok", "Amika (AmikaV4.model3.json, 1 motions)")
 
 
@@ -178,25 +178,21 @@ def test_check_on_a_fresh_copy_prints_one_line_per_check_and_a_result(tmp_path):
     assert (tmp_path / "data" / "logs" / "preflight.json").is_file()
 
 
-def test_a_voice_server_without_her_voice_on_her_port_is_a_problem(fresh):
+def test_a_voice_server_without_a_voice_on_her_port_is_a_problem(fresh):
     port = free_port()
     cfg = example_cfg(fresh)
     cfg["tts"]["port"] = port
-    cfg["tts"]["character"] = "MekaHime_Amika"      # the voice it answers with; the check compares it
     cfg, (services, agents) = services_for(cfg)
 
     def run():
         return checks(hearthside_preflight.preflight(cfg, None, None, None, services, agents, []))
 
-    sakura = {"/ping": "ok", "/api/characters": {"characters": {"MekaHime_Sakura": {}}, "current": "MekaHime_Sakura"}}
-    with serve(port, sakura):                                         # another voice server answers on her port
-        level, detail = run()["TTS (voice)"]
-    assert level == "err" and f"port {port} answers but has no voice MekaHime_Amika" in detail
-    assert "another voice server" in detail and "tts.port" in detail
     with serve(port, {"/ping": "ok"}):                                # not a voice server Hearthside can use at all
-        assert run()["TTS (voice)"][0] == "err"
-    with serve(port, {"/ping": "ok", "/api/characters": {"characters": {"MekaHime_Amika": {}}}}):
-        assert run()["TTS (voice)"] == ("ok", f"http://127.0.0.1:{port} answers · voice MekaHime_Amika")
+        level, detail = run()["TTS (voice)"]
+    assert level == "err" and f"port {port} answers but serves no voice" in detail
+    assert "another voice server" in detail and "tts.port" in detail
+    with serve(port, {"/ping": "ok", "/api/voice": {"name": "Amika", "emotions": ["neutral1"]}}):
+        assert run()["TTS (voice)"] == ("ok", f"http://127.0.0.1:{port} answers")
 
 
 def test_ports_held_by_this_hearthside_are_fine_and_others_are_named(fresh, monkeypatch):

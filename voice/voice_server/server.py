@@ -19,7 +19,7 @@ from voice.voice_server.engine import ffmpeg_has_libopus, find_ffmpeg, opus_byte
 from voice.voice_server.config import check_option
 from voice.voice_server.engine import VoiceEngine
 from voice.voice_server.engine import fish_commit
-from voice.voice_server.config import discover_speakers
+from voice.voice_server.config import discover_speaker
 from voice.voice_server.config import Segment, speakable, split_sentences, split_tagged
 
 
@@ -27,7 +27,6 @@ from voice.voice_server.config import Segment, speakable, split_sentences, split
 class Job:
     task_id: str
     turn_id: Optional[str]
-    character_id: Optional[str]
     language: str
     audio_format: str
     segments: list[Segment]          # the tagged runs that have something to speak
@@ -66,7 +65,6 @@ def parse_job(data: Any) -> Job:
         fmt = "wav"
     opts = {k: check_option(k, data[k]) for k in config.OPTIONS if data.get(k) is not None}
     return Job(task_id=str(data.get("task_id") or uuid.uuid4()), turn_id=(str(data["turn_id"]) if data.get("turn_id") else None),
-               character_id=(str(data["character_id"]) if data.get("character_id") else None),
                language=str(data.get("language") or "English"), audio_format=fmt, segments=spoken,
                opts=opts, skipped=len(segs) - len(spoken), notes=notes)
 
@@ -124,10 +122,10 @@ class SingleWorker:
 class Server:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
-        self.speakers = discover_speakers(args.speakers_dir.resolve())
+        self.speaker = discover_speaker(args.speakers_dir.resolve())   # her one voice pack
         self.ffmpeg = find_ffmpeg(args.ffmpeg)
         self.opus_ok = bool(self.ffmpeg) and ffmpeg_has_libopus(self.ffmpeg)
-        self.engine = VoiceEngine(args, self.speakers, self.ffmpeg)
+        self.engine = VoiceEngine(args, self.speaker, self.ffmpeg)
         self.pool = SingleWorker("voice")
         self.job_lock = asyncio.Lock()   # one request at a time, so a request's sentences stay together
         self.pending = 0
@@ -139,7 +137,6 @@ class Server:
     def _render(self, job: Job, piece: list[Segment]) -> dict:
         import numpy as np
         t0 = time.perf_counter()
-        sp = self.engine.ensure_speaker(job.character_id)
         outs = [self.engine.synth(s.text, s.tag, job.language, job.opts) for s in piece]
         sr = outs[0]["sr"] if outs else self.engine.sample_rate   # every run comes back at this rate
         pcm = np.concatenate([o["pcm"] for o in outs]) if outs else np.zeros(0, dtype=np.int16)
@@ -166,7 +163,7 @@ class Server:
         return {"audio": audio, "audio_format": fmt, "sr": sr, "duration": len(pcm) / float(sr),
                 "text": " ".join(s.text for s in piece), "emotions": [o["tag"] for o in outs],
                 "fallback": [s.tag for s, o in zip(piece, outs) if o["fallback"]],
-                "lang": job.language, "character_id": sp.id,
+                "lang": job.language,
                 "synth_s": synth_s, "encode_s": time.perf_counter() - t1, "warning": "; ".join(warns)}
 
     async def handle(self, sid: str, data: Any) -> None:
@@ -216,8 +213,7 @@ class Server:
         total_ms = int((time.perf_counter() - job.received) * 1000)
         base = {"task_id": job.task_id, "turn_id": job.turn_id, "audio_format": r["audio_format"],
                 "audio_duration": round(r["duration"], 3), "sample_rate": 48000 if r["audio_format"] == "opus" else r["sr"],
-                "text": r["text"], "character_id": r["character_id"],
-                "language": job.language, "emotions": r["emotions"], "elapsed_ms": total_ms}
+                "text": r["text"], "language": job.language, "emotions": r["emotions"], "elapsed_ms": total_ms}
         if r["fallback"]:
             base["fallback_from"] = r["fallback"]
         if r["warning"]:
@@ -233,13 +229,13 @@ class Server:
                  total_ms / 1000.0, f" ({job.skipped} run{'s' if job.skipped > 1 else ''} without words left out)"
                  if job.skipped and last_piece else "", f" [{r['warning']}]" if r["warning"] else "")
 
-    def characters(self) -> dict:
-        cur = self.engine.speaker.id if self.engine.speaker else None
-        return {"characters": {sp.id: {"name": sp.name, "language": sp.language,
-                                       "emotions": sorted(sp.emotions), "default_emotion": config.DEFAULT_TAG,
-                                       "no_clip": sorted(sp.no_clip), "loaded": sp.id == cur}
-                               for sp in self.speakers.values()},
-                "current": cur}
+    def voice(self) -> dict:
+        """Her one voice pack: its name, its language and its emotion tags (empty if it did not load)."""
+        sp = self.speaker
+        if sp is None:
+            return {}
+        return {"name": sp.name, "language": sp.language, "emotions": sorted(sp.emotions),
+                "default_emotion": config.DEFAULT_TAG, "no_clip": sorted(sp.no_clip)}
 
     def health(self) -> dict:
         e = self.engine
@@ -247,7 +243,7 @@ class Server:
                 "version": config.SERVER_VERSION, "fish_speech": config.FISH_TAG,
                 "fish_speech_commit": fish_commit(Path(self.args.fish_dir).expanduser().resolve()),
                 "checkpoint": str(e.checkpoint), "device": e.device, "gpu": e.gpu, "half": e.half,
-                "sample_rate": e.sample_rate, "character": e.speaker.id if e.speaker else None,
+                "sample_rate": e.sample_rate, "voice": e.speaker.name if e.speaker else None,
                 "load_s": round(e.load_s, 2), "warmup_s": round(e.warmup_s, 2),
                 "uptime_s": round(time.time() - self.started), "requests": e.requests, "pending": self.pending,
                 "ffmpeg": self.ffmpeg, "opus": self.opus_ok, "chunk_length": self.args.chunk_length,
@@ -259,7 +255,7 @@ class Server:
     def _startup(self) -> None:
         e = self.engine
         try:
-            e.load(self.args.character)
+            e.load()
             if not self.args.no_warmup:
                 e.state = "warming"
                 e.warmup()
@@ -267,7 +263,7 @@ class Server:
             e.state = "ready"
             config.LOG.info("ready: %s", json.dumps({k: v for k, v in self.health().items()
                                                if k in ("device", "gpu", "half", "fish_speech", "sample_rate",
-                                                        "character", "vram_allocated_mb", "vram_reserved_mb")}))
+                                                        "voice", "vram_allocated_mb", "vram_reserved_mb")}))
         except Exception as ex:  # noqa: BLE001
             e.state, e.error = "error", f"{type(ex).__name__}: {ex}"
             config.LOG.error("start-up failed: %s\n%s", e.error, traceback.format_exc())
@@ -275,17 +271,14 @@ class Server:
     async def run(self) -> int:
         from aiohttp import web
 
-        if not self.speakers:
-            config.LOG.error("no speakers in %s (each needs character.json and references/emotions.json with its clips; "
-                      "run python -m scripts.install)", self.args.speakers_dir)
-            return 2
-        if self.args.character and self.args.character not in self.speakers:
-            config.LOG.error("--character %s not found; have %s", self.args.character, ", ".join(self.speakers))
+        if self.speaker is None:
+            config.LOG.error("no voice pack in %s (it needs character.json and references/emotions.json with its "
+                      "clips; run python -m scripts.install)", self.args.speakers_dir)
             return 2
         self.sio = self.socket_server()
         app = web.Application()
         self.sio.attach(app)
-        for route, handler in (("/ping", self.ping), ("/api/characters", self.characters_view),
+        for route, handler in (("/ping", self.ping), ("/api/voice", self.voice_view),
                                ("/api/health", self.health_view), ("/", self.index)):
             app.router.add_get(route, handler)
         runner = web.AppRunner(app, access_log=None, shutdown_timeout=0.5)
@@ -296,8 +289,8 @@ class Server:
             config.LOG.error("cannot listen on %s:%d: %s", self.args.host, self.args.port, e)
             await runner.cleanup()
             return 1
-        config.LOG.info("%s %s listening on http://%s:%d (speakers: %s)", config.SERVER_NAME, config.SERVER_VERSION, self.args.host,
-                 self.args.port, ", ".join(self.speakers))
+        config.LOG.info("%s %s listening on http://%s:%d (voice: %s)", config.SERVER_NAME, config.SERVER_VERSION,
+                 self.args.host, self.args.port, self.speaker.name)
         try:
             await asyncio.get_running_loop().run_in_executor(self.pool, self._startup)
             if self.engine.state != "ready":
@@ -339,11 +332,11 @@ class Server:
         return web.Response(status=503 if st != "error" else 500,
                             text=st if st != "error" else f"error: {self.engine.error}")
 
-    async def characters_view(self, _req: Any) -> Any:
-        """GET /api/characters: the speakers of data/voice/, and which one is loaded."""
+    async def voice_view(self, _req: Any) -> Any:
+        """GET /api/voice: the voice pack of data/voice/ this server speaks."""
         from aiohttp import web
 
-        return web.json_response(self.characters(), dumps=lambda o: json.dumps(o, ensure_ascii=False))
+        return web.json_response(self.voice(), dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
     async def health_view(self, _req: Any) -> Any:
         """GET /api/health: device, model, VRAM, queue, timings."""
@@ -355,7 +348,7 @@ class Server:
         """GET /: what this server speaks."""
         from aiohttp import web
 
-        return web.Response(text=f"{config.SERVER_NAME} {config.SERVER_VERSION}: GET /ping, /api/characters, /api/health; "
+        return web.Response(text=f"{config.SERVER_NAME} {config.SERVER_VERSION}: GET /ping, /api/voice, /api/health; "
                                  "Socket.IO event tts_request_gateway\n")
 
     async def _close(self, runner: Any) -> None:

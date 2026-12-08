@@ -8,7 +8,7 @@ import aiohttp
 from fastapi import APIRouter, HTTPException
 
 from web.app import APP_NAME
-from hearthside.config import BRAIN_URL, TTS_URL, tts_character
+from hearthside.config import BRAIN_URL, TTS_URL
 from hearthside import paths
 
 
@@ -123,7 +123,7 @@ async def preflight_report():
 @router.get("/api/tts_probe")
 async def tts_probe():
     """Lightweight reachability check of the configured TTS server."""
-    info = {"url": TTS_URL, "character": tts_character({})}      # empty: the voice pack in data/voice/
+    info = {"url": TTS_URL}
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as client:
             async with client.get(TTS_URL.rstrip("/") + "/ping", allow_redirects=False) as response:

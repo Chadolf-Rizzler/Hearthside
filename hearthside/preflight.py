@@ -20,7 +20,7 @@ from hearthside.console import shown
 from hearthside.console import resolve, read_env
 from hearthside.console import Report
 from hearthside.service import Service
-from hearthside.config import app_python, speech_asr, tts_character, tts_port, user_language
+from hearthside.config import app_python, speech_asr, tts_port, user_language
 
 
 def configured_services(cfg):
@@ -46,9 +46,6 @@ def voice_service(cfg):
         return None
     port = tts_port(cfg)
     cmd = [str(python), '-m', 'voice.voice_server', '--port', str(port), '--host', '127.0.0.1']
-    character = tts_character(cfg)
-    if character:      # empty: the voice server speaks with the pack in data/voice/
-        cmd += ['--character', character]
     return Service('tts', cmd,
                    cwd=state.ROOT, health=f'http://127.0.0.1:{port}/ping', timeout=240,
                    url=f'http://127.0.0.1:{port}')
@@ -137,8 +134,7 @@ def core_services(cfg, emb):
                HEARTHSIDE_HOST='127.0.0.1', HEARTHSIDE_PORT=str(ports[1]),
                HEARTHSIDE_DEVICE=device, HEARTHSIDE_WHISPER_MODEL=model, HEARTHSIDE_COMPUTE_TYPE=compute_type,
                HEARTHSIDE_LANGUAGE=language,
-               HEARTHSIDE_TTS_URL=f'http://127.0.0.1:{tts_port(cfg)}',
-               HEARTHSIDE_TTS_CHARACTER=tts_character(cfg))
+               HEARTHSIDE_TTS_URL=f'http://127.0.0.1:{tts_port(cfg)}')
     if emb:
         env['HEARTHSIDE_EMBEDDING_URL'] = f"http://127.0.0.1:{int(emb['port'])}"
     python = app_python(cfg)

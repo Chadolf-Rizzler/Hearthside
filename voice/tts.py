@@ -11,7 +11,7 @@ from voice import adapter as voice_adapter
 from hearthside import config as app_config
 from hearthside import paths
 from hearthside.config import logger
-from hearthside.config import TTS_AUDIO_FORMAT, TTS_URL, tts_character
+from hearthside.config import TTS_AUDIO_FORMAT, TTS_URL
 
 
 if TYPE_CHECKING:         # the session calls in; importing it here would be a cycle
@@ -62,17 +62,15 @@ class TTSClient:
                 "task_id": task_id,
                 "turn_id": tts_turn_id,
                 "text": text,
-                "character_id": tts_character({}),      # empty: the voice pack in data/voice/
                 "audio_format": TTS_AUDIO_FORMAT,
             }
             if language:
                 payload["language"] = language
-            va_enabled, va_voice, va_map = voice_adapter.live_state()
+            va_enabled, va_map = voice_adapter.live_state()
             if va_enabled:
-                # Old-voice path: the leading V2 tag becomes a V1 id and the speaker is swapped; the V2
-                # `emotion` reported to the browser/avatar stays untouched.
+                # Old-voice path: the leading V2 tag becomes a V1 id; the V2 `emotion` reported to the
+                # browser/avatar stays untouched. The server speaks with her one voice pack either way.
                 payload["text"] = voice_adapter.remap_leading_tag(payload["text"], va_map)
-                payload["character_id"] = va_voice
             await self.sio.emit("tts_request_gateway", payload)
             return True
         except Exception as e:

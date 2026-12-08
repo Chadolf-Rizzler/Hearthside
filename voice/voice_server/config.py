@@ -80,7 +80,6 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     ap.add_argument("--device", default="auto", help="auto (cuda > mps > cpu), cuda, cuda:N, cpu or mps")
     ap.add_argument("--half", action=argparse.BooleanOptionalAction, default=None,
                     help="fp16 inference (default: on for CUDA, off elsewhere)")
-    ap.add_argument("--character", default=None, help="speaker to load at start (default: first in data/voice/)")
     ap.add_argument("--fish-dir", type=Path, default=FISH_DIR)
     ap.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT,
                     help=f"Fish Speech 1.5 weights folder (default: {DEFAULT_CHECKPOINT})")
@@ -167,7 +166,6 @@ class Emotion:
 
 @dataclass
 class Speaker:
-    id: str
     dir: Path
     name: str
     language: str
@@ -178,8 +176,7 @@ class Speaker:
     def load(cls, d: Path) -> "Speaker":
         # character.json also carries free-text fields, but only the fields below are read and ever served over HTTP.
         meta = json.loads((d / "character.json").read_text(encoding="utf-8-sig"))
-        cid = str(meta.get("character_id") or d.name)
-        sp = cls(id=cid, dir=d, name=str(meta.get("name") or cid), language=str(meta.get("language") or "Chinese"))
+        sp = cls(dir=d, name=str(meta.get("name") or d.name), language=str(meta.get("language") or "Chinese"))
         ref_dir = d / "references"
         emo_file = ref_dir / "emotions.json"
         if emo_file.is_file():
@@ -191,20 +188,20 @@ class Speaker:
                 audio = ref_dir / str(entry["audio"])
                 text = str(entry.get("text") or "").strip()
                 if not audio.is_file():
-                    LOG.warning("speaker %s: %s has no recording (%s is missing); the tag falls back to %s", cid, tag,
-                                audio.name, DEFAULT_TAG)
+                    LOG.warning("speaker %s: %s has no recording (%s is missing); the tag falls back to %s", sp.name,
+                                tag, audio.name, DEFAULT_TAG)
                     sp.no_clip.append(key)
                     continue
                 if not text:
                     # Fish Speech clones from the clip AND its transcript; a clip without one would be spoken with
                     # the transcript of nothing, so the tag is left to neutral1 instead
                     LOG.warning("speaker %s: %s has no transcript in references/emotions.json; the tag falls back "
-                                "to %s", cid, tag, DEFAULT_TAG)
+                                "to %s", sp.name, tag, DEFAULT_TAG)
                     sp.no_clip.append(key)
                     continue
                 sp.emotions[key] = Emotion(key, audio, text)
         if not sp.emotions:
-            raise FileNotFoundError(f"speaker {cid}: no usable reference clips in {emo_file}")
+            raise FileNotFoundError(f"speaker {sp.name}: no usable reference clips in {emo_file}")
         return sp
 
     def resolve(self, tag: Optional[str]) -> tuple[Emotion, bool]:
@@ -216,11 +213,11 @@ class Speaker:
         return fallback, bool(key) and key != fallback.tag
 
 
-def discover_speakers(root: Path) -> dict[str, Speaker]:
-    out: dict[str, Speaker] = {}
+def discover_speaker(root: Path) -> Optional[Speaker]:
+    """The one voice pack under ``root``: the folder itself (data/voice/character.json), or the first subfolder that
+    holds one. None if there is none; a folder that fails to load is skipped with a warning."""
     if not root.is_dir():
-        return out
-    # the folder may hold the pack itself (data/voice/character.json), or one folder per voice under it
+        return None
     folders = ([root] if (root / "character.json").is_file() else []) + \
               [p for p in sorted(root.iterdir()) if p.is_dir() and (p / "character.json").is_file()]
     for d in folders:
@@ -228,11 +225,10 @@ def discover_speakers(root: Path) -> dict[str, Speaker]:
             meta = json.loads((d / "character.json").read_text(encoding="utf-8-sig"))
             if meta.get("enabled", True) is False:
                 continue
-            sp = Speaker.load(d)
-            out[sp.id] = sp
+            return Speaker.load(d)
         except Exception as e:  # noqa: BLE001
             LOG.warning("skipping speaker folder %s: %s", d.name, e)
-    return out
+    return None
 
 
 # ── Emotion tags, sentences, and what Fish Speech should normalize.

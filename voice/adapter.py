@@ -56,10 +56,8 @@ V1_IDS = [
 ]
 V1_ID_SET = set(V1_IDS)
 
-# A V1 speaker id kept by name; any non-empty character_id is accepted (the gateway is the final validator).
-V1_VOICES = ["MekaHime_Amika"]
-DEFAULT_VOICE = ""      # resolved to the first voice pack in data/voice/ by pick_voice
-# Shipping policy: only V1 voices are distributed, so the adapter defaults to ON.
+# Shipping policy: only the V1 voice is distributed, so the adapter defaults to ON. There is one voice pack
+# (data/voice/), so no speaker id is carried anywhere: the voice server speaks with the pack it has.
 DEFAULT_ENABLED = True
 
 # Default 69 → 67 map: keep the feeling; delivery-flavored V1 ids only on a register's own neutral
@@ -97,16 +95,9 @@ DEFAULT_MAP: Dict[str, str] = {
     "whisper_sleepy": "sleepy1",
 }
 
-SECTION = "voice_map"       # in config/settings.json, {"enabled", "voice", "map"}
+SECTION = "voice_map"       # in config/settings.json, {"enabled", "map"}
 
 # pure helpers (shared by the TTS client and the /api/voice_map endpoints)
-
-
-def pick_voice(voice: Optional[str]) -> str:
-    """Coerce the configured speaker to a usable V1 character_id: the configured one, else the first voice
-    pack in data/voice/ ("" when there is none, and the voice server then speaks with the first it has)."""
-    voice = (voice or "").strip()
-    return voice or DEFAULT_VOICE or app_config.first_voice_id()
 
 
 def merge_map(partial: Optional[Dict[str, str]]) -> Dict[str, str]:
@@ -140,11 +131,11 @@ def remap_leading_tag(text: str, full_map: Dict[str, str]) -> str:
 
 # config IO: mtime-gated hot reload with last-good retention
 
-_cache = {"sig": None, "state": (DEFAULT_ENABLED, pick_voice(None), dict(DEFAULT_MAP))}
+_cache = {"sig": None, "state": (DEFAULT_ENABLED, dict(DEFAULT_MAP))}
 
 
-def live_state() -> Tuple[bool, str, Dict[str, str]]:
-    """(enabled, voice, full_map) from settings.json's "voice_map" section. Reloads only when the file changes;
+def live_state() -> Tuple[bool, Dict[str, str]]:
+    """(enabled, full_map) from settings.json's "voice_map" section. Reloads only when the file changes;
     any read/parse failure keeps the last good value."""
     sig = app_config.settings_mtime(paths.ROOT)
     if sig == _cache["sig"]:
@@ -153,13 +144,12 @@ def live_state() -> Tuple[bool, str, Dict[str, str]]:
         raw = app_config.read_section(SECTION, paths.ROOT)
         if raw is None:                        # no section: the defaults
             _cache["sig"] = sig
-            _cache["state"] = (DEFAULT_ENABLED, pick_voice(None), dict(DEFAULT_MAP))
+            _cache["state"] = (DEFAULT_ENABLED, dict(DEFAULT_MAP))
             return _cache["state"]
         enabled = bool(raw.get("enabled"))
-        voice = pick_voice(raw.get("voice"))
         full = merge_map(raw.get("map"))
         _cache["sig"] = sig
-        _cache["state"] = (enabled, voice, full)
+        _cache["state"] = (enabled, full)
     except Exception:
         pass  # keep last good state; a broken file must never break speech
     return _cache["state"]
