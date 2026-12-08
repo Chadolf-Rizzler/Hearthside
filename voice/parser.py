@@ -101,8 +101,8 @@ class _Stage:
 
 
 class _LabelControlStage(_Stage):
-    """(1) the language label at the very start `(English)`, (2) the control markers
-    [[THINK_MORE]] / [[CONTINUE]], (3) any marker left inside the speech."""
+    """(1) the language label at the very start `(English)`, (2) the [[THINK_MORE]] control marker,
+    (3) any marker left inside the speech."""
 
     def __init__(self):
         super().__init__()

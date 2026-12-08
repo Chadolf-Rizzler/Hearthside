@@ -354,8 +354,8 @@ class BrainClient:
             logger.warning(f"[brain] emit commit failed: {e}")
 
     async def send_speech_done(self, turn_id: Optional[str]):
-        """Tell the brain this turn's audio has fully played out; the brain uses it to continue the
-        reply after a breath."""
+        """Tell the brain this turn's audio has fully played out: the drain point at which a buffered
+        proactive turn may claim the voice."""
         if not self._connected:
             return
         try:
