@@ -145,8 +145,6 @@ class AppContext:
 
     def _init_observers(self):
         self.stop_work = None
-        self.busy_reasons = None
-        self.memory_flush = None
         self.archive_turn = None
         self.mark_complete = None
         self.start_idle_reflection = None

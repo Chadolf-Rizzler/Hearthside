@@ -239,8 +239,6 @@ class _MemoryWorker:
     def wire_archive(self):
         ctx = self.ctx
         ctx.archive_turn = self.archive_turn
-        # Operator re-dispatch (model_controls requeue) reuses the same bounded worker.
-        ctx.memory_flush = lambda: threading.Thread(target=self.flush, daemon=True, name='memory-requeue').start()
         ctx.mark_complete = lambda tid: mark_complete(ctx, tid, self.archive_turn)
 
     def wire_retry(self):
