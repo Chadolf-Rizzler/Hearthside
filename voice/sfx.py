@@ -35,7 +35,7 @@ _FNAME_RE = re.compile(
 )
 
 # The register-less naming <name>_SFX_<variant>.wav sits under the wildcard register "*", last resort
-# after the register chain; the old naming still works.
+# after the register chain.
 _FNAME_FREE_RE = re.compile(
     r'^(?P<name>.+)_SFX(?:_[A-Za-z0-9]+)?\.wav$',
     re.IGNORECASE,
@@ -72,7 +72,7 @@ def _scan() -> Tuple[dict, dict, list]:
             reg = m.group("reg").lower()
             name = m.group("name")
         else:
-            m = _FNAME_FREE_RE.match(p.name)   # the new naming, no register: the wildcard "*"
+            m = _FNAME_FREE_RE.match(p.name)   # no register: the wildcard "*"
             if not m:
                 continue
             reg = "*"

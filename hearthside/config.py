@@ -367,8 +367,8 @@ def tts_port(cfg):
 
 
 def voice_pack():
-    """Her one voice pack in data/voice/: the folder itself when character.json sits at its top (the shipped layout),
-    else the pack folder under it (an older layout); None when there is no pack."""
+    """Her one voice pack in data/voice/: the folder itself when character.json sits at its top, else the pack in the
+    first subfolder that holds one; None when there is no pack."""
     if (TTS_VOICES / 'character.json').is_file():
         return TTS_VOICES
     try:
