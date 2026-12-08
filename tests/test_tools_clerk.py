@@ -733,7 +733,7 @@ def test_tool_dialogue_records_her_ask_and_everything_that_comes_back(wired):
                    "quote": "find me a hot pot"}], "answers": []})
     tools_clerk.run_clerk("t1", "can you find me a hot pot", "Sure, having Hermes look.", "", "en")
     lines = list(tools_config._DIALOGUE)
-    assert lines[0]["who"] == "amika" and lines[0]["kind"] == "ask" and lines[0]["server"] == "hermes"
+    assert lines[0]["who"] == "her" and lines[0]["kind"] == "ask" and lines[0]["server"] == "hermes"
     assert lines[0]["text"].startswith("Find the nearest hot pot") and "he is hungry" in lines[0]["text"]
     assert lines[0]["quote"] == "find me a hot pot" and lines[0]["job"] == "j1"
     assert lines[1]["who"] == "agent" and lines[1]["kind"] == "progress" and lines[1]["text"] == "started"
@@ -746,7 +746,7 @@ def test_tool_dialogue_records_her_ask_and_everything_that_comes_back(wired):
                                                               {"i": 4, "kind": "done", "text": "Haidilao Downtown, 4.8 stars"}]}
     tools_jobs._poll_once()
     kinds = [(e["who"], e["kind"]) for e in tools_config._DIALOGUE]
-    assert kinds == [("amika", "ask"), ("agent", "progress"), ("agent", "progress"), ("agent", "text"), ("agent", "result")]
+    assert kinds == [("her", "ask"), ("agent", "progress"), ("agent", "progress"), ("agent", "text"), ("agent", "result")]
     assert [e.get("internal") for e in tools_config._DIALOGUE] == [None, True, None, None, None]
     assert list(tools_config._DIALOGUE)[-1]["text"] == "Haidilao Downtown, 4.8 stars"
     # a replayed snapshot (the answer tool returns events from 0) adds nothing twice
