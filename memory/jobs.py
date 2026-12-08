@@ -155,7 +155,9 @@ class JobOpsMixin:
                 changed = True
             elif existing != event:
                 raise ValueError("Journal evidence conflicts with snapshot: " + event["id"])
-            if job["state"] == "complete":          # finished before the archive folder existed
+            if job["state"] == "complete":
+                # settle writes "complete" before moving the file into jobs/completed: a stop
+                # between the two leaves it here, and the move is finished on this start.
                 self._archive_job(path, job, write_totals=False)
                 archived += 1
         if changed:
