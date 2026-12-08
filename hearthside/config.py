@@ -423,9 +423,7 @@ def her_ports(cfg):
 
 
 # ── The local services she talks to, and the voice she speaks them with.
-# BRAIN_URL is the current name; HEARTHSIDE_HANE_URL is still read and HANE_URL stays importable for old code.
-BRAIN_URL = get("BRAIN_URL", get("HANE_URL", "http://127.0.0.1:5202"))
-HANE_URL = BRAIN_URL
+BRAIN_URL = get("BRAIN_URL", "http://127.0.0.1:5202")
 TTS_URL = get("TTS_URL", "http://127.0.0.1:8002")
 # The voice adapter swaps character_id per request, so this is the adapter-OFF fallback; tts_character() then falls
 # back to the first voice pack in data/voice/ when it and "tts" character are both empty.

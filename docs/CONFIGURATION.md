@@ -78,7 +78,7 @@ are in `config/mcp_servers.json` under `mcpServers`, one entry per server. See [
 ## `voice_map` — the emotion vocabulary bridge
 
 ```json
-{"enabled": true, "voice": "MekaHime_Amika", "map": {"casual_happy": "happy2"}}
+{"enabled": true, "voice": "my_voice", "map": {"casual_happy": "happy2"}}
 ```
 
 | Key | Meaning |
@@ -95,13 +95,10 @@ prefix is read there. The rest of the stack reads a small number of additional n
 | Variable | Default | Read by | Meaning |
 | --- | --- | --- | --- |
 | `HEARTHSIDE_BRAIN_URL` | `http://127.0.0.1:5202` | `hearthside/config.py` | The brain's address, used by the gateway and the tool layer. |
-| `HEARTHSIDE_HANE_URL` | — | `hearthside/config.py` | The older name of `HEARTHSIDE_BRAIN_URL`, still read as a fallback. |
 | `HEARTHSIDE_TTS_URL` | `http://127.0.0.1:8002` | `hearthside/config.py` | The voice server's address. |
 | `HEARTHSIDE_TTS_CHARACTER` | the pack in `data/voice/` | `hearthside/config.py` | The fallback voice id when `tts.character` is empty. |
 | `HEARTHSIDE_BRAIN_HOST` | `127.0.0.1` | `brain/server.py` | The brain's bind address. |
-| `HEARTHSIDE_BRAIN_PORT` | `5201` (`python -m brain` alone) | `brain/server.py` | The brain's port when the launcher does not set it. |
-| `HEARTHSIDE_HANE_HOST` | — | `brain/server.py` | The older name of the brain host. |
-| `HEARTHSIDE_HANE_PORT` | — | `brain/server.py` | The older name of the brain port. |
+| `HEARTHSIDE_BRAIN_PORT` | `5202` (`python -m brain` alone) | `brain/server.py` | The brain's port when the launcher does not set it. |
 | `HEARTHSIDE_HOST` | `127.0.0.1` | `web/__main__.py` | The gateway's bind address. |
 | `HEARTHSIDE_PORT` | `53000` | `web/__main__.py` | The gateway's port. |
 | `HEARTHSIDE_DEVICE` | `cuda:0` | `voice/asr.py` | The speech recognizer's device. |

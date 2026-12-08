@@ -16,7 +16,7 @@ a browser. One launcher starts and supervises them; nothing listens on a public 
 
 The launcher reads `config/settings.json` and refuses duplicate or out-of-range ports
 (`hearthside/launcher.py`). Running a module by hand is possible: `python -m brain` alone falls back
-to 5201 when `HEARTHSIDE_BRAIN_PORT` is unset, `python -m web` falls back to 53000.
+to 5202 when `HEARTHSIDE_BRAIN_PORT` is unset, `python -m web` falls back to 53000.
 
 ## The launcher
 

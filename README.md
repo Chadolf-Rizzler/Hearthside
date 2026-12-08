@@ -123,10 +123,8 @@ accepted by design, and any tool you enable gives the model real powers on your 
 ## Naming
 
 Everything in the tree uses the Hearthside name: the package is `hearthside/`, the environment
-variables are `HEARTHSIDE_*`, and the entry point is `hearthside.sh`. Some older
-`HEARTHSIDE_HANE_*` variable names are still read, and the legacy brain-URL constant is still
-exported from `hearthside/config.py` for code written against it. Her persona name is not fixed in
-the code: it is `app.persona_name` in `config/settings.json`, and `Companion` is only the default
+variables are `HEARTHSIDE_*`, and the entry point is `hearthside.sh`. Her persona name is not fixed
+in the code: it is `app.persona_name` in `config/settings.json`, and `Companion` is only the default
 until you set your own.
 
 ## Licenses
