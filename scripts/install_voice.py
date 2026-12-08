@@ -313,17 +313,6 @@ class Verified:
         self.data[str(f)] = {"sha256": sha, "size": size, "mtime_ns": f.stat().st_mtime_ns}
         self.save()
 
-    def installed(self, f: Path) -> None:
-        """Remember the SHA-256 of a file this script just put in place (her banks.json), so a later pin can replace
-        it while it is unchanged and an edit made after the install is kept."""
-        self.data.setdefault("_installed", {})[str(f)] = self.sha256(f)
-        self.save()
-
-    def as_installed(self, f: Path) -> bool:
-        """f is still exactly the file this script installed (not edited since)."""
-        want = (self.data.get("_installed") or {}).get(str(f))
-        return bool(want) and f.is_file() and self.sha256(f) == want
-
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
@@ -481,14 +470,6 @@ def hash_mismatch(dest: Path, part: Path, sha: Optional[str], url: str, resumed:
         return True
     raise IntegrityError(f"{dest.name}: SHA-256 mismatch (got {got[:16]}…, expected {sha[:16]}…) "
                          f"for {url}. The file at that address is not the pinned one.")
-
-
-def safe_members(names: list[str], dest: Path) -> None:
-    root = dest.resolve()
-    for n in names:
-        target = (dest / n).resolve()
-        if root != target and root not in target.parents:
-            raise SetupError(f"archive member escapes the target folder: {n}")
 
 
 def disk_free_gb(path: Path) -> Optional[float]:

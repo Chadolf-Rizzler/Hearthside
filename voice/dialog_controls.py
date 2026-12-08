@@ -146,20 +146,6 @@ class DialogControls:
             await self._do_commit(cut_ms=_now_ms() if self._state == "SPEAKING" else None)
         self._reset_utterance()
 
-    async def stop_her(self):
-        """Unlock : the brain stopped her turn; end it here as well and stop her audio on the page, so no
-        stale turn or clip keeps a control refusing ("busy" until the page was reloaded)."""
-        turn_id = self._committed_turn_id
-        ended = turn_id is not None and not self._ai_end_received
-        self._ai_end_received = True
-        self._tts_sentence_queue.clear()
-        self._tts_inflight = None            # a clip still coming back from the TTS is dropped (task id mismatch)
-        self._tts_playing = None
-        self._tts_pending_play.clear()
-        await self._send({"type": "stop_audio"})
-        if ended:
-            await self._send({"type": "ai_end", "turn_id": turn_id})
-
     async def _brain_lost(self):
         """The brain's connection dropped mid-turn: end it here, so the page stops waiting and the busy check
         stops counting it. What she said so far still plays."""

@@ -387,7 +387,7 @@ def _install_stop_work(wiring):
             for event in list(reflections):
                 if not event.is_set():event.set();stopped+=1
         streams=abort_streams()
-        # the page stops her audio too (speech: stop_her): her voice has stopped, the silence clock starts over
+        # the page stops her audio too: her voice has stopped, so the silence clock starts over
         voice_stopped=ctx.voice_stopped
         if callable(voice_stopped):
             with contextlib.suppress(Exception):voice_stopped(None)
