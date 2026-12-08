@@ -5,9 +5,9 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from tests._po_support import extract_webui, prepare_prompt_namespace # noqa: E402
-from contract import templates # noqa: E402
-from tests import test_runtime # noqa: E402
+from tests._po_support import extract_webui, prepare_prompt_namespace
+from contract import templates
+from tests import test_runtime
 
 INSTRUCTION_END = "and include your thoughts and actions."
 

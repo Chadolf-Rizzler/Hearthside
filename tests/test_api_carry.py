@@ -14,7 +14,7 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-from voice import sentences as stt_carry # noqa: E402
+from voice import sentences as stt_carry
 from tests._gateway_sources import SOURCE
 
 SRC = SOURCE.read_text(encoding="utf-8")

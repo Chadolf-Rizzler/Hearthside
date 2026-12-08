@@ -3,10 +3,10 @@ random chunks must give the same speech, tone sequence and SFX as contract.parsi
 import re
 import unittest
 
-from tests._po_support import (collapse_runs, display_speech, load_corpus, norm_speech, # noqa: E402
+from tests._po_support import (collapse_runs, display_speech, load_corpus, norm_speech,
                          pending_on, random_chunks, short)
-from contract import emotions, markers, parsing # noqa: E402
-from voice import sfx as tts_sfx # noqa: E402
+from contract import emotions, markers, parsing
+from voice import sfx as tts_sfx
 from voice import parser_deep as voice_parser_deep
 
 SEEDS = (20260927, 7, "whole")

@@ -144,7 +144,7 @@ def setup_logging(verbose: bool) -> None:
     for stream in (sys.stdout, sys.stderr):
         try:  # never die on a cp1252 console or log file
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO,
                         format="%(asctime)s %(levelname).1s %(name)s: %(message)s", datefmt="%H:%M:%S",
@@ -226,7 +226,7 @@ def discover_speaker(root: Path) -> Optional[Speaker]:
             if meta.get("enabled", True) is False:
                 continue
             return Speaker.load(d)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             LOG.warning("skipping speaker folder %s: %s", d.name, e)
     return None
 

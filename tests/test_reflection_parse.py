@@ -3,7 +3,7 @@
 import re
 import unittest
 
-from tests._po_support import extract_webui, load_corpus, pending_on, prepare_prompt_namespace, short # noqa: E402
+from tests._po_support import extract_webui, load_corpus, pending_on, prepare_prompt_namespace, short
 
 TAGS = ("提示", "计划", "开口")
 PLACEHOLDERS = {"", "（无）", "(无)", "无", "none", "n/a", "-", "—", "……", "省略"}

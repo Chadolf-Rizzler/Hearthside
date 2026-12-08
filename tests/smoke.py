@@ -368,7 +368,7 @@ def _run(name: str, check) -> bool:
     except CheckFailed as error:
         print(f"[FAIL] {name} : {error}")
         return False
-    except Exception:  # noqa: BLE001 - a smoke test reports every unexpected failure the same way
+    except Exception:  # a smoke test reports every unexpected failure the same way
         print(f"[FAIL] {name} : erreur inattendue")
         traceback.print_exc(limit=4)
         return False

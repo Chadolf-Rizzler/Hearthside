@@ -43,14 +43,14 @@ def prepare_fish(fish_dir: Path) -> dict[str, str]:
     try:
         import torchcodec
         notes["audio_loader"] = torchcodec.__name__
-    except Exception:  # noqa: BLE001
+    except Exception:
         ver = tuple(int(x) for x in re.findall(r"\d+", torchaudio.__version__.split("+")[0])[:2])
         if ver >= (2, 9):
             import soundfile as sf
             import torch
 
             def _load(uri, frame_offset=0, num_frames=-1, normalize=True, channels_first=True,
-                      format=None, buffer_size=4096, backend=None):  # noqa: A002, ARG001
+                      format=None, buffer_size=4096, backend=None):
                 src = uri if hasattr(uri, "read") else str(uri)      # the references arrive as BytesIO
                 data, sr = sf.read(src, dtype="float32", always_2d=True, start=int(frame_offset),
                                    frames=int(num_frames) if num_frames and num_frames > 0 else -1)
@@ -150,7 +150,7 @@ def ffmpeg_has_libopus(ffmpeg: str) -> bool:
     try:
         p = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, timeout=20)
         return b"libopus" in p.stdout
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
 
 
@@ -338,5 +338,5 @@ class VoiceEngine:
             return {"vram_allocated_mb": round(torch.cuda.memory_allocated(dev) / 2**20),
                     "vram_reserved_mb": round(torch.cuda.memory_reserved(dev) / 2**20),
                     "vram_peak_mb": round(torch.cuda.max_memory_allocated(dev) / 2**20)}
-        except Exception:  # noqa: BLE001
+        except Exception:
             return {}

@@ -3,8 +3,8 @@ problem, and the layout rules it does not cover are asserted here."""
 import re
 import unittest
 
-from tests._po_support import PROMPTS, pending_on # noqa: E402
-from contract import emotions, templates # noqa: E402
+from tests._po_support import PROMPTS, pending_on
+from contract import emotions, templates
 
 FILES = {"deep": "deep.txt", "surface": "surface.txt", "thinking": "thinking.txt"}
 # Anything shaped like a template placeholder ({name}); JSON-ish braces in prose are ignored.

@@ -189,7 +189,7 @@ def download(model_id: str) -> int:
         model = SentenceTransformer(model_id, device="cpu")
         dims = getattr(model, "get_embedding_dimension", None) or model.get_sentence_embedding_dimension
         native = int(dims() or 0)
-    except Exception as exc:  # noqa: BLE001  (reported in one line for the setup summary)
+    except Exception as exc:  # (reported in one line for the setup summary)
         print(f"embed_server download failed: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
         return 1
     print(f"embed_server download: {model_id} is in the Hugging Face cache ({native} dims, "

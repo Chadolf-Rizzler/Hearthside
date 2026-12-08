@@ -4,8 +4,8 @@ import inspect
 import re
 import unittest
 
-from tests._po_support import extract_webui, pending_on, prepare_prompt_namespace # noqa: E402
-from contract import emotions, markers, parsing, templates # noqa: E402
+from tests._po_support import extract_webui, pending_on, prepare_prompt_namespace
+from contract import emotions, markers, parsing, templates
 
 CURRENT_USER = "Do you remember what I said about the Glass Orchard draft?"
 INTERRUPT_BODY = '当我说到“Then take me along”的时候，对方说：“Wait, hold on, one thing first.”'

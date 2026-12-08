@@ -1,7 +1,7 @@
 import unittest
 
 
-from voice import sentences as stt_carry # noqa: E402
+from voice import sentences as stt_carry
 
 
 class CarryTests(unittest.TestCase):

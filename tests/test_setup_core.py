@@ -379,7 +379,7 @@ def test_an_interrupted_weight_download_continues_where_it_stopped(tmp_path, mon
     ranges = []
 
     class Hub(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             path = urllib.parse.urlsplit(self.path).path
             if path == "/api/models/org/model/revision/main":
                 body = json.dumps({"sha": commit, "siblings": [

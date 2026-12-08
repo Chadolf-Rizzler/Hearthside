@@ -2,7 +2,7 @@
 later clause. The contract and the gateway's streaming gate must agree on all of them."""
 import unittest
 
-from contract import parsing  # noqa: E402
+from contract import parsing
 from voice import parser as voice_parser
 
 REAL_MISSES = [

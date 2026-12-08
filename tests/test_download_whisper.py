@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts import install_voice as st  # noqa: E402
+from scripts import install_voice as st
 
 
 class DownloaderTests(unittest.TestCase):

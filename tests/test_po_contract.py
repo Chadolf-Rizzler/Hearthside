@@ -1,6 +1,6 @@
 """Contract module tests (shared by brain and speech layer)."""
 import unittest
-from contract import emotions, parsing, templates # noqa: E402
+from contract import emotions, parsing, templates
 
 
 class EmotionTests(unittest.TestCase):

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from tests._shipped import shipped_bytes # noqa: E402  (what ships, not what onboarding wrote: see tests/_shipped.py)
+from tests._shipped import shipped_bytes  # (what ships, not what onboarding wrote: see tests/_shipped.py)
 
 from hearthside import config  # the modules hearthside/__main__.py is made of
 from hearthside import console as hearthside_console

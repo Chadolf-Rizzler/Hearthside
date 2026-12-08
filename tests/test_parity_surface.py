@@ -2,9 +2,9 @@
 extractor (seeded random chunks) must equal contract.parsing.parse_surface(raw)["reply"]."""
 import unittest
 
-from tests._po_support import display_speech, load_corpus, norm_speech, pending_on, random_chunks, short # noqa: E402
-from contract import parsing # noqa: E402
-from voice import sfx as tts_sfx # noqa: E402
+from tests._po_support import display_speech, load_corpus, norm_speech, pending_on, random_chunks, short
+from contract import parsing
+from voice import sfx as tts_sfx
 from voice import parser as voice_parser
 
 SEEDS = (20260927, 11, "whole")

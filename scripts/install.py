@@ -367,7 +367,7 @@ def console_input() -> bool:
         return sys.stdin is not None and sys.stdin.isatty()
     except (AttributeError, ValueError, OSError):
         return False
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
 
 # ── Her environment, the models, config/settings.json.
@@ -770,7 +770,7 @@ def _quiet_console() -> None:
     for stream in (sys.stdout, sys.stderr):
         try:  # never die on a cp1252 console or a redirected log
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
 
@@ -932,7 +932,7 @@ def remember_caller():
         parent = next((p for p in compat.list_processes() if p.get("pid") == os.getppid()), None)
         if parent and parent.get("name"):
             os.environ["HEARTHSIDE_CALLER_SHELL"] = str(parent["name"])
-    except Exception:  # noqa: BLE001  (the shell is only a hint)
+    except Exception:  # (the shell is only a hint)
         pass
 
 
@@ -947,7 +947,7 @@ def report_platform_notes():
         missing.append("libsndfile (soundfile, her microphone and audio)")
     try:
         importlib.import_module("tkinter")
-    except Exception:  # noqa: BLE001  (no Tk at all, or an X server is missing)
+    except Exception:  # (no Tk at all, or an X server is missing)
         missing.append("tk (only the removed settings page used it)")
     if missing:
         print("[setup] optional system packages that are not installed:", flush=True)
@@ -997,7 +997,7 @@ def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         try:  # never die on a cp1252 console or a redirected log
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     if BUILD_COMMANDS & set(sys.argv[1:] if argv is None else argv):
         print("scripts/install.py is Hearthside's setup, not a packaging script: nothing is published, the dependencies are "

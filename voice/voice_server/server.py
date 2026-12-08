@@ -99,7 +99,7 @@ class SingleWorker:
                 continue
             try:
                 fut.set_result(fn(*args, **kwargs))
-            except BaseException as e:  # noqa: BLE001  (handed to the awaiting coroutine)
+            except BaseException as e:  # (handed to the awaiting coroutine)
                 fut.set_exception(e)
 
     def shutdown(self, wait: bool = True, *, cancel_futures: bool = False) -> None:
@@ -154,7 +154,7 @@ class Server:
             else:
                 try:
                     audio = opus_bytes(pcm, sr, self.ffmpeg, self.args.opus_bitrate)
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     fmt = "wav"
                     warns.append(f"Opus encoding failed ({e}); sent WAV instead")
         if fmt == "wav":
@@ -170,7 +170,7 @@ class Server:
         loop = asyncio.get_running_loop()
         try:
             job = parse_job(data)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             tid = str((data or {}).get("task_id", "")) if isinstance(data, dict) else ""
             await self.sio.emit("error", {"task_id": tid, "error": f"bad request: {e}"}, to=sid)
             return
@@ -192,7 +192,7 @@ class Server:
                         return
                     r = await loop.run_in_executor(self.pool, self._render, job, piece)
                     await self._send_audio(sid, job, r, i == len(pieces) - 1)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             config.LOG.warning("task %s failed: %s: %s", job.task_id[:8], type(e).__name__, e)
             if self.args.verbose:
                 traceback.print_exc()
@@ -264,7 +264,7 @@ class Server:
             config.LOG.info("ready: %s", json.dumps({k: v for k, v in self.health().items()
                                                if k in ("device", "gpu", "half", "fish_speech", "sample_rate",
                                                         "voice", "vram_allocated_mb", "vram_reserved_mb")}))
-        except Exception as ex:  # noqa: BLE001
+        except Exception as ex:
             e.state, e.error = "error", f"{type(ex).__name__}: {ex}"
             config.LOG.error("start-up failed: %s\n%s", e.error, traceback.format_exc())
 
@@ -358,6 +358,6 @@ class Server:
             if self.sio.eio.sockets:
                 await asyncio.wait_for(self.sio.eio.disconnect(), 2.0)   # every client, at the Engine.IO level
             await asyncio.wait_for(self.sio.shutdown(), 1.0)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         await runner.cleanup()

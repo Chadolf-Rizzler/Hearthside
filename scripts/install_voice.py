@@ -857,7 +857,7 @@ def ensure_ffmpeg(engine: Path, ver: Verified, keep: bool) -> None:
         arc = download_ffmpeg(engine, dest, ver)
     except SetupError:
         raise
-    except Exception as e:  # noqa: BLE001  (a broken archive or disk error: report it like any other ffmpeg failure)
+    except Exception as e:  # (a broken archive or disk error: report it like any other ffmpeg failure)
         raise SetupError(f"ffmpeg download / unpack failed: {type(e).__name__}: {e}") from e
     if not keep:
         arc.unlink(missing_ok=True)
@@ -985,7 +985,7 @@ class Steps:
             result = fn(*args)
         except SetupError as e:
             row("!! ", name, str(e))
-        except Exception as e:  # noqa: BLE001  (an unexpected failure is reported like any other)
+        except Exception as e:  # (an unexpected failure is reported like any other)
             traceback.print_exc()
             row("!! ", name, f"unexpected {type(e).__name__}: {e} (traceback above)")
         else:
@@ -999,7 +999,7 @@ class Steps:
 def optional_ffmpeg(engine: Path, ver: Verified, keep: bool) -> None:
     try:
         ensure_ffmpeg(engine, ver, keep)
-    except Exception as e:  # noqa: BLE001  (optional component: report it, keep going)
+    except Exception as e:  # (optional component: report it, keep going)
         row("-- ", "ffmpeg", f"{e} (only needed for Opus output; WAV works without it)")
 
 
@@ -1011,7 +1011,7 @@ def download_whisper_model(model: str, verify: bool = False) -> int:
     try:
         from faster_whisper.utils import download_model    # imported here: the rest of the setup needs no package
         path = download_model(model, local_files_only=verify)
-    except Exception as error:  # noqa: BLE001  (offline, not cached, a bad name: all one clear message)
+    except Exception as error:  # (offline, not cached, a bad name: all one clear message)
         if verify:
             print(f"  !!  {model} is not in the Hugging Face cache ({type(error).__name__}: {error})")
         else:
@@ -1051,7 +1051,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         try:  # file names and messages can be non-ASCII; never die on a cp1252 console or log file
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     if args.speech_model:
         return download_whisper_model(args.speech_model, args.verify)

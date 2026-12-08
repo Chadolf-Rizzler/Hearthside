@@ -2,8 +2,8 @@
 import json
 import unittest
 
-from tests._po_support import pending_on # noqa: E402
-from tests._shipped import ROOT, shipped_bytes # noqa: E402
+from tests._po_support import pending_on
+from tests._shipped import ROOT, shipped_bytes
 
 EXAMPLE = ROOT / "config" / "settings.example.json"
 

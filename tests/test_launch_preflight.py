@@ -59,7 +59,7 @@ def fresh(tmp_path, monkeypatch):
 def serve(port, routes):
     """A stand-in on 127.0.0.1:port answering GET <path> with routes[path] (a dict as JSON, a str as text)."""
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             body = routes.get(self.path)
             if body is None:
                 self.send_response(404)
