@@ -16,7 +16,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 
 from voice import adapter as voice_adapter
 from hearthside.config import logger
-from hearthside.paths import AVATAR_MODELS_DIR
+from hearthside.paths import AVATAR_MODELS_DIR, is_asset_metadata
 
 
 def _identity(stat):
@@ -108,12 +108,17 @@ def _avatar_dir(model_id: str) -> Path:
     if base != path and base not in path.parents:
         raise HTTPException(status_code=400, detail="Invalid model id.")
     if not path.is_dir() or (path == base and not any(path.glob("*.model3.json"))):
+        # the documented layout: the model's own files sit directly in data/model/, so the registry names that
+        # folder itself ("model") while no data/model/model/ exists
+        if model_id == base.name and any(base.glob("*.model3.json")):
+            return base
         raise HTTPException(status_code=404, detail="Unknown avatar model.")
     return path
 
 
 def _avatar_model3(model_dir: Path) -> Optional[Path]:
-    hits = sorted(model_dir.glob("*.model3.json")) or sorted(model_dir.rglob("*.model3.json"))
+    hits = sorted(p for p in model_dir.glob("*.model3.json") if not is_asset_metadata(p)) or \
+        sorted(p for p in model_dir.rglob("*.model3.json") if not is_asset_metadata(p))
     return hits[0] if hits else None
 
 
@@ -149,7 +154,8 @@ def _avatar_banks_doc(model_dir: Path) -> dict:
                 doc["banks"] = raw.get("banks") if isinstance(raw.get("banks"), dict) else {}
         except Exception:
             logger.warning(f"[avatar] unreadable banks.json in {model_dir.name}; using convention defaults")
-    stems = sorted(p.name[:-len(".motion3.json")] for p in model_dir.rglob("*.motion3.json"))
+    stems = sorted(p.name[:-len(".motion3.json")] for p in model_dir.rglob("*.motion3.json")
+                   if not is_asset_metadata(p))
     banks = doc["banks"]
     for key in voice_adapter.V2_KEYS:
         entry = banks.get(key)
@@ -169,8 +175,10 @@ async def avatar_models():
     # the folder itself when it is the model (a .model3.json at its top), then every model folder inside it
     folders = []
     if AVATAR_MODELS_DIR.is_dir():
-        folders = ([AVATAR_MODELS_DIR] if any(AVATAR_MODELS_DIR.glob("*.model3.json")) else []) + \
-                  [d for d in sorted(AVATAR_MODELS_DIR.iterdir()) if d.is_dir()]
+        folders = ([AVATAR_MODELS_DIR]
+                   if any(p for p in AVATAR_MODELS_DIR.glob("*.model3.json") if not is_asset_metadata(p))
+                   else []) + \
+                  [d for d in sorted(AVATAR_MODELS_DIR.iterdir()) if d.is_dir() and not is_asset_metadata(d)]
     for d in folders:
         m3 = _avatar_model3(d)
         if not m3:
@@ -196,11 +204,11 @@ async def avatar_models():
 
 def _avatar_motion_entries(d: Path, model_id: str):
     out = []
-    for p in sorted(d.rglob("*.motion3.json")):
+    for p in sorted(p for p in d.rglob("*.motion3.json") if not is_asset_metadata(p)):
         rel = p.relative_to(d).as_posix()
         out.append({"type": "motion", "name": p.name[:-len(".motion3.json")],
                     "file": p.name, "path": f"/avatar_models/{quote(model_id, safe='')}/" + versioned_reference(quote(rel), d, d)})
-    for p in sorted(d.rglob("*.exp3.json")):
+    for p in sorted(p for p in d.rglob("*.exp3.json") if not is_asset_metadata(p)):
         rel = p.relative_to(d).as_posix()
         out.append({"type": "expression", "name": p.name[:-len(".exp3.json")],
                     "file": p.name, "path": f"/avatar_models/{quote(model_id, safe='')}/" + versioned_reference(quote(rel), d, d)})
@@ -228,12 +236,14 @@ def _avatar_document(target: Path, d: Path):
         if not refs.get("Motions"):
             motions = [{"File": p.relative_to(target.parent).as_posix(),
                         "FadeInTime": 0.5, "FadeOutTime": 0.5}
-                       for p in sorted(target.parent.rglob("*.motion3.json"))]
+                       for p in sorted(p for p in target.parent.rglob("*.motion3.json")
+                                       if not is_asset_metadata(p))]
             if motions:
                 refs["Motions"] = {"Idle": motions}
         if not refs.get("Expressions"):
             exps = [{"Name": p.name, "File": p.relative_to(target.parent).as_posix()}
-                    for p in sorted(target.parent.rglob("*.exp3.json"))]
+                    for p in sorted(p for p in target.parent.rglob("*.exp3.json")
+                                    if not is_asset_metadata(p))]
             if exps:
                 refs["Expressions"] = exps
 

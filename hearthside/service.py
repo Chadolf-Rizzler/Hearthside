@@ -18,6 +18,7 @@ from hearthside import platform_compat as compat
 from hearthside import config as state
 from hearthside.console import shown, fit, COLOR, RESET, SPINNER, dot, log
 from hearthside.console import http_json, port_open
+from hearthside.paths import is_asset_metadata
 from hearthside.processes import kill_tree
 from hearthside.config import app_python, speech_asr, tts_port, voice_pack
 from hearthside.config import read_section
@@ -49,18 +50,20 @@ def avatar_folders():
     root = state.AVATAR_MODELS
     folders = []
     if root.is_dir():
-        folders = ([root] if any(root.glob('*.model3.json')) else []) + \
-                  [d for d in sorted(root.iterdir()) if d.is_dir()]
+        folders = ([root] if any(not is_asset_metadata(p) for p in root.glob('*.model3.json')) else []) + \
+                  [d for d in sorted(root.iterdir()) if d.is_dir() and not is_asset_metadata(d)]
     out = []
     for folder in folders:
-        model3 = sorted(folder.glob('*.model3.json')) or sorted(folder.rglob('*.model3.json'))
+        model3 = sorted(p for p in folder.glob('*.model3.json') if not is_asset_metadata(p)) or \
+            sorted(p for p in folder.rglob('*.model3.json') if not is_asset_metadata(p))
         if not model3:
             continue
         try:
             role = (json.loads((folder / 'banks.json').read_text('utf-8-sig')).get('config') or {}).get('role')
         except (OSError, ValueError, AttributeError):
             role = None
-        out.append((folder, model3[0], 'agent' if role == 'agent' else None, len(list(folder.rglob('*.motion3.json')))))
+        out.append((folder, model3[0], 'agent' if role == 'agent' else None,
+                    len([p for p in folder.rglob('*.motion3.json') if not is_asset_metadata(p)])))
     return out
 
 
@@ -70,7 +73,9 @@ def live2d_models():
     found = [f"{folder.name} ({model3.name}, {motions} motions)"
              for folder, model3, role, motions in avatar_folders() if role != 'agent']
     if not found:
-        return 'err', 'no Live2D model in data/model/: the stage stays empty'
+        return 'err', ('no Live2D model in data/model/: put a Cubism 3/4 model there, its Name.model3.json directly in '
+                       'data/model/ or in a folder inside it (data/model/Monika/Monika.model3.json); '
+                       f'{state.SETUP} creates the folders and their README.txt')
     return 'ok', ' · '.join(found)
 
 
@@ -108,8 +113,7 @@ def voice_checks(cfg, services):
     out.append((level, 'her voice', detail if level == 'ok' else
                 f'{detail} — put one there (character.json, references/emotions.json and a clip + transcript per emotion)'))
     level, detail = live2d_models()
-    out.append((level, 'Live2D model', detail if level == 'ok' else
-                f'{detail} — run {fix} (her voice and her Live2D model come together)'))
+    out.append((level, 'Live2D model', detail))      # the detail says which files to add, not just that one is missing
     return out
 
 

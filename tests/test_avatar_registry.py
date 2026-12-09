@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+from hearthside.paths import is_asset_metadata
 from tests._gateway_sources import SOURCE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +36,7 @@ def _load(models_dir: Path):
     ns = {"Path": Path, "json": json, "os": __import__("os"), "Optional": __import__("typing").Optional, "HTTPException": HTTPException,
           "Request": object, "logger": SimpleNamespace(warning=lambda *a, **k: None),
           "voice_adapter": SimpleNamespace(V2_KEYS=["casual_happy", "polite_neutral"]),
-          "AVATAR_MODELS_DIR": models_dir}
+          "AVATAR_MODELS_DIR": models_dir, "is_asset_metadata": is_asset_metadata}
     exec("\n\n".join(pieces), ns)
     return ns
 

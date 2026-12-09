@@ -122,8 +122,9 @@ Both are intended to work; Linux is the tested path. Concretely:
 
 ## 6. The voice pack and the Live2D model
 
-The setup installs the *engine*; it does not install a voice or a face. Today `data/voice/` and `data/model/` stay empty
-and `hearthside check` reports both as errors.
+The setup installs the *engine* and creates `data/voice/` and `data/model/`, each with a `README.txt`; it installs no
+voice and no face (both are licensed, so none is downloaded or shipped). Until you add files, `hearthside check`
+reports both rows as errors, with the path to use.
 
 A voice pack is a folder in `data/voice/` (or one subfolder of it) with:
 
@@ -138,8 +139,24 @@ data/voice/
 Every tag needs both a clip and its transcript; missing tags fall back to `neutral1`. One usable clip is enough to
 start; matching more tags gives her more expressions.
 
-A Live2D model is a Cubism 3/4 model folder in `data/model/` containing a `.model3.json` (optionally `banks.json` for
-expression/motion banks, `display_name`, and stage placement). Any Cubism model works.
+A Live2D model is a Cubism 3/4 model containing a `.model3.json` (optionally `banks.json` for expression/motion banks,
+`display_name`, and stage placement). Any Cubism model works. Both layouts are supported:
+
+```
+data/model/
+  Monika.model3.json          # its files directly in data/model/ (the documented layout)
+  Monika.moc3
+  texture_00.png
+  motions/idle.motion3.json
+
+data/model/Monika/            # or one folder per model, with its .model3.json at its top
+  Monika.model3.json
+  ...
+```
+
+The model3.json names its textures, motions, physics and pose files relative to itself: keep them next to it (or in
+subfolders) at the paths it declares. The stage and `./hearthside.sh check` say where to put the files when none is
+found.
 
 ## 7. Upgrading
 

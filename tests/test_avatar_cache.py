@@ -16,6 +16,7 @@ from starlette.requests import Request
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
+from hearthside.paths import is_asset_metadata
 from web.avatar import asset_response, model_response, versioned_reference
 from tests._gateway_sources import SOURCE
 
@@ -26,6 +27,7 @@ def avatar_app(models_dir):
               "_revalidate_page_assets"}
     namespace = dict(Path=Path, json=json, asyncio=asyncio, Request=Request, HTTPException=HTTPException,
                      logger=logging.getLogger(__name__), AVATAR_MODELS_DIR=models_dir, quote=quote,
+                     is_asset_metadata=is_asset_metadata,
                      asset_response=asset_response, model_response=model_response,
                      versioned_reference=versioned_reference)
     for node in ast.parse(source).body:
