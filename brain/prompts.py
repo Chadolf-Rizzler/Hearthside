@@ -243,15 +243,15 @@ def build_thinking_messages(deep_request: str = "") -> dict:
     return _make_parts(static_prefix, dynamic, user_content)
 
 
-# The channel tags and section headers live in contract.markers (English, with the old Chinese
-# spellings accepted as alternatives). The internal keys are hint / plan / speak.
+# The channel tags and section headers live in contract.markers (canonical English spelling). The
+# internal keys are hint / plan / speak.
 _THINK_TAGS = markers.CHANNELS
 _THINK_TAG_ANY_RE = re.compile(r"</?(?:HINT|PLAN|SPEAK)>")
 
 
 def _norm_think_text(raw: str) -> str:
     """Variant brackets and stray spaces inside markers become the canonical English spelling
-    (`<HINT>…</HINT>`, `[ANALYSIS]`); the old Chinese names are mapped there too."""
+    (`<HINT>…</HINT>`, `[ANALYSIS]`)."""
     return markers.normalize_thinking(raw)
 
 

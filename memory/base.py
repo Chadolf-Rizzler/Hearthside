@@ -24,7 +24,7 @@ _REJECTED_FACT_TYPES = _REJECTED_SOURCES | {
 _HISTORICAL = re.compile(
     r"\b(before|previous(?:ly)?|earlier|original(?:ly)?|used to|back then|"
     r"history|historical|changed|change|old|past|when did|timeline|first)\b"
-    r"|以前|之前|当时|當時|原来|原來|最初|曾经|曾經|過去|昔|変更|変わ",
+    r"|昔|変更|変わ",
     re.IGNORECASE,
 )
 _CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+")

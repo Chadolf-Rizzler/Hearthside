@@ -21,15 +21,15 @@ CONTROLS = [
     ("Okay. Let's go.", "Let's go somewhere else, then."),                  # 0.60 of the blurt: a shared clause, not an echo
     ("Yeah, I can hear you.", "What were you saying about the museum?"),   # nothing in common
     ("Booking every minute, huh…", "Wait— you book every single minute?"),  # shared opener that diverges mid-clause
-    ("嗯。", "好啊，走吧。"),                                                # nothing in common (CJK)
+    ("うん。", "いいよ、行こう。"),                                          # nothing in common (CJK)
     ("That song, huh…", "That's a different thing entirely."),            # diverges inside the first word
 ]
 KEEP = [("Booking every minute, huh…", "Booking every minute, huh… That sounds exhausting.", "That sounds exhausting."),
         ("Tacos?", "Tacos? That's random.", "That's random."),               # a short whole-line echo still counts
         ("I know.", "I know. ...I can hear it.", "I can hear it."),       # the echo's trailing dots go with it
-        ("嗯。", "嗯，我在听。", "我在听。"),                                   # a one-character whole-line echo (as before)
+        ("うん。", "うん、聞いてるよ。", "聞いてるよ。"),                         # a one-character whole-line echo (as before)
         ("One in the morning—", "Haha, one in the morning? Your time?", "Your time?"),   # interjection lead-in
-        ("好吧，那就明天再说。", "好吧，那就明天再说。你早点睡。", "你早点睡。"),
+        ("じゃあ、また明日ね。", "じゃあ、また明日ね。早く寝てね。", "早く寝てね。"),
         ("ＯＫ, got it.", "OK, got it. Anything else?", "Anything else?")]   # full-width letters fold
 
 
@@ -50,10 +50,10 @@ class EchoTests(unittest.TestCase):
                 self.assertEqual(mod.dedupe_blurt(deep, blurt), want, (mod.__name__, blurt, deep))
 
     def test_extract_deep_applies_it_to_the_first_segment(self):
-        raw = '[casual_surprise]"Wait, hold on— you were eating in your car? At the hotpot place?"[casual_playful]"Wow."\n我心想：嗯。'
+        raw = '[casual_surprise]"Wait, hold on— you were eating in your car? At the hotpot place?"[casual_playful]"Wow."\n[[THINK]] うん。'
         r = parsing.extract_deep(raw, blurt="A hot car? You were eating in your car?")
         self.assertEqual([s["text"] for s in r["segments"]], ["At the hotpot place?", "Wow."])
-        gone = parsing.extract_deep('[casual_neutral]"—you actually like the smell?"\n我心想：嗯。', blurt="Wait, you actually like the smell?")
+        gone = parsing.extract_deep('[casual_neutral]"—you actually like the smell?"\n[[THINK]] うん。', blurt="Wait, you actually like the smell?")
         self.assertEqual(gone["segments"], [])
 
     def test_streaming_gate_holds_then_cuts_the_echo_and_its_quote(self):

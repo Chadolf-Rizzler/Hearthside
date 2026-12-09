@@ -11,7 +11,7 @@ from tests._po_support import PAYLOAD, PROMPTS as PERSONA, extract_webui, prepar
 from tests.test_runtime import FakeApp, FakeSocket
 
 SURFACE_RAW = 'status: ok\ntone: casual_neutral\nmode: say+think\nreply: "Hi there."'
-DEEP_RAW = '[casual_neutral]"I am here."\n[[THINK]] 她回来了。'
+DEEP_RAW = '[casual_neutral]"I am here."\n[[THINK]] She is back.'
 
 
 class InlineSocket(FakeSocket):
@@ -90,7 +90,7 @@ class AfterTurnHookTests(unittest.TestCase):
         self.ns["_ws_active"]["turn-1"] = entry
         self.ns["_ws_run_generation"]("sid-1", "turn-1", "Hello Companion", "fixture", "fixture", entry)
         self.assertEqual(self.calls,
-                         [("turn-1", "Hello Companion", "Hi there. I am here.", "她回来了。", "en", None)])
+                         [("turn-1", "Hello Companion", "Hi there. I am here.", "She is back.", "en", None)])
         # the prompts came from the context, so the wiring's phase tagging can apply to them
         self.assertEqual(self.prompts, ["surface", "deep"])
 
@@ -115,7 +115,7 @@ class CapabilityBlockTests(unittest.TestCase):
 
         def builder(voice="self"):
             self.voices.append(voice)
-            return f"[{'她' if voice == 'third' else '你'}手边的工具]\n- hermes（联系不上）"
+            return f"[{'her' if voice == 'third' else 'your'} tools]\n- hermes (unreachable)"
 
         self.ctx.tools_capabilities = builder
 
@@ -123,15 +123,15 @@ class CapabilityBlockTests(unittest.TestCase):
         for build in ("build_surface_messages", "build_messages"):
             with self.subTest(prompt=build):
                 parts = self.ns[build]("Hello.")
-                self.assertNotIn("手边的工具", parts["system"])
+                self.assertNotIn("tools]", parts["system"])
                 with_block = self.ns["_with_capabilities"](parts)
-                self.assertIn("[你手边的工具]", with_block["system"])
-                self.assertNotIn("手边的工具", parts["system"])       # the input parts are not mutated
+                self.assertIn("[your tools]", with_block["system"])
+                self.assertNotIn("tools]", parts["system"])       # the input parts are not mutated
 
     def test_the_reflection_reads_the_third_person_block(self):
-        parts = self.ns["build_thinking_messages"]("他好像有点累。")
+        parts = self.ns["build_thinking_messages"]("He seems a little tired.")
         with_block = self.ns["_with_capabilities"](parts, voice="third")
-        self.assertIn("[她手边的工具]", with_block["system"])
+        self.assertIn("[her tools]", with_block["system"])
         self.assertEqual(self.voices, ["third"])
 
     def test_no_capability_block_without_the_tool_layer(self):

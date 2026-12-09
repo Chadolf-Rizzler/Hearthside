@@ -159,38 +159,41 @@ def read_text_bom(path) -> str:
 
 # ── Natural-language rendering of remembered time and speaker names.
 # Every timestamp becomes a perceived relative phrase plus the time of day, never a raw date.
-_REL_BUCKETS = [  # (upper bound in minutes, zh, en)
-    (20, "几分钟前", "a few minutes ago"),
-    (45, "半小时前", "half an hour ago"),
-    (90, "一小时前", "an hour ago"),
-    (150, "两小时前", "two hours ago"),
-    (210, "三小时前", "three hours ago"),
-    (510, "几小时前", "a few hours ago"),
-    (990, "半天前", "half a day ago"),
-    (36 * 60, "一天前", "a day ago"),
-    (60 * 60, "两天前", "two days ago"),
-    (84 * 60, "三天前", "three days ago"),
-    (6.5 * 24 * 60, "几天前", "a few days ago"),
-    (10.5 * 24 * 60, "一周前", "a week ago"),
-    (17.5 * 24 * 60, "两周前", "two weeks ago"),
-    (22 * 24 * 60, "三周前", "three weeks ago"),
-    (27 * 24 * 60, "几周前", "a few weeks ago"),
-    (45 * 24 * 60, "一个月前", "a month ago"),
-    (75 * 24 * 60, "两个月前", "two months ago"),
-    (105 * 24 * 60, "三个月前", "three months ago"),
-    (150 * 24 * 60, "几个月前", "a few months ago"),
-    (270 * 24 * 60, "半年前", "half a year ago"),
-    (450 * 24 * 60, "一年前", "a year ago"),
+# The memory block is rendered in English for every language: one language path, no per-language
+# tables. The helpers below still accept `lang` so callers keep their call sites, and ignore it
+# (Chinese was the only other rendering and is no longer supported).
+_REL_BUCKETS = [  # (upper bound in minutes, English phrase)
+    (20, "a few minutes ago"),
+    (45, "half an hour ago"),
+    (90, "an hour ago"),
+    (150, "two hours ago"),
+    (210, "three hours ago"),
+    (510, "a few hours ago"),
+    (990, "half a day ago"),
+    (36 * 60, "a day ago"),
+    (60 * 60, "two days ago"),
+    (84 * 60, "three days ago"),
+    (6.5 * 24 * 60, "a few days ago"),
+    (10.5 * 24 * 60, "a week ago"),
+    (17.5 * 24 * 60, "two weeks ago"),
+    (22 * 24 * 60, "three weeks ago"),
+    (27 * 24 * 60, "a few weeks ago"),
+    (45 * 24 * 60, "a month ago"),
+    (75 * 24 * 60, "two months ago"),
+    (105 * 24 * 60, "three months ago"),
+    (150 * 24 * 60, "a few months ago"),
+    (270 * 24 * 60, "half a year ago"),
+    (450 * 24 * 60, "a year ago"),
 ]
-_REL_BEYOND = ("一年多前", "more than a year ago")
-_REL_UNKNOWN = ("之前", "a while back")
-_REL_FUTURE = ("刚刚", "just now")
+_REL_BEYOND = "more than a year ago"
+_REL_UNKNOWN = "a while back"
+_REL_FUTURE = "just now"
 # Time of day uses the persona's own period names (same boundaries as brain/prompt_context.py's _period).
-_PERIODS = [  # (start hour inclusive, end hour exclusive, zh, en)
-    (5, 8, "清晨", "early morning"), (8, 12, "上午", "morning"), (12, 14, "中午", "noon"),
-    (14, 17, "下午", "afternoon"), (17, 19, "傍晚", "evening"), (19, 22, "晚上", "night"),
+_PERIODS = [  # (start hour inclusive, end hour exclusive, English period name)
+    (5, 8, "early morning"), (8, 12, "morning"), (12, 14, "noon"),
+    (14, 17, "afternoon"), (17, 19, "evening"), (19, 22, "night"),
 ]
-_LATE_NIGHT = ("深夜", "late night")
+_LATE_NIGHT = "late night"
 _PERIOD_FROM_MINUTES = 90         # attach the time of day from "two hours ago" onwards
 
 
@@ -215,43 +218,42 @@ def parse_when(value) -> Optional[datetime]:
 def time_of_day(dt: Optional[datetime], lang: str = "en") -> str:
     if dt is None:
         return ""
-    for start, end, zh, en in _PERIODS:
+    for start, end, name in _PERIODS:
         if start <= dt.hour < end:
-            return zh if lang == "zh" else en
-    return _LATE_NIGHT[0] if lang == "zh" else _LATE_NIGHT[1]
+            return name
+    return _LATE_NIGHT
 
 
 def perceived_ago(when, now, lang: str = "en") -> str:
     """Perceived distance between `when` and `now` (both naive local datetimes)."""
     dt = parse_when(when)
     if dt is None or now is None:
-        return _REL_UNKNOWN[0] if lang == "zh" else _REL_UNKNOWN[1]
+        return _REL_UNKNOWN
     minutes = (parse_when(now) - dt).total_seconds() / 60.0
     if minutes < -5:
-        return _REL_FUTURE[0] if lang == "zh" else _REL_FUTURE[1]
-    for bound, zh, en in _REL_BUCKETS:
+        return _REL_FUTURE
+    for bound, en in _REL_BUCKETS:
         if minutes < bound:
-            return zh if lang == "zh" else en
-    return _REL_BEYOND[0] if lang == "zh" else _REL_BEYOND[1]
+            return en
+    return _REL_BEYOND
 
 
-_SPAN_NEUTRAL = ("一段时间", "a while")
+_SPAN_NEUTRAL = "a while"
 
 
 def perceived_span(minutes, lang: str = "en") -> str:
     """The perceived length of a gap of `minutes`: the perceived_ago buckets without their trailing "ago";
     None, a non-number or a negative value gives the neutral span (nothing is invented)."""
-    zh = lang == "zh"
     try:
         value = float(minutes)
     except (TypeError, ValueError):
         value = None
     if value is None or value != value or value < 0:
-        return _SPAN_NEUTRAL[0] if zh else _SPAN_NEUTRAL[1]
-    for bound, zh_text, en_text in _REL_BUCKETS:
+        return _SPAN_NEUTRAL
+    for bound, text in _REL_BUCKETS:
         if value < bound:
-            return zh_text[:-1] if zh else en_text[:-len(" ago")]
-    return _REL_BEYOND[0][:-1] if zh else _REL_BEYOND[1][:-len(" ago")]
+            return text[:-len(" ago")]
+    return _REL_BEYOND[:-len(" ago")]
 
 
 def when_phrase(when, now, lang: str = "en", date_only: bool = False) -> str:
@@ -264,18 +266,17 @@ def when_phrase(when, now, lang: str = "en", date_only: bool = False) -> str:
     minutes = (parse_when(now) - dt).total_seconds() / 60.0 if now is not None else 0
     if minutes < _PERIOD_FROM_MINUTES:
         return ago
-    period = time_of_day(dt, lang)
-    return f"{ago}的{period}" if lang == "zh" else f"{ago} in the {period}"
+    return f"{ago} in the {time_of_day(dt, lang)}"
 
 
 # The character this brain plays (runtime.install sets it from config/settings.json "app" persona_name).
 PERSONA_NAME = DEFAULT_PERSONA_NAME
 
 def speaker_name(speaker: str, user_name: str, lang: str = "en") -> str:
-    """speaker=user -> the configured user name; speaker=assistant -> the first person ("I", or its zh form)."""
+    """speaker=user -> the configured user name; speaker=assistant -> the first person ("I")."""
     s = (speaker or "").strip().lower()
     if s in ("user", "human"):
         return user_name
     if s in ("assistant", "ai", "me") or s == PERSONA_NAME.lower():
-        return "我" if lang == "zh" else "I"
+        return "I"
     return speaker or user_name

@@ -204,7 +204,7 @@ EXCEPTION_CLAUSE = ("The only exception is when he has just made a specific requ
 # Owner's rule: her spoken language follows the person, whole turn, every turn. Two allowances: an explicit
 # request (switch / translate / repeat), and a one-or-two-phrase touch after which she returns at once.
 STYLE_CLAUSE = ("A short touch of another language is fine, as long as it stays a phrase or two — telling him "
-                "how a sentence goes in Japanese or Chinese, slipping in a quick translation, or one coy Japanese "
+                "how a sentence goes in Japanese or Korean, slipping in a quick translation, or one coy Japanese "
                 "line like \"Goshujin-sama?\" — and once it is said I go straight back to {name}.")
 # The coach's cue, bracketed reactions and reflection words are written in English for her eyes, never a
 # reason to answer in English: her thought stays in English while her speech follows the other person.

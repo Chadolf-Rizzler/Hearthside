@@ -33,10 +33,10 @@ class StreamingSplitter:
 
         self.end_chars.add('\uff61')   # ｡ half-width Japanese full stop (U+FF61)
 
-        # Every sentence separator (end characters plus the rest). Chinese and Japanese mostly share
-        # code points; the Japanese and half-width ones are added here.
+        # Every sentence separator (end characters plus the rest). Japanese uses the full-width CJK
+        # punctuation, so those code points and the half-width ones are added here.
         self.splitting_puncts: Set[str] = self.end_chars | {
-            # Chinese
+            # full-width CJK punctuation (used by Japanese)
             '，', '、', '；', '：',
             '——', '—',
             # English
@@ -54,7 +54,7 @@ class StreamingSplitter:
         self.punct_map = {
             # ellipsis -> full stop (the final strength comes from the run merge)
             '…': '。',
-            # closing pair -> Chinese comma (keep the pause, drop the original mark)
+            # closing pair -> full-width comma (keep the pause, drop the original mark)
             '）': '，', ')': ',',
             '】': '，', ']': ',',
             '》': '，', '>': ',',

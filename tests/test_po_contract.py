@@ -45,30 +45,30 @@ class SfxTests(unittest.TestCase):
         self.assertEqual(emotions.canonical_sfx("laugh"), "Laugh")
         self.assertEqual(emotions.canonical_sfx("Can_t_help_laughing"), "Can_t_help_laughing")
         self.assertEqual(emotions.canonical_sfx("throat clear"), "Throat_clear")
-        self.assertIsNone(emotions.canonical_sfx("声效名"))
+        self.assertIsNone(emotions.canonical_sfx("効果音名"))
         self.assertIsNone(emotions.canonical_sfx("register_emotion"))
         self.assertIsNone(emotions.canonical_sfx("explosion"))
 
     def test_strip(self):
-        self.assertEqual(emotions.strip_sfx("哈哈[[SFX:Laugh]]不行了[[SFX:Name]]").strip(), "哈哈 不行了")
-        self.assertEqual(emotions.strip_sfx("想一下[[THINK_MORE]]"), "想一下[[THINK_MORE]]")
-        self.assertEqual(emotions.strip_controls("想一下[[THINK_MORE]]"), "想一下")
+        self.assertEqual(emotions.strip_sfx("わあ[[SFX:Laugh]]すごい[[SFX:Name]]").strip(), "わあ すごい")
+        self.assertEqual(emotions.strip_sfx("ちょっと考える[[THINK_MORE]]"), "ちょっと考える[[THINK_MORE]]")
+        self.assertEqual(emotions.strip_controls("ちょっと考える[[THINK_MORE]]"), "ちょっと考える")
 
 
 class DeepExtractTests(unittest.TestCase):
     def test_tagged_segments_and_thought(self):
-        raw = ('[casual_happy]"哈哈，太好笑了。[[SFX:Laugh]]不行我缓缓。"[casual_shy]"才、才没有。"\n'
-               '[[THINK]] 他又在逗我。我转了转杯子。[[THINK_MORE]]')
+        raw = ('[casual_happy]"わあ、本当に笑える。[[SFX:Laugh]]だめだ、ちょっと待って。"[casual_shy]"べ、別に。"\n'
+               '[[THINK]] またからかってる。カップを回した。[[THINK_MORE]]')
         r = parsing.extract_deep(raw)
         self.assertEqual([s["tone"] for s in r["segments"]], ["casual_happy", "casual_shy"])
-        self.assertEqual(r["segments"][0]["text"], "哈哈，太好笑了。[[SFX:Laugh]]不行我缓缓。")
-        self.assertEqual(r["speech"], "哈哈，太好笑了。 不行我缓缓。 才、才没有。")
-        self.assertEqual(r["thought"], "他又在逗我。我转了转杯子。")
+        self.assertEqual(r["segments"][0]["text"], "わあ、本当に笑える。[[SFX:Laugh]]だめだ、ちょっと待って。")
+        self.assertEqual(r["speech"], "わあ、本当に笑える。 だめだ、ちょっと待って。 べ、別に。")
+        self.assertEqual(r["thought"], "またからかってる。カップを回した。")
         self.assertTrue(r["needs_help"])
 
     def test_untagged_quote_before_think_is_speech_after_think_is_thought(self):
         raw = ('[[SAY]] "Sure, I can hear you."\n'
-               '[[THINK]] "Unlike some loner I know." 他又提到别人了。')
+               '[[THINK]] "Unlike some loner I know." また誰かの話を出した。')
         r = parsing.extract_deep(raw)
         self.assertEqual(len(r["segments"]), 1)
         self.assertEqual(r["segments"][0]["text"], "Sure, I can hear you.")
@@ -76,29 +76,29 @@ class DeepExtractTests(unittest.TestCase):
         self.assertIn("Unlike some loner I know", r["thought"])
 
     def test_untagged_quote_inherits_last_tag(self):
-        raw = '[intimate_shy]"嗯。"\n"其实我也想去。"\n[[THINK]] 说出来了。'
+        raw = '[intimate_shy]"うん。"\n"実は私も行きたい。"\n[[THINK]] 言ってしまった。'
         r = parsing.extract_deep(raw)
         self.assertEqual([s["tone"] for s in r["segments"]], ["intimate_shy", "intimate_shy"])
 
     def test_loose_tag_without_quotes(self):
-        raw = "[casual happy] Hi there, long time no see.\n[[THINK]] 他来了。"
+        raw = "[casual happy] Hi there, long time no see.\n[[THINK]] 来た。"
         r = parsing.extract_deep(raw)
         self.assertEqual(r["segments"], [{"text": "Hi there, long time no see.", "tone": "casual_happy"}])
 
     def test_sanitiser(self):
-        raw = '[casual_playful]"*笑了一下* Sure.\\nWhy not? [casual_shy]"'
+        raw = '[casual_playful]"*苦笑* Sure.\\nWhy not? [casual_shy]"'
         r = parsing.extract_deep(raw)
         self.assertEqual(r["segments"][0]["text"], "Sure. Why not?")
 
     def test_emphasis_kept_action_dropped(self):
         self.assertEqual(parsing.sanitize_speech("Paper Moon. *The Glass Orchard*. Fine."), "Paper Moon. The Glass Orchard. Fine.")
-        self.assertEqual(parsing.sanitize_speech("*叹了口气* 好吧。"), "好吧。")
+        self.assertEqual(parsing.sanitize_speech("*溜息* 了解。"), "了解。")
 
     def test_blurt_dedupe(self):
-        raw = '[casual_neutral]"Booking every minute, huh… That sounds exhausting."\n[[THINK]] 嗯。'
+        raw = '[casual_neutral]"Booking every minute, huh… That sounds exhausting."\n[[THINK]] うん。'
         r = parsing.extract_deep(raw, blurt="Booking every minute, huh…")
         self.assertEqual(r["segments"][0]["text"], "That sounds exhausting.")
-        r2 = parsing.extract_deep('[casual_neutral]"Booking every minute, huh…"\n[[THINK]] 嗯。', blurt="Booking every minute, huh…")
+        r2 = parsing.extract_deep('[casual_neutral]"Booking every minute, huh…"\n[[THINK]] うん。', blurt="Booking every minute, huh…")
         self.assertEqual(r2["segments"], [])
         self.assertEqual(parsing.dedupe_blurt("Hello there.", "hi"), "Hello there.")
 
@@ -109,29 +109,30 @@ class DeepExtractTests(unittest.TestCase):
         self.assertEqual(r["thought"], "先想清楚。")
 
     def test_corner_brackets_inside_ascii_quote_stay_inside(self):
-        raw = '[casual_smile]"まず『わからない部分がある』って言うこと。『あなたは間違ってる』じゃなくて。"\n[[THINK]] 好。'
+        raw = '[casual_smile]"まず『わからない部分がある』って言うこと。『あなたは間違ってる』じゃなくて。"\n[[THINK]] よし。'
         r = parsing.extract_deep(raw)
         self.assertEqual(len(r["segments"]), 1)
         self.assertIn("あなたは間違ってるじゃなくて", r["segments"][0]["text"])
 
     def test_nested_tag_closes_previous_segment(self):
-        raw = '[casual_curious]"Space exhibit and old maps? Interesting mix.\\n[casual_playful]"You two really are cousins, huh?"\n[[THINK]] 嗯。'
+        raw = '[casual_curious]"Space exhibit and old maps? Interesting mix.\\n[casual_playful]"You two really are cousins, huh?"\n[[THINK]] うん。'
         r = parsing.extract_deep(raw)
         self.assertEqual([s["text"] for s in r["segments"]], ["Space exhibit and old maps? Interesting mix.", "You two really are cousins, huh?"])
 
     def test_quotation_inside_narration_is_not_speech(self):
-        raw = '[casual_tired]"...Sometimes I just want to stop."\n[[THINK]]\n他说这句话的时候，眼神有点散。\n"每个人都在期待你把事情做好"——这句话对我而言太熟悉了。'
+        raw = ('[casual_tired]"...Sometimes I just want to stop."\n[[THINK]]\n'
+               '彼がそう言ったとき、目が少し泳いでいた。\n"みんなが期待してる"——その言葉は私には馴染みすぎている。')
         r = parsing.extract_deep(raw)
         self.assertEqual(len(r["segments"]), 1)
-        self.assertIn("每个人都在期待", r["thought"])
+        self.assertIn("みんなが期待してる", r["thought"])
 
     def test_parenthetical_after_tag_is_thought(self):
-        raw = '[casual_playful]"I mean… it\'s a pothos."[casual_thinking]（既然他认真想过，我可以给点建议。）'
+        raw = '[casual_playful]"I mean… it\'s a pothos."[casual_thinking]（真剣に考えてくれているなら、少し助言してもいいかな。）'
         r = parsing.extract_deep(raw)
         self.assertEqual(len(r["segments"]), 1)
 
     def test_multiline_tagged_quote(self):
-        raw = '[casual_neutral]"So... same museum.\nAnyway, where exactly?"\n[[THINK]] 好。'
+        raw = '[casual_neutral]"So... same museum.\nAnyway, where exactly?"\n[[THINK]] よし。'
         r = parsing.extract_deep(raw)
         self.assertEqual(r["segments"][0]["text"], "So... same museum. Anyway, where exactly?")
 
@@ -142,7 +143,7 @@ class DeepExtractTests(unittest.TestCase):
 
 class SurfaceTests(unittest.TestCase):
     def test_full(self):
-        raw = "status: ok\ntone: casual_neutral\nmode: say+think\nreply: My plan, huh…\nrecall: 计划"
+        raw = "status: ok\ntone: casual_neutral\nmode: say+think\nreply: My plan, huh…\nrecall: 計画"
         s = parsing.parse_surface(raw)
         self.assertEqual(s["mode"], "say+think")
         self.assertEqual(s["reply"], "My plan, huh…")
@@ -151,7 +152,7 @@ class SurfaceTests(unittest.TestCase):
         self.assertTrue(s["speak_filler"])
 
     def test_think_with_filler_and_say_without_reply(self):
-        s = parsing.parse_surface("status: ok\ntone: casual_neutral\nmode: think\nreply: 我想想……")
+        s = parsing.parse_surface("status: ok\ntone: casual_neutral\nmode: think\nreply: ちょっと考えるね……")
         self.assertEqual(s["mode"], "think")
         self.assertTrue(s["speak_filler"])
         s2 = parsing.parse_surface("status: ok\ntone: casual_neutral\nmode: say\nreply:")
@@ -243,32 +244,45 @@ class PerceivedTimeTests(unittest.TestCase):
 
     def test_buckets(self):
         cases = {
-            "2026-09-27 14:50:00": "几分钟前", "2026-09-27 14:30:00": "半小时前", "2026-09-27 14:00:00": "一小时前",
-            "2026-09-27 13:00:00": "两小时前的中午", "2026-09-27 12:00:00": "三小时前的中午", "2026-09-27 09:30:00": "几小时前的上午",
-            "2026-09-27 03:00:00": "半天前的深夜", "2026-09-26 14:00:00": "一天前的下午", "2026-09-25 20:00:00": "两天前的晚上",
-            "2026-09-24 18:00:00": "三天前的傍晚", "2026-09-22 07:00:00": "几天前的清晨", "2026-09-19 10:00:00": "一周前的上午",
-            "2026-09-13 10:00:00": "两周前的上午", "2026-09-06 10:00:00": "三周前的上午", "2026-09-03 10:00:00": "几周前的上午",
-            "2026-08-20 10:00:00": "一个月前的上午", "2026-07-30 10:00:00": "两个月前的上午", "2026-06-27 10:44:37": "三个月前的上午",
-            "2026-05-20 10:00:00": "几个月前的上午", "2026-02-01 10:00:00": "半年前的上午", "2025-11-01 10:00:00": "一年前的上午",
-            "2024-01-01 10:00:00": "一年多前的上午",
+            "2026-09-27 14:50:00": "a few minutes ago", "2026-09-27 14:30:00": "half an hour ago",
+            "2026-09-27 14:00:00": "an hour ago",
+            "2026-09-27 13:00:00": "two hours ago in the noon", "2026-09-27 12:00:00": "three hours ago in the noon",
+            "2026-09-27 09:30:00": "a few hours ago in the morning",
+            "2026-09-27 03:00:00": "half a day ago in the late night", "2026-09-26 14:00:00": "a day ago in the afternoon",
+            "2026-09-25 20:00:00": "two days ago in the night", "2026-09-24 18:00:00": "three days ago in the evening",
+            "2026-09-22 07:00:00": "a few days ago in the early morning",
+            "2026-09-19 10:00:00": "a week ago in the morning", "2026-09-13 10:00:00": "two weeks ago in the morning",
+            "2026-09-06 10:00:00": "three weeks ago in the morning",
+            "2026-09-03 10:00:00": "a few weeks ago in the morning",
+            "2026-08-20 10:00:00": "a month ago in the morning", "2026-07-30 10:00:00": "two months ago in the morning",
+            "2026-06-27 10:44:37": "three months ago in the morning",
+            "2026-05-20 10:00:00": "a few months ago in the morning",
+            "2026-02-01 10:00:00": "half a year ago in the morning", "2025-11-01 10:00:00": "a year ago in the morning",
+            "2024-01-01 10:00:00": "more than a year ago in the morning",
         }
         for when, want in cases.items():
-            self.assertEqual(templates.when_phrase(when, self.NOW, lang="zh"), want, when)
+            self.assertEqual(templates.when_phrase(when, self.NOW), want, when)
 
-    def test_english_and_edge_cases(self):
-        self.assertEqual(templates.when_phrase("2026-06-27 10:44:37", self.NOW, lang="en"), "three months ago in the morning")
-        self.assertEqual(templates.when_phrase("2026-09-27 14:50:00", self.NOW, lang="en"), "a few minutes ago")
-        self.assertEqual(templates.when_phrase("2026-06-27", self.NOW, date_only=True, lang="zh"), "三个月前")
-        self.assertEqual(templates.when_phrase("", self.NOW, lang="zh"), "之前")
-        self.assertEqual(templates.when_phrase("garbage", self.NOW, lang="zh"), "之前")
-        self.assertEqual(templates.when_phrase("2026-09-27 15:30:00", self.NOW, lang="zh"), "刚刚")
-        self.assertEqual(templates.time_of_day(templates.parse_when("2026-09-27 23:30:00"), "zh"), "深夜")
-        self.assertEqual(templates.perceived_ago("2026-09-27T14:50:00", self.NOW, "zh"), "几分钟前")
+    def test_edge_cases(self):
+        self.assertEqual(templates.when_phrase("2026-09-27 14:50:00", self.NOW), "a few minutes ago")
+        self.assertEqual(templates.when_phrase("2026-06-27", self.NOW, date_only=True), "three months ago")
+        self.assertEqual(templates.when_phrase("", self.NOW), "a while back")
+        self.assertEqual(templates.when_phrase("garbage", self.NOW), "a while back")
+        self.assertEqual(templates.when_phrase("2026-09-27 15:30:00", self.NOW), "just now")
+        self.assertEqual(templates.time_of_day(templates.parse_when("2026-09-27 23:30:00")), "late night")
+        self.assertEqual(templates.perceived_ago("2026-09-27T14:50:00", self.NOW), "a few minutes ago")
+        self.assertEqual(templates.perceived_span(30), "half an hour")
+
+    def test_every_language_renders_in_english(self):
+        # one rendering language: a caller that still passes a language code gets the same English text
+        for lang in ("en", "fr", "ja", "ko"):
+            self.assertEqual(templates.when_phrase("2026-06-27 10:44:37", self.NOW, lang=lang),
+                             "three months ago in the morning", lang)
 
     def test_speaker_names(self):
         self.assertEqual(templates.speaker_name("user", "Alex"), "Alex")
         self.assertEqual(templates.speaker_name("assistant", "Alex"), "I")
-        self.assertEqual(templates.speaker_name("assistant", "Alex", lang="zh"), "我")
+        self.assertEqual(templates.speaker_name("assistant", "Alex", lang="ja"), "I")
 
 
 if __name__ == "__main__":

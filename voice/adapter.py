@@ -163,14 +163,14 @@ _APOS = "'’"
 # a run of capitals, possibly with an apostrophe inside ("DON'T"), not touching another letter or digit
 _CAPS = re.compile(rf"(?<![A-Za-z0-9{_APOS}])[A-Z]+(?:[{_APOS}][A-Z]+)*(?![A-Za-z0-9{_APOS}])")
 _RANGE_DASH = re.compile(r"(?<=\d)\s*–\s*(?=\d)")             # 5–10: a range, not a pause
-_DASH = re.compile(r"[ \t]*[—–]+[ \t]*")                # — and – (also —— in Chinese text)
+_DASH = re.compile(r"[ \t]*[—–]+[ \t]*")                # — and – (also the doubled full-width dash)
 _ELLIPSIS = re.compile(r"[ \t]*(?:…+|\.{3,})")                # … …… ... ....
 _CJK = re.compile(r"[぀-ヿ㐀-鿿豈-﫿ｦ-ﾟ]")
 _RANGE_MARK = "\u0000"
 
 
 def _cjk_before(text: str, index: int) -> bool:
-    """Is the last visible character before index Chinese or Japanese?"""
+    """Is the last visible character before index CJK (Japanese, or its full-width punctuation)?"""
     before = text[:index].rstrip()
     return bool(before) and bool(_CJK.match(before[-1]))
 
@@ -190,7 +190,7 @@ def lower_shouting(text: str, keep: Iterable[str] = ()) -> str:
 
 
 def calm_punctuation(text: str) -> str:
-    """Dashes become commas and ellipses full stops (full-width after Chinese or Japanese text)."""
+    """Dashes become commas and ellipses full stops (full-width after CJK text)."""
     if not text:
         return text
     text = _RANGE_DASH.sub(_RANGE_MARK, text)

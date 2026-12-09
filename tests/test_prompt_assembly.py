@@ -8,13 +8,13 @@ from tests._po_support import extract_webui, pending_on, prepare_prompt_namespac
 from contract import emotions, markers, parsing, templates
 
 CURRENT_USER = "Do you remember what I said about the Glass Orchard draft?"
-INTERRUPT_BODY = '当我说到“Then take me along”的时候，对方说：“Wait, hold on, one thing first.”'
+INTERRUPT_BODY = 'I was saying "Then take me along" when he said "Wait, hold on, one thing first."'
 BLURT = "Hmm, the draft…"
-PENDING = "他为什么突然问起那份稿子"
+PENDING = "Why he suddenly asked about that draft"
 ROUND_CONTEXT = "CTX-MARKER: the stream title changed to 'Late night chat'."
-MEM_A = "〔记忆A〕三个月前的上午，Alex说：“I finally finished the Glass Orchard draft.”"
-MEM_B = "〔记忆B〕两周前的晚上，我回他：“Take me to the café by the river.”"
-DEEP_REQUEST = "他问我记不记得那份稿子，我拿不准要不要提他上次的截止日。"
+MEM_A = '[memory A] three months ago in the morning, Alex said: "I finally finished the Glass Orchard draft."'
+MEM_B = '[memory B] two weeks ago in the night, I replied: "Take me to the café by the river."'
+DEEP_REQUEST = "He asks whether I remember that draft; I am not sure I should bring up his deadline."
 INSTRUCTION_END = "and include your thoughts and actions."
 REFLECTION_CLOSING_START = "Output in the format agreed above"
 DEEP_HISTORY_HEADER = "[Earlier conversation]"
@@ -30,14 +30,14 @@ def _t(n, user, deep_raw, surface="", mode="think", **extra):
 
 
 TURNS = [
-    _t(1, "Hey Companion, are you there?", '[casual_happy]"Yeah, I\'m here. Long day?"\n[[THINK]] THINK-1 他今天来得挺早。'),
+    _t(1, "Hey Companion, are you there?", '[casual_happy]"Yeah, I\'m here. Long day?"\n[[THINK]] THINK-1 he came early today.'),
     _t(2, "I finally finished the Glass Orchard draft.",
-       '[casual_surprise]"You actually finished it?"[casual_playful]"Took you long enough."\n[[THINK]] THINK-2 他终于写完了。',
+       '[casual_surprise]"You actually finished it?"[casual_playful]"Took you long enough."\n[[THINK]] THINK-2 he finished it at last.',
        surface="Wait, really?", mode="say+think"),
-    _t(3, "Mm.", '[casual_neutral]"So what now?"\n[[THINK]] THINK-3 他好像还有话。'),
-    _t(4, "", '[casual_smile]"Oh, by the way, did you ever try that café by the river?"\n[[THINK]] THINK-4 突然想起来了。',
-       open_cue="（她想起他提过河边那家咖啡店，主动开口。）", mode=""),
-    _t(5, "Not yet, maybe this weekend.", '[casual_happy]"Then take me along, at least in a photo."\n[[THINK]] THINK-5 有点期待。'),
+    _t(3, "Mm.", '[casual_neutral]"So what now?"\n[[THINK]] THINK-3 he seems to have more to say.'),
+    _t(4, "", '[casual_smile]"Oh, by the way, did you ever try that café by the river?"\n[[THINK]] THINK-4 I suddenly remembered.',
+       open_cue="(she remembers the café by the river he mentioned, and speaks first)", mode=""),
+    _t(5, "Not yet, maybe this weekend.", '[casual_happy]"Then take me along, at least in a photo."\n[[THINK]] THINK-5 a little hopeful.'),
 ]
 SPEECH = {t["turn_id"]: [s["text"] for s in parsing.extract_deep(t["deep_raw"])["segments"]] for t in TURNS}
 
@@ -89,8 +89,8 @@ class PromptAssemblyTests(unittest.TestCase):
         ns["build_memories_block"] = lambda *a, **k: cls.state["memory"]
         ns["_unconsolidated_turns"] = lambda *a, **k: list(cls.state["turns"])
         ns["THINKING_LOG"].extend([
-            {"id": "think-1", "after_turn_num": 2, "deep_request": "他写完稿子了，我该怎么接？",
-             "analysis": "轻松接住。", "channels": ["hint"], "hint": "夸他一句再逗他。", "plan": "", "speak": ""},
+            {"id": "think-1", "after_turn_num": 2, "deep_request": "He finished the draft; how do I pick it up?",
+             "analysis": "Catch it lightly.", "channels": ["hint"], "hint": "Praise him, then tease him.", "plan": "", "speak": ""},
         ])
 
     def setUp(self):
@@ -172,7 +172,7 @@ class PromptAssemblyTests(unittest.TestCase):
             self.assertIn(MEM_B, b["system"], label)
             self.assertNotEqual(a["system_dynamic"], b["system_dynamic"], label)
             self.assertEqual(a["system_static"], b["system_static"], f"{label}: static prefix changed between turns")
-            for marker in ("THINK-", "Glass Orchard", "〔记忆", "Long day?"):
+            for marker in ("THINK-", "Glass Orchard", "[memory", "Long day?"):
                 self.assertNotIn(marker, a["system_static"], f"{label}: per-turn text {marker!r} in the static prefix")
 
     def test_dynamic_order_time_memory_history(self):
@@ -243,7 +243,7 @@ class PromptAssemblyTests(unittest.TestCase):
         instr = {}
         for label in ("normal", "blurt", "interrupt", "interrupt+blurt"):
             system = v[label]["system"]
-            self.assertNotIn("[模版]", system, label)
+            self.assertNotIn("[TEMPLATE]", system, label)
             lines = non_empty_lines(system)
             # {deep_instruction} is the line right before {language_line}
             self.assertTrue(lines[-2].strip().endswith(INSTRUCTION_END), f"{label}: instruction line {lines[-2]!r}")
@@ -252,7 +252,7 @@ class PromptAssemblyTests(unittest.TestCase):
 
     def test_user_content_has_no_language_clause(self):
         for label, parts in self.variants().items():
-            self.assertNotIn("用和对方一样的语种", parts["user_content"], label)
+            self.assertNotIn("[Language]", parts["user_content"], label)
 
     def test_language_line_is_last(self):
         want = emotions.language_line("en", "detected")
@@ -288,15 +288,15 @@ class PromptAssemblyTests(unittest.TestCase):
         self.assertEqual(turns_in(region), completed, "every finished turn in the history block, in order")
         for t in TURNS:
             for seg in parsing.extract_deep(t["deep_raw"])["segments"]:
-                # history speech renders as 我说："…" without
+                # history speech renders as the spoken text only, without
                 # per-segment tone tags (the tag rules live in the static prefix).
                 self.assertIn(seg["text"], region, f"{t['turn_id']}: speech missing from the history")
         shown = [tid for tid in completed if f"THINK-{tid[1:]}" in region]
-        self.assertNotIn("t1", shown, "我心想 of an old turn (t1) rendered")
-        self.assertNotIn("t2", shown, "我心想 of an old turn (t2) rendered")
-        self.assertIn("t5", shown, "我心想 of the most recent turn missing")
-        self.assertIn(len(shown), (2, 3), f"我心想 shown for {shown}")
-        self.assertEqual(shown, completed[-len(shown):], "我心想 only on the last turns")
+        self.assertNotIn("t1", shown, "the deep thought of an old turn (t1) rendered")
+        self.assertNotIn("t2", shown, "the deep thought of an old turn (t2) rendered")
+        self.assertIn("t5", shown, "the deep thought of the most recent turn missing")
+        self.assertIn(len(shown), (2, 3), f"deep thought shown for {shown}")
+        self.assertEqual(shown, completed[-len(shown):], "deep thought only on the last turns")
         self.assertLessEqual(region.count(markers.THINK_TAG), 3)
         self.assertIn(CURRENT_USER, region.splitlines()[-1], "the history ends with the current line")
         self.assertEqual(system.count(DEEP_HISTORY_HEADER), 1, "deep history header once")

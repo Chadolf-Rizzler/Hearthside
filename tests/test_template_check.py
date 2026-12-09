@@ -92,7 +92,7 @@ class TemplateLayoutTests(unittest.TestCase):
         text = read(FILES["deep"])
         self.assertNotIn("[TEMPLATE]", text)
         # actions are allowed after [[THINK]]; the old ban sentence must be gone.
-        self.assertNotIn("不写动作或场景旁白", text)
+        self.assertIn("Actions and surroundings go only after [[THINK]]", text)
 
     def test_sfx_placeholder_only_in_the_single_bad_example(self):
         deep = read(FILES["deep"])

@@ -26,9 +26,9 @@ DEFAULT_MEMORY_HEADER=('[Memory records] Below are the conversations I remember 
     'I check these records before answering: what the records have, I say as recorded; what neither the records '
     'nor the conversation have, I honestly do not remember — I do not guess and I do not make things up.')
 # Recall-style follow-ups that reach back to the last substantive user turn (word-bounded
-# English, Chinese and Japanese; the "have heard of" form is excluded).
+# English and Japanese; the "have heard of" form is excluded).
 _FOLLOWUP_CUE=re.compile(r"(?:\b(?:remember|recall|forg[eo]t(?:ten)?|told you|i (?:said|told|mentioned)|did i (?:say|tell|mention)|what did i (?:say|tell))\b"
-    r"|记得|记不记得|(?<!听)说过|提过|讲过|聊过|忘了|忘记|覚えて|言った|話した|忘れ)",re.I)
+    r"|覚えて|言った|話した|忘れ)",re.I)
 
 
 def history_window(all_turns,endpoint,keep=15,step=5,max_chars=20000):
@@ -199,10 +199,8 @@ def _install_prompts(wiring):
     # budget. Perceived times use the brain's clock (a benchmark may freeze it) in its time zone.
     wiring.surface_budget=int(cfg.get('surface_memory_chars',2000))
     wiring.user_name=cfg.get('user_name','User')
-    # Memory is rendered in "zh" or "en" only. An explicit memory_language wins; left empty it
-    # follows config/settings.json → app "Language you speak".
-    wiring.memory_language=(str(cfg.get('memory_language') or '').strip().lower()
-                            or ('zh' if config.user_language(cfg)=='zh' else 'en'))
+    # The memory block has one rendering language (English) for every language she speaks.
+    wiring.memory_language='en'
     def brain_now():
         clock=ctx.clock or datetime
         zone=ctx.local_tz

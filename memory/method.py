@@ -145,17 +145,9 @@ class EvidenceMemory(MemoryMethod):
 
     # ---- Prompt rendering: plain speech, not ids or state labels ----
     # Perceived times, the configured user name, the literal quotes and correction notes reach the prompt.
-    _STATUS_NOTES = {
-        "zh": {"retracted": "（这条后来被收回了，不算数）", "uncertain": "（这条当时就说得不确定）",
-               "superseded": "（这条后来被更正了）", "other": "（这条已经不算数了）"},
-        "en": {"retracted": " (later taken back; it does not count)", "uncertain": " (uncertain even then)",
-               "superseded": " (later corrected)", "other": " (no longer counts)"},
-    }
-
-    @staticmethod
-    def _lang(lang):
-        # English is the default; the zh labels stay available when memory_language is set to "zh".
-        return "zh" if str(lang or "").lower().startswith("zh") else "en"
+    # The memory block has one rendering language (English) for every caller.
+    _STATUS_NOTES = {"retracted": " (later taken back; it does not count)", "uncertain": " (uncertain even then)",
+                     "superseded": " (later corrected)", "other": " (no longer counts)"}
 
     @staticmethod
     def _when(value, now, lang):
@@ -168,42 +160,39 @@ class EvidenceMemory(MemoryMethod):
         return '"' + _text(text) + '"'
 
     def _state_note(self, fact, lang):
-        zh = lang == "zh"
         if self._newer[fact["id"]]:
-            return "（这条后来被更正了，现在的说法见下）" if zh else " (later corrected; the current version follows)"
+            return " (later corrected; the current version follows)"
         if self._ambiguous_replacements[fact["id"]]:
-            return "（有一条可能是更正，还没确认）" if zh else " (one of these may be a correction; not confirmed)"
+            return " (one of these may be a correction; not confirmed)"
         status = _kind(fact.get("status", "active"))
         if status != "active":
-            notes = self._STATUS_NOTES[lang]
-            return notes.get(status, notes["other"])
+            return self._STATUS_NOTES.get(status, self._STATUS_NOTES["other"])
         if fact.get("valid_to"):
-            return "（当时的情况，现在可能已经变了）" if zh else " (how it was then; it may have changed)"
+            return " (how it was then; it may have changed)"
         return ""
 
     def _fact_lines(self, fact, now, user_name, lang):
-        zh = lang == "zh"
         quotes = [q for q in fact.get("quotes") or [] if isinstance(q, dict)]
         first = self.event_by_id.get(quotes[0].get("source_id")) if quotes else None
         when = self._when(first.get("time") if first else fact.get("date"), now, lang)
-        sep = "、" if zh else ", "
+        sep = ", "
         heard = [self._quoted(q.get("quote")) for q in quotes if q.get("speaker") == "user"]
         mine = [self._quoted(q.get("quote")) for q in quotes if q.get("speaker") == "assistant"]
         name = speaker_name("user", user_name, lang)
         gist = _text(fact.get("text")) or " | ".join(_text(fact.get(k)) for k in ("subject", "predicate", "value"))
         if heard:
-            head = (f"{when}，{name}说过：" if zh else f"{when}, {name} said: ") + sep.join(heard)
+            head = f"{when}, {name} said: " + sep.join(heard)
             if mine:
-                head += ("；我说过：" if zh else "; I said: ") + sep.join(mine)
+                head += "; I said: " + sep.join(mine)
         elif mine:
-            head = ((f"{when}，我自己说过：" if zh else f"{when}, I said myself: ") + sep.join(mine)
-                    + ("（这是我说的，不代表他的事实）" if zh else " (my own words, not a fact about him)"))
+            head = (f"{when}, I said myself: " + sep.join(mine)
+                    + " (my own words, not a fact about him)")
         else:
             head = None
         if head is None:
-            lines = [(f"{when}，记下的要点：" if zh else f"{when}, noted: ") + gist]
+            lines = [f"{when}, noted: " + gist]
         else:
-            lines = [head, f"　（要点：{gist}）" if zh else f"  (gist: {gist})"]
+            lines = [head, f"  (gist: {gist})"]
         lines[-1] += self._state_note(fact, lang)
         return lines
 
@@ -239,8 +228,7 @@ class EvidenceMemory(MemoryMethod):
 
     def _event_packet(self, event_item, query, now=None, user_name="User", lang="en"):
         event = self.event_by_id[event_item["id"]]
-        zh = lang == "zh"
-        marker = "[节选]" if zh else "[excerpt]"
+        marker = "[excerpt]"
         when = self._when(event.get("time"), now, lang)
         name = speaker_name("user", user_name, lang)
         # The internal interrupt marker never belongs in speech shown to the model.
@@ -248,13 +236,13 @@ class EvidenceMemory(MemoryMethod):
         said = _text(event.get("assistant"))
         lines = []
         if heard:
-            lines.append((f"{when}，{name}说：" if zh else f"{when}, {name} said: ")
+            lines.append(f"{when}, {name} said: "
                          + self._quoted(self._excerpt(heard, query, marker=marker)))
             if said:
-                lines.append(("我回他：" if zh else "I replied: ")
+                lines.append("I replied: "
                              + self._quoted(self._excerpt(said, query, marker=marker)))
         elif said:
-            lines.append((f"{when}，我说：" if zh else f"{when}, I said: ")
+            lines.append(f"{when}, I said: "
                          + self._quoted(self._excerpt(said, query, marker=marker)))
         # When an original turn contains an explicitly superseded fact, retrieve
         # its corrective evidence with it even if the query names only old data.
@@ -322,7 +310,7 @@ class EvidenceMemory(MemoryMethod):
         budget = max(0, int(budget_chars))
         fact_limit = max(0, int(fact_packets))
         event_limit = max(0, int(event_candidates))
-        lang = self._lang(lang)
+        lang = str(lang or "en").strip().lower()   # echoed in the diagnostics; the block is English
         excluded_ids = set(exclude_ids or ())
         self._query_vector = self._get_query_vector(query)
         historical = bool(_HISTORICAL.search(query))

@@ -60,7 +60,7 @@ class SilenceClockTests(unittest.TestCase):
                 raise RuntimeError("fixture provider failed")
             if outcome == "cancel":
                 entry["cancel"].set()
-            yield '[casual_neutral]"Hello."\n[[THINK]] 打个招呼。'
+            yield '[casual_neutral]"Hello."\n[[THINK]] She says hello.'
 
         replacements = {
             "socketio": socket, "AVAILABLE_MODELS": {"fixture": {}},

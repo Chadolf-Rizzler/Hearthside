@@ -19,16 +19,16 @@ from hearthside import paths
 ROOT = Path(__file__).resolve().parents[1]
 
 AGENT_TOOLS = [
-    {"name": "ask", "description": "把一件事交给 hermes 去办", "schema": {"type": "object", "properties": {"task": {"type": "string"}}}},
-    {"name": "status", "description": "进度", "schema": {}},
-    {"name": "answer", "description": "回应", "schema": {}},
-    {"name": "stop", "description": "叫停", "schema": {}},
-    {"name": "health", "description": "在不在线", "schema": {}},
+    {"name": "ask", "description": "hand a task to hermes", "schema": {"type": "object", "properties": {"task": {"type": "string"}}}},
+    {"name": "status", "description": "progress", "schema": {}},
+    {"name": "answer", "description": "reply", "schema": {}},
+    {"name": "stop", "description": "stop it", "schema": {}},
+    {"name": "health", "description": "whether it is up", "schema": {}},
 ]
 HERMES_CFG = {"enabled": True, "kind": "agent", "command": "python"}
 PLAIN_CFG = {"enabled": True, "command": "python"}
-PLAIN_TOOLS = [{"name": "get_state", "description": "读一条记录", "schema": {}},
-             {"name": "set_state", "description": "改一条记录", "schema": {}}]
+PLAIN_TOOLS = [{"name": "get_state", "description": "read a record", "schema": {}},
+             {"name": "set_state", "description": "change a record", "schema": {}}]
 
 
 class FakeHub:
@@ -101,8 +101,8 @@ def test_quote_ok_is_punctuation_and_space_insensitive():
     assert not tools_config.quote_ok("order sushi", user)
     assert not tools_config.quote_ok("a", user)
     assert not tools_config.quote_ok(None, user)
-    assert tools_config.quote_ok("帮我开灯", "你能帮我开灯吗？")
-    assert not tools_config.quote_ok("帮我关灯", "你能帮我开灯吗？")
+    assert tools_config.quote_ok("電気をつけて", "電気をつけてくれる？")
+    assert not tools_config.quote_ok("電気を消して", "電気をつけてくれる？")
 
 
 def test_parse_llm_json_is_tolerant():
@@ -124,13 +124,13 @@ def test_capability_block_describes_servers_rules_and_jobs(wired):
     assert 'do not say "I\'ve already done it"' in block
     assert "never invent what was found" in block
     assert "Things being done for him right now" not in block
-    tools_config._JOBS["hermes:j9"] = {"key": "hermes:j9", "server": "hermes", "job": "j9", "task": "找附近的中餐馆",
+    tools_config._JOBS["hermes:j9"] = {"key": "hermes:j9", "server": "hermes", "job": "j9", "task": "Find a nearby sushi place",
                                   "state": "waiting_question", "step": "", "cursor": 0, "relayed": set(),
-                                  "pending": {"kind": "question", "id": "q1", "text": "你在哪个城市？"},
+                                  "pending": {"kind": "question", "id": "q1", "text": "Which city are you in?"},
                                   "started": 0, "updated": 0}
     block = tools_clerk.capability_block()
-    assert "Things being done for him right now" in block and "找附近的中餐馆" in block and "waiting for his answer" in block
-    assert "asking him — 你在哪个城市？" in block
+    assert "Things being done for him right now" in block and "Find a nearby sushi place" in block and "waiting for his answer" in block
+    assert "asking him — Which city are you in?" in block
 
 
 def test_capability_block_is_none_when_disabled(wired):
@@ -379,7 +379,7 @@ def test_failed_job_with_a_connection_error_is_explained_in_plain_words(wired):
 
 def test_a_job_the_agent_itself_refused_is_not_called_unreachable(wired):
     """A running agent that would not do it (Hermes's HTTP 429) is reported with its reason, and its health is
-    asked again; only a connection error means "联系不上"."""
+    asked again; only a connection error means it could not be reached."""
     error = "Hermes refused POST /v1/runs: HTTP 429 concurrent_run_limit"
     wired["relays"].clear()
     tools_config._HEALTH.clear()
@@ -387,7 +387,7 @@ def test_a_job_the_agent_itself_refused_is_not_called_unreachable(wired):
     wired["hub"].replies[("hermes", "status")] = {"job": "j1", "state": "failed", "cursor": 1, "events": [], "error": error}
     tools_jobs._poll_once()
     note = wired["relays"][0][1]
-    assert "联系不上" not in note and error[:40] in note
+    assert "could not be reached" not in note and error[:40] in note
     assert (tools_config._HEALTH.get("hermes") or {}).get("reason") != "unreachable"
     assert tools_jobs._CONNECT_ERROR_RE.search("httpx.ConnectError: [Errno 111] Connection refused")
     assert tools_jobs._CONNECT_ERROR_RE.search("No connection could be made because the target machine actively refused it")
@@ -587,7 +587,7 @@ def test_a_relay_turn_the_user_talked_over_is_queued_again(wired):
 def test_handover_waits_while_the_turn_is_still_unspoken_and_gives_up_eventually(wired):
     history = {"tid-1": {"turn_id": "tid-1", "protected": False}}
     wired["g"].find_turn = lambda tid: history.get(tid)
-    tools_jobs._relay("（note）", "", "en")
+    tools_jobs._relay("(note)", "", "en")
     assert len(tools_config._DELIVERIES) == 1
     tools_jobs._check_deliveries()                              # still in history, not yet spoken: keep waiting
     assert len(tools_config._DELIVERIES) == 1 and len(tools_config._RELAY_QUEUE) == 0
@@ -598,7 +598,7 @@ def test_handover_waits_while_the_turn_is_still_unspoken_and_gives_up_eventually
 
 
 def test_without_history_access_handover_tracking_is_inert(wired):
-    tools_jobs._relay("（note）", "", None)
+    tools_jobs._relay("(note)", "", None)
     tools_jobs._check_deliveries()
     assert len(tools_config._DELIVERIES) == 1                     # nothing known, nothing re-queued
 
@@ -793,6 +793,6 @@ def test_a_correction_that_could_not_be_spoken_before_the_result_arrived_is_drop
     tools_jobs._check_deliveries()
     notes = [r[1] for r in wired["relays"]]
     assert len(notes) == 2 and "finished the job you handed it" in notes[1]   # the result relay only
-    assert all("不是真的" not in item[0] for item in tools_config._RELAY_QUEUE)   # the stale correction was not queued again
+    assert all("is not true" not in item[0] for item in tools_config._RELAY_QUEUE)   # the stale correction was not queued again
 
 

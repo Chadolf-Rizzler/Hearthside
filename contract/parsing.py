@@ -71,9 +71,9 @@ def norm_status(s: str) -> str:
     t = (s or "").strip().lower()
     if not t:
         return "ok"
-    if "unfin" in t or "没说完" in t or "half" in t:
+    if "unfin" in t or "half" in t:
         return "unfinished"
-    if ("not" in t and "me" in t) or "不是" in t or "别人" in t or "杂音" in t:
+    if "not" in t and "me" in t:
         return "not-for-me"
     return "ok"
 
@@ -176,14 +176,12 @@ BLURT_MAX_LEAD = 12
 BLURT_MIN_CLAUSE_SHARE = 0.65
 _LEAD_BOUNDARY_RE = re.compile(r"[,，、;；:：.!?。！？…—–\-]")   # where a later clause may begin inside the blurt
 _ECHO_TAIL = _LEAD_PUNCT + "'\"’”」』)）"                       # what an echo drags along after its last word
-# A lead-in is only ever an interjection ("Wait, hold on—", "...Yeah.", "哈哈，"): a lead-in made of anything
+# A lead-in is only ever an interjection ("Wait, hold on—", "...Yeah."): a lead-in made of anything
 # else ("Hermes, what's 17 times 23?" before the surface's "17 times 23? Hold on—") is her own sentence, kept.
 BLURT_LEAD_WORDS = frozenset((
     "wait", "hold", "on", "hang", "yeah", "yes", "yep", "yup", "no", "nope", "nah", "hmm", "hm", "mm", "mmm",
     "huh", "hah", "ha", "haha", "hahaha", "heh", "oh", "ah", "aw", "ooh", "okay", "ok", "well", "right", "so",
     "um", "uh", "hey", "wow", "whoa", "ugh", "oops", "see", "look", "geez", "god", "man", "dude", "honestly",
-    "嗯", "哦", "啊", "呃", "诶", "欸", "呀", "哈", "哈哈", "等", "等等", "等一下", "等下", "好", "好吧", "好的",
-    "是", "是的", "对", "对了", "行", "哇", "啧", "噢", "唔", "嘛", "那", "那个", "不", "不是",
     "え", "えっ", "ええ", "うん", "ううん", "ああ", "あ", "まあ", "はい", "いや", "ちょっと", "待って", "えー", "へえ", "ふーん",
 ))
 

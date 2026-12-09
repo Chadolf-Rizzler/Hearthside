@@ -13,6 +13,7 @@ from tools import config
 from tools import hub
 from tools import jobs
 from tools.config import AGENT_SYSTEM_TOOLS, TERMINAL, _JOBS, _LOG, _HEALTH, _STATE_NAMES
+from contract.emotions import LANG_NAMES
 
 
 _ASK_START_WAIT = 25.0            # the clerk waits this long for a just-launched agent before giving up on an ask
@@ -102,7 +103,7 @@ def _clerk_prompt(tools, user: str, proactive: bool = False) -> str:
         '"answers":[{"job":"…","text":"…","quote":"…"}],'
         '"fabricated":{"agent":"server name","quote":"the line she said out loud"} or null,"told":["job id"],"note":"one sentence on the decision"}',
         'When nothing should be done: {"calls":[],"answers":[],"fabricated":null,"told":[],"note":"…"}',
-        f"6. ask's task and answers' text are always written in [the language {user} is speaking] (if he speaks English, write English — do not turn it into Chinese), "
+        f"6. ask's task and answers' text are always written in [the language {user} is speaking] (if he speaks English, write English — do not translate it), "
         f"in natural language the helper understands, keeping the specific requirements he gave (place, names, quantities…) and adding none he did not give.",
     ]
     lines.append(
@@ -123,16 +124,15 @@ def _clerk_prompt(tools, user: str, proactive: bool = False) -> str:
     return "\n".join(lines)
 
 
-_LANG_NAMES = {"en": "English", "zh": "Chinese", "ja": "Japanese", "ko": "Korean"}
+_LANG_NAMES = {"en": "English", "fr": "French", "ja": "Japanese", "ko": "Korean"}
 
 
 def _lang_label(reply_lang, user_text: str) -> str:
     code = str(reply_lang or "").lower()[:2]
     if code not in _LANG_NAMES:
-        if re.search(r"[぀-ヿ]", user_text or ""):
+        # kana, or Han characters without kana: the one Han-using language Hearthside speaks is Japanese
+        if re.search(r"[぀-ヿ一-鿿]", user_text or ""):
             code = "ja"
-        elif re.search(r"[一-鿿]", user_text or ""):
-            code = "zh"
         elif re.search(r"[A-Za-z]{3,}", user_text or ""):
             code = "en"
     return f"{_LANG_NAMES.get(code, code or 'unknown')} ({code or '?'})"
@@ -299,7 +299,7 @@ def _run_answer(item, turn_id, user_text, outcome, reply_lang):
     text_answer = item.get("text") if isinstance(item.get("text"), str) else ""
     if not text_answer.strip():
         return   # an answer needs the user's words
-    if reply_lang in ("zh", "en", "ja"):
+    if reply_lang in LANG_NAMES:
         job["reply_lang"] = reply_lang      # the follow-up's language wins for the next relay
     jobs._job_control(job, "answer", {"job": job["job"], "text": text_answer}, turn_id, quote=item.get("quote"))
     outcome["answers"] += 1
