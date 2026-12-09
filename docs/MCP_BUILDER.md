@@ -26,13 +26,19 @@ approval launches it **by file path**, using the interpreter `hearthside/config.
 
 ```json
 "my-tool": {
-  "command": "<the app interpreter>",
+  "command": "<absolute path of the app interpreter>",
   "args": ["<absolute path>/servers/my-tool/server.py"],
   "cwd": "servers/my-tool",
   "enabled": false,
-  "kind": "mcp"
+  "kind": "mcp",
+  "scrub": true
 }
 ```
+
+The check and the tool layer resolve `command`, `args` and `cwd` with the same rule: a relative path is taken
+from the Hearthside folder (never from the server's own folder), so the shipped `"envs/app/bin/python"` works
+as written. The check starts the server exactly as the entry will, and the subprocess gets the same short
+environment in both cases.
 
 ## Using it
 
@@ -44,13 +50,23 @@ approval launches it **by file path**, using the interpreter `hearthside/config.
    server is started in a subprocess with a scrubbed environment and asked for its tool list over MCP.
 5. Press **Approve**. Approval re-hashes every file and adds the entry to `config/mcp_servers.json` with
    `"enabled": false`.
-6. Turn the server on in the tool list (`"enabled": true`). The tool layer hot-reloads `mcp_servers.json`; no restart
-   is needed. Her next turn discovers the new tools, and she can say what they are.
+6. Turn the server on in the tool list (`"enabled": true`). The tool layer must itself be on: settings.json needs
+   `"tools": {"enabled": true, ...}` (the Tools page creates that section). Without it the entry stays inert and she
+   never sees the tool. The tool layer hot-reloads `mcp_servers.json`; no restart is needed. Her next turn discovers
+   the new tools, and she can say what they are.
 7. **Disable** switches the entry off; **Delete** removes the folder and the entry.
 
 If any file changes after approval, the next time the builder looks at that folder the status falls back to
 `draft` (with the changed file names in `invalidated_files`): the approval only ever covered the bytes whose hashes
-were recorded.
+were recorded. Approving a new version of an already registered server rewrites its entry and switches it back to
+`"enabled": false` — the new code never starts on the strength of the old approval.
+
+### When it does not start
+
+If the server dies during **Check it**, the report shows the exit or transport error plus the tail of the child's
+stderr (secrets redacted), and the same line goes to the brain's log. If it starts for the check but fails later,
+`/api/tools` and the Tools page show the connection error the tool layer recorded (`[tools] <name>: connect failed:
+…` in the log too), and `hearthside check` adds a **builder servers** row with how many are enabled.
 
 ### From chat
 

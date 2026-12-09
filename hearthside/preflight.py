@@ -409,6 +409,27 @@ def tool_checks(report, tools, tools_error, hermes_services):
                                                f'(config/mcp_servers.json)')
         for level, check, detail in hermes_checks(scfg, agent):
             report.add(level, check, detail)
+    builder_rows(report, tools)
+
+
+def builder_rows(report, tools):
+    """The servers My tools wrote (entry "scrub"): how many are on, and whether each one's script is still there.
+
+    The last connect error lives in the brain's live status (/api/tools), not in this pre-flight: it is shown on
+    the page and in the brain's log when a server fails to start."""
+    entries = {name: scfg for name, scfg in (tools.get('mcpServers') or {}).items()
+               if isinstance(scfg, dict) and scfg.get('scrub')}
+    if not entries:
+        return
+    enabled = sorted(name for name, scfg in entries.items() if scfg.get('enabled'))
+    missing = [name for name in enabled if not (state.ROOT / 'servers' / name / 'server.py').is_file()]
+    if missing:
+        report.add('err', 'builder servers', f"{len(enabled)} enabled, but servers/<name>/server.py is missing for "
+                                               f"{', '.join(missing)} — write it again or delete the entry")
+    elif enabled:
+        report.add('ok', 'builder servers', f"{len(enabled)} enabled ({', '.join(enabled)})")
+    else:
+        report.add('ok', 'builder servers', f'{len(entries)} written, none enabled')
 
 
 def deep_checks(report, python, emb):
