@@ -132,6 +132,49 @@ class TricklingServer:
         self.thread.join(timeout=2)
 
 
+class SlowServer:
+    """Speaks SSE slowly but steadily: one chunk every `interval` s, then [DONE]. Alive, just slow."""
+
+    def __init__(self, chunks=5, interval=0.4):
+        self.chunks, self.interval = chunks, interval
+        self.sock = socket.socket()
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(4)
+        self.sock.settimeout(0.2)
+        self.url = f"http://127.0.0.1:{self.sock.getsockname()[1]}/v1"
+        self.stopped = threading.Event()
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self):
+        try:
+            conn, _ = self.sock.accept()
+        except (socket.timeout, OSError):
+            return
+        with conn:
+            with contextlib.suppress(OSError):
+                conn.recv(65536)
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                             b"Transfer-Encoding: chunked\r\n\r\n")
+                for index in range(self.chunks):
+                    if self.stopped.wait(self.interval):
+                        return
+                    # a real surface answer opens with "status:"; anything else is held by the spoken-text filter
+                    content = "status: ok" if index == 0 else f" word{index}"
+                    row = json.dumps({"choices": [{"delta": {"content": content}, "finish_reason": None}]})
+                    body = ("data: " + row + "\n\n").encode()
+                    conn.sendall(f"{len(body):x}\r\n".encode() + body + b"\r\n")
+                done = b"data: [DONE]\n\n"
+                conn.sendall(f"{len(done):x}\r\n".encode() + done + b"\r\n0\r\n\r\n")
+
+    def close(self):
+        self.stopped.set()
+        with contextlib.suppress(OSError):
+            self.sock.close()
+        self.thread.join(timeout=2)
+
+
 class QueuedSocket(FakeSocket):
     """start_background_task only queues: five messages arrive before any turn runs."""
 
@@ -220,6 +263,31 @@ class LlmReliabilityTests(unittest.TestCase):
                          f'no timeout was reported: {error!r}')
         self.assertEqual(self.meter.summary()['active_requests'], 0,
                          'the in-flight counter was never released')
+
+    # ── a slow but alive answer is not killed: a builder generation (~40 s) or a deep answer must get through ──
+    def test_a_slow_but_alive_stream_is_never_cut_short(self):
+        server = SlowServer(chunks=5, interval=0.3)          # ~1.5 s in total, well inside the budget
+        self.addCleanup(server.close)
+        self.write_llm(server.url, {'connect_s': 1, 'first_byte_s': 2, 'total_s': 5})
+        self.install()
+        chunks = []
+        outcome = {}
+
+        def run():
+            try:
+                for chunk in self.ctx.pick_stream({'user_content': 'Hello', '_f_phase': 'surface'},
+                                                  self.ctx.available_models[SMALL]):
+                    chunks.append(chunk)
+                outcome['error'] = None
+            except BaseException as error:
+                outcome['error'] = error
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(timeout=10)
+        self.assertFalse(thread.is_alive(), 'a slow but alive stream was still running after 10 s')
+        self.assertIsNone(outcome.get('error'), f'a slow but alive answer was killed: {outcome.get("error")!r}')
+        self.assertEqual(''.join(chunks), 'status: ok word1 word2 word3 word4')
+        self.assertEqual(self.meter.summary()['active_requests'], 0)
 
     def test_the_timeouts_are_read_from_settings_with_safe_defaults(self):
         server = SilentServer()
