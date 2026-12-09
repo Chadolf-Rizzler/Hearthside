@@ -936,14 +936,27 @@ def core_setup(argv: Optional[list[str]] = None) -> int:
     return _report(args, notes, cd, rc, t0)
 
 # ── The command line: every step of the first half of the setup.
-# 3.11 is the tested one; 3.12 works too; 3.13 and newer cannot run her voice server (it pins numpy 1.26.4).
-SUPPORTED = ((3, 11), (3, 12))
+# Her app environment runs on any Python 3.11+ (3.11 and 3.12 are the tested ones; 3.13 and 3.14 run the whole
+# offline suite). Her voice server is the one part that cannot: Fish Speech pins numpy 1.26.4, whose wheels stop at 3.12.
+PYTHON_MIN = (3, 11)
+PYTHON_TESTED = ((3, 11), (3, 12))
+SUPPORTED = PYTHON_TESTED                 # the versions that were tested end to end
 # setuptools' own commands: pyproject.toml holds the dependencies, but this folder is not a distribution
 BUILD_COMMANDS = {"egg_info", "dist_info", "bdist_wheel", "editable_wheel", "prepare_metadata_for_build_wheel",
                   "prepare_metadata_for_build_editable", "build", "sdist"}
-PYTHON_NEEDED = """[setup] Hearthside needs Python 3.11 (3.12 works too); 3.13 and newer cannot run her voice server.
-          Install it with your package manager, or with uv:  uv python install 3.11
+PYTHON_NEEDED = """[setup] Hearthside needs Python 3.11 or newer (3.11 and 3.12 are the tested ones).
+          Her voice server needs 3.11 or 3.12: it pins numpy 1.26.4, which has no wheels for 3.13 or newer.
+          Install Python with your package manager, or with uv:  uv python install 3.12
           Then open a NEW terminal in this folder and run  python -m scripts.install  again."""
+
+
+def supported(version) -> bool:
+    """Whether the app environment can run on this (major, minor): 3.11 and newer."""
+    return version is not None and tuple(version)[:2] >= PYTHON_MIN
+
+
+def is_tested(version) -> bool:
+    return version is not None and tuple(version)[:2] in PYTHON_TESTED
 
 
 def version_of(command: list[str]):
@@ -957,26 +970,44 @@ def version_of(command: list[str]):
         return None
 
 
-def base_candidates(want: tuple[int, int]):
-    """The commands that may run this Python version, in the order the setup tries them: python3.x / python3 /
-    python on the PATH."""
-    text = f"{want[0]}.{want[1]}"
-    for name in (f"python{text}", "python3", "python"):
-        path = shutil.which(name)
-        if path:
-            yield [path]
+def base_candidates():
+    """The commands that may run a supported Python, in the order the setup tries them: the tested versions first,
+    then whatever else on the PATH (python3.x / python3 / python)."""
+    seen = set()
+    wanted = (*PYTHON_TESTED, (3, 14), (3, 13), (3, 12), (3, 11))
+    for major, minor in wanted:
+        for name in (f"python{major}.{minor}", "python3", "python"):
+            path = shutil.which(name)
+            if path and path not in seen:
+                seen.add(path)
+                yield [path]
 
 
 def find_base(explicit: str | None = None) -> list[str] | None:
-    """The command of the Python this setup runs with: 3.11, else 3.12. `--python` names one, and is refused when it
-    is another version."""
+    """The command of a supported Python (3.11+). `--python` names one; below 3.11 it is refused, and an untested
+    newer version is used with a warning rather than refused."""
     if explicit:
         command = shlex.split(explicit)
-        return command if version_of(command) in SUPPORTED else None
-    for want in SUPPORTED:
-        for command in base_candidates(want):
-            if version_of(command) == want:
-                return command
+        version = version_of(command)
+        if not supported(version):
+            return None
+        if not is_tested(version):
+            print(f"[setup] {explicit} is Python {version[0]}.{version[1]}, newer than the tested 3.11/3.12: "
+                  f"continuing (her voice server needs a 3.11 or 3.12 of its own)", flush=True)
+        return command
+    fallback = None
+    for command in base_candidates():
+        version = version_of(command)
+        if not supported(version):
+            continue
+        if is_tested(version):
+            return command
+        fallback = fallback or (command, version)
+    if fallback is not None:
+        command, version = fallback
+        print(f"[setup] using {' '.join(command)} (Python {version[0]}.{version[1]}), newer than the tested "
+              f"3.11/3.12: continuing (her voice server needs a 3.11 or 3.12 of its own)", flush=True)
+        return command
     return None
 
 
@@ -1019,8 +1050,9 @@ def parse_args(argv=None):
     ap = argparse.ArgumentParser(description="Set up Hearthside: her environments and models, then her voice server")
     ap.add_argument("--cpu", action="store_true", help="no NVIDIA GPU: CPU builds of torch (speech and memory run "
                                                        "on the CPU, slower)")
-    ap.add_argument("--python", default=None, help="the Python 3.11 (or 3.12) to run the setup with (default: the "
-                                                   "first one found: py -3.11, python3.11, python)")
+    ap.add_argument("--python", default=None, help="the Python 3.11+ to run the setup with (default: the first one "
+                                                   "found, 3.11 and 3.12 preferred: py -3.11, python3.11, python); "
+                                                   "her voice server still needs 3.11 or 3.12")
     ap.add_argument("--check", action="store_true", help="report what is installed and what is missing; change nothing")
     ap.add_argument("--reinstall", action="store_true", help="run every pip step again")
     ap.add_argument("--no-token-prompt", action="store_true",
@@ -1064,7 +1096,8 @@ def main(argv=None) -> int:
         return 1
     args = parse_args(argv)
     remember_caller()
-    if sys.version_info[:2] not in SUPPORTED:
+    version = tuple(sys.version_info[:2])
+    if not supported(version):
         python = find_base(args.python)
         if python is None:
             print(PYTHON_NEEDED, file=sys.stderr)
@@ -1072,6 +1105,9 @@ def main(argv=None) -> int:
         print(f"[setup] using {' '.join(python)}", flush=True)
         forwarded = list(sys.argv[1:] if argv is None else argv)
         return subprocess.run([*python, "-X", "utf8", "-m", "scripts.install", *forwarded], cwd=str(ROOT)).returncode
+    if not is_tested(version):
+        print(f"[setup] Python {version[0]}.{version[1]} is newer than the tested 3.11/3.12: her app is installed "
+              f"as usual, and her voice server will look for a 3.11 or 3.12 of its own.", flush=True)
     report_platform_notes()
     os.environ["HEARTHSIDE_SETUP_CHAIN"] = "1"       # the parts do not print their own "next" lines mid-chain
     print(f"Hearthside setup 1/2: her brain, her ears and her memory  ({platform.system()} {platform.machine()}, "
@@ -1079,7 +1115,14 @@ def main(argv=None) -> int:
           flush=True)
     rc = core_setup(core_arguments(args))
     print("\nHearthside setup 2/2: her voice server", flush=True)
-    rc = install_voice.main(voice_arguments(args)) or rc
+    if install_voice.voice_available(args.python):
+        rc = install_voice.main(voice_arguments(args)) or rc
+    else:
+        # Her app is complete; only her voice cannot be built on this interpreter. Do not throw the whole setup
+        # away for it: say so, and how to add it from a compatible Python.
+        print("[setup] her voice server needs Python 3.11 or 3.12 (numpy 1.26.4 has no wheels for 3.13+): not "
+              "installed with this interpreter. Her app is installed and she answers in text; for her voice, "
+              "install Python 3.12 and run:  python3.12 -m scripts.install_voice", flush=True)
     if rc:
         print("Fix the !! lines above and run  python -m scripts.install  again (finished steps are skipped).")
     elif args.check:

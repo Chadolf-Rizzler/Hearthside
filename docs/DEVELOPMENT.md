@@ -41,7 +41,8 @@ python tests/smoke.py
 python scripts/check_repo_hygiene.py
 ```
 
-All six are green on this branch, and `.github/workflows/ci.yml` runs them on Linux with Python 3.11 and 3.12 for every
+All six are green on this branch, and `.github/workflows/ci.yml` runs them on Linux with Python 3.11, 3.12, 3.13 and
+3.14 for every
 push and pull request. They need no GPU, no model, no network and no `config/settings.json`; the suite mocks model
 calls and uses temp folders. `requirements-dev.txt` lists the few runtime packages the suite imports (Flask, FastAPI,
 requests, …) and no torch: her speech and embedding stacks are never loaded.

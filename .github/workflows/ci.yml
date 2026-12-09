@@ -1,6 +1,7 @@
 name: checks
 
-# The six checks of docs/DEVELOPMENT.md, on Linux, on both Python versions her setup supports.
+# The six checks of docs/DEVELOPMENT.md, on Linux, on every Python her app environment supports (3.11+).
+# Her voice server stays on 3.11/3.12 (numpy 1.26.4 has no 3.13+ wheels); that is her voice half, not this suite.
 # No GPU, no model, no network: the suite fakes every model call (see requirements-dev.txt).
 on:
   push:
@@ -16,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

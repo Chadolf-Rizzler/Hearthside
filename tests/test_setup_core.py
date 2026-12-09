@@ -220,16 +220,28 @@ def test_the_one_entry_point_runs_the_environments_then_her_voice():
         assert not (ROOT / gone).exists(), gone
 
 
-def test_the_setup_finds_python_3_11_then_3_12(monkeypatch):
+def test_the_setup_prefers_the_tested_versions_then_accepts_any_3_11_plus(monkeypatch):
+    """The QA's hard "3.11 or 3.12" gate is gone: 3.13+ runs her app, with a warning; only <3.11 is refused."""
     setup = load_setup()
     monkeypatch.setattr(setup.shutil, "which",            # restored after the test: it is the global shutil module
                         lambda name: f"/usr/bin/{name}" if name in ("python3.12", "python3") else None)
     monkeypatch.setattr(setup, "version_of",
-                        lambda command: {"python3.12": (3, 12), "python3": (3, 13)}.get(Path(command[0]).name))
-    assert setup.SUPPORTED == ((3, 11), (3, 12))
-    assert setup.find_base() == ["/usr/bin/python3.12"]                  # 3.11 was not found, 3.12 is used
-    assert setup.find_base("python3") is None                             # 3.13 cannot run her voice server
+                        lambda command: {"python3.12": (3, 12), "python3": (3, 13),
+                                         "python3.10": (3, 10)}.get(Path(command[0]).name))
+    assert setup.SUPPORTED == ((3, 11), (3, 12))          # the versions tested end to end
+    assert setup.find_base() == ["/usr/bin/python3.12"]  # 3.11 was not found, the tested 3.12 is used
+    assert setup.find_base("python3") == ["python3"]      # 3.13 runs her app; her voice looks for its own 3.12
     assert setup.find_base("python3.12") == ["python3.12"]
+    assert setup.find_base("python3.10") is None          # below the minimum
+
+
+def test_the_version_rule_is_a_minimum_with_a_warning():
+    setup = load_setup()
+    assert setup.supported((3, 11)) and setup.supported((3, 12))
+    assert setup.supported((3, 13)) and setup.supported((3, 14))
+    assert not setup.supported((3, 10)) and not setup.supported(None)
+    assert setup.is_tested((3, 11)) and setup.is_tested((3, 12)) and not setup.is_tested((3, 13))
+    assert "newer" in setup.PYTHON_NEEDED or "3.11 or newer" in setup.PYTHON_NEEDED
 
 
 # ---- the window it runs in: the ZIP's nested folder, another folder, another shell ---------------------------------
@@ -352,6 +364,22 @@ def test_python_3_11_and_3_12_are_allowed_3_13_is_not():
     assert ok((3, 11, 9)) and ok((3, 12, 7))
     assert not ok((3, 10, 14)) and not ok((3, 13, 1)) and not ok((3, 14, 0)) and not ok(None)
     assert "3.11" in core.PYTHON_NEEDED and "3.13" in core.PYTHON_NEEDED and "voice server" in core.PYTHON_NEEDED
+
+
+def test_the_voice_half_is_skipped_with_a_reason_instead_of_failing_the_whole_setup(monkeypatch):
+    """Python 3.13+: her app is installed, her voice is named as unavailable (numpy 1.26.4 stops at 3.12)."""
+    monkeypatch.setattr(install_voice, "venv_python", lambda: Path("/nonexistent/envs/tts/bin/python"))
+
+    def no_base(explicit):
+        raise install_voice.SetupError("the voice engine needs Python 3.11 or 3.12")
+
+    monkeypatch.setattr(install_voice, "find_base_python", no_base)
+    assert install_voice.voice_available() is False
+    monkeypatch.setattr(install_voice, "find_base_python", lambda explicit: (["python3.12"], (3, 12, 0)))
+    assert install_voice.voice_available() is True
+    text = (ROOT / "scripts" / "install.py").read_text("utf-8")
+    assert "if install_voice.voice_available(args.python):" in text
+    assert "Her app is installed and she answers in text" in text
 
 
 def test_the_base_python_prefers_3_11_then_takes_3_12_and_refuses_3_13(monkeypatch):

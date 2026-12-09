@@ -501,7 +501,7 @@ def ok_version(v: Optional[tuple]) -> bool:
 
 def find_base_python(explicit: Optional[str]) -> tuple[list[str], tuple[int, int, int]]:
     """The interpreter the venv is made from: --python if given, else the first Python 3.11 found (this one, then
-    `py -3.11` / python3.11), else the first 3.12 (it should work but has not been tested)."""
+    `py -3.11` / python3.11), else the first 3.12. Only 3.11 and 3.12 are possible: numpy 1.26.4 stops there."""
     if explicit:
         v = py_version([explicit])
         if not ok_version(v):
@@ -510,6 +510,8 @@ def find_base_python(explicit: Optional[str]) -> tuple[list[str], tuple[int, int
         return [explicit], v  # type: ignore[return-value]
     cands: list[list[str]] = [[sys.executable]]
     cands += [[n] for n in ("python3.11", "python3.12") if shutil.which(n)]
+    if shutil.which("py"):                     # Windows' launcher: `python3.11` is not a command there
+        cands += [["py", "-3.11"], ["py", "-3.12"]]
     usable: list[tuple[list[str], tuple[int, int, int]]] = []
     for c in cands:
         v = py_version(c)
@@ -528,7 +530,28 @@ def find_base_python(explicit: Optional[str]) -> tuple[list[str], tuple[int, int
 
 
 def venv_python() -> Path:
-    return TTS_VENV / "bin" / "python"
+    """envs/tts's interpreter: bin/python, or Scripts\\python.exe on Windows."""
+    try:
+        from hearthside import platform_compat as compat
+        return compat.venv_python(TTS_VENV)
+    except Exception:                          # run as a plain script from scripts/: no package on the path
+        return TTS_VENV / "bin" / "python"
+
+
+def voice_available(explicit: Optional[str] = None) -> bool:
+    """Whether her voice can be built here: the existing envs/tts on 3.11/3.12, or an interpreter of that range.
+
+    scripts/install.py asks this before the voice half, so a Python 3.13+ run installs her whole app and says her
+    voice is unavailable (with how to add it) instead of failing the setup.
+    """
+    vpy = venv_python()
+    if vpy.exists() and ok_version(py_version([str(vpy)])):
+        return True
+    try:
+        find_base_python(explicit)
+    except SetupError:
+        return False
+    return True
 
 
 def pip_works(vpy: Path) -> bool:
@@ -1012,8 +1035,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto",
                     help=f"torch build: auto = {TORCH_CUDA_NAME} when an NVIDIA GPU is visible (Linux), else CPU")
     ap.add_argument("--cpu", action="store_true", help="same as --device cpu")
-    ap.add_argument("--python", default=None, help="Python 3.11 (or 3.12) interpreter for the venv (default: the first "
-                                                     "3.11 found: this one, py -3.11, python3.11; then 3.12)")
+    ap.add_argument("--python", default=None, help="Python 3.11 or 3.12 interpreter for the venv (default: the first "
+                                                     "3.11 found: this one, py -3.11, python3.11; then 3.12). "
+                                                     "3.13+ cannot run it: numpy 1.26.4 has no wheels there")
     ap.add_argument("--verify", action="store_true",
                     help="check the voice server's files (size + SHA-256); download and install nothing")
     ap.add_argument("--skip-ffmpeg", action="store_true")
