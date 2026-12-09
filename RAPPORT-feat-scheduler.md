@@ -4,7 +4,7 @@
 ponctuels ou récurrents, listables, annulables, reportables, livrés avec sa voix, persistants, réglables depuis la page
 et visibles au pré-vol.
 
-- **Worktree :** `/home/adam/Documents/Code/hs-sched`
+- **Worktree :** `../hs-sched` (worktree de la branche)
 - **Branche :** `feat/scheduler` (rien n'a été poussé)
 - **Commits :** 3
 

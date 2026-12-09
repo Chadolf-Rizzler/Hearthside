@@ -3,7 +3,7 @@
 Rapport de la session. Hearthside peut désormais recevoir des documents et répondre à partir
 d'eux, avec des sources, sans les confondre avec la mémoire conversationnelle.
 
-- Branche : `feat/rag` (worktree `/home/adam/Documents/Code/hs-rag`)
+- Branche : `feat/rag` (worktree `../hs-rag`)
 - Commits : `cf3f092` (moteur documentaire), `58f25c9` (cerveau, routes, réglages, tests, docs)
 - État : arbre de travail propre, rien n'a été poussé.
 
