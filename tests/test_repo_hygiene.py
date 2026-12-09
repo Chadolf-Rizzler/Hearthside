@@ -44,6 +44,20 @@ def test_a_secret_a_home_path_and_a_dead_link_are_all_found(tmp_path):
         assert expected in result.stdout, result.stdout
 
 
+def test_a_report_left_in_the_repository_root_is_found(tmp_path):
+    (tmp_path / "QA_REPORT.md").write_text("# QA\n", "utf-8")
+    (tmp_path / "RAPPORT_feat-thing.md").write_text("# Rapport\n", "utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "REPORT.md").write_text("# Fine, it is under docs/\n", "utf-8")
+    (tmp_path / "README.md").write_text("# Hearthside\n", "utf-8")
+    result = run(str(tmp_path))
+    assert result.returncode == 1
+    assert "QA_REPORT.md: a report belongs in docs/reports/" in result.stdout
+    assert "RAPPORT_feat-thing.md: a report belongs in docs/reports/" in result.stdout
+    assert "docs/REPORT.md" not in result.stdout                  # the folder is the right place
+    assert "README.md" not in result.stdout
+
+
 def test_a_placeholder_is_not_a_secret(tmp_path):
     (tmp_path / "sample.py").write_text('TOKEN = "123456789:AAHfake-token-value-for-tests-01"\n'
                                         'KEY = "sk-your-key-here"\n'

@@ -46,3 +46,6 @@ certs/
 
 # ── QA locale : scripts et sorties, jamais suivis ─────────────────────
 qa/
+
+# ── Local agent session data ──────────────────────────────────────────
+.freebuff/

@@ -3,9 +3,10 @@
     python scripts/check_repo_hygiene.py
 
 Reads the files git tracks (`git ls-files`), so an ignored file can never be reported and nothing under `data/` is read.
-Four families of findings, exit 1 when there is any: (1) a real config file, a QA artifact or a log is tracked, (2) a
-secret-shaped string is committed, (3) an absolute home path or a personal address is committed, (4) a Markdown relative
-link points at a file that is not in the repository.
+Five families of findings, exit 1 when there is any: (1) a real config file, a QA artifact or a log is tracked, (2) a
+report was written at the repository root instead of docs/reports/, (3) a secret-shaped string is committed, (4) an
+absolute home path or a personal address is committed, (5) a Markdown relative link points at a file that is not in the
+repository.
 """
 
 import os
@@ -23,6 +24,10 @@ FORBIDDEN_PATHS = (
     re.compile(r"^qa/"), re.compile(r"^envs/"), re.compile(r"^vendor/"), re.compile(r"\.log$"),
     re.compile(r"(^|/)instance\.json$"), re.compile(r"(^|/)settings\.json\.bak$"),
 )
+
+# Reports belong under docs/reports/. The repository root holds only the files every reader needs (README,
+# CONTRIBUTING), so a QA or merge report written there is a finding instead of a new habit.
+REPORT_NAME = re.compile(r"(?i)^(?:report|qa[_-]?report|.*[_-]report|fixes[_-].*|rapport[_-].*|audit[_-].*)\.md$")
 
 # Secret shapes. A line that also says it is a placeholder (fake, example, xxxx, …) is not a finding.
 SECRETS = (
@@ -73,6 +78,12 @@ def read(path):
 def forbidden_paths(files):
     return [f"{path}: never tracked (a real config file, runtime data or a QA artifact)"
             for path in files for pattern in FORBIDDEN_PATHS if pattern.search(path)]
+
+
+def report_findings(files):
+    """A report in the repository root: it belongs in docs/reports/ (move it, then link to it)."""
+    return [f"{path}: a report belongs in docs/reports/, not in the repository root"
+            for path in files if "/" not in path and REPORT_NAME.fullmatch(path)]
 
 
 def secret_findings(files):
@@ -127,7 +138,8 @@ def main(argv=None):
     if argv and not argv[0].startswith("-"):        # another checkout, for a test
         ROOT = Path(argv.pop(0)).resolve()
     files = tracked_files()
-    groups = (("forbidden paths", forbidden_paths(files)), ("secrets", secret_findings(files)),
+    groups = (("forbidden paths", forbidden_paths(files)), ("root reports", report_findings(files)),
+              ("secrets", secret_findings(files)),
               ("personal data", personal_findings(files)), ("broken links", link_findings(files)))
     findings = [finding for _name, rows in groups for finding in rows]
     for finding in findings:
