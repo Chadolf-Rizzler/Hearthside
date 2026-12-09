@@ -8,8 +8,8 @@ changes that keep it runnable on one machine.
 - Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the layout, the conventions and the extension recipes.
 - Read [docs/SECURITY.md](docs/SECURITY.md) before touching the tool layer, the messenger service or anything that
   starts a process.
-- There is **no license yet** ([LICENSE.TODO](LICENSE.TODO)). Do not contribute code you cannot license under whatever
-  the owner eventually chooses, and do not copy code from another project.
+- There is **no license yet**. Do not contribute code you cannot license under whatever the owner eventually
+  chooses, and do not copy code from another project.
 
 ## Setup for development
 

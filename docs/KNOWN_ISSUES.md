@@ -63,7 +63,7 @@ Everything below was observed in this repository, not guessed. Nothing here is a
 
 ## Licensing
 
-20. **No license has been chosen.** The repository contains `LICENSE.TODO`, not a `LICENSE`.
+20. **No license has been chosen.** The repository ships no `LICENSE` file at all.
 21. **The voice weights are non-commercial.** Fish Speech 1.5 weights are CC-BY-NC-SA-4.0, so a build that uses them
     cannot be used or sold commercially without Fish Audio's permission.
 22. **Live2D Cubism Core is proprietary.** `web/static/js/vendor/live2dcubismcore.min.js` is under Live2D's own
@@ -85,3 +85,9 @@ Everything below was observed in this repository, not guessed. Nothing here is a
     their state is in Settings → My tools and in `config/mcp_servers.json`.
 29. **A generated server is not sandboxed.** See [MCP_BUILDER.md](MCP_BUILDER.md) and [SECURITY.md](SECURITY.md):
     approving code is running code, with your own permissions.
+30. **The `alert()` the QA run saw at load in headless Chromium is not in any shipped file.** `grep alert(` finds
+    nothing in `web/static/js/` (including the three vendored bundles `live2dcubismcore.min.js`, `pixi-legacy.min.js`
+    and `cubism4.min.js`), and loading the page in headless Chromium with a static server and stubbed APIs opened no
+    dialog. It most likely comes from a Cubism bundle installed outside the repository (a Live2D download, or a
+    browser extension); nothing here silences `window.alert`, because hiding a runtime's own error report would be
+    worse than the dialog. Re-check with the exact bundles of that run before touching the vendor files.

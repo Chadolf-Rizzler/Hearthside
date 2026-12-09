@@ -1,6 +1,6 @@
 # Hearthside documentation
 
-Start with the [README](../README.md) ([version française](../README.fr.md)) for what Hearthside is and the quick start.
+Start with the [README](../README.md) for what Hearthside is and the quick start.
 
 ## Guides
 
@@ -18,9 +18,7 @@ Start with the [README](../README.md) ([version française](../README.fr.md)) fo
 | [LANGUAGES.md](LANGUAGES.md) | see which languages exist, what a legacy `zh` setting does, add one |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | run the checks, add a language, a persona, a tool server or a channel |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | send a change that fits the project's rules |
-| [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | check the license of every dependency and downloaded model |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | see what is broken, limited or unverified today |
-| [LICENSE.TODO](../LICENSE.TODO) | understand the license decision that is still open |
 
 ## By task
 

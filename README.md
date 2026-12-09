@@ -124,8 +124,6 @@ server → audio → page and Live2D. The full sequence, the reflection tier and
 | [docs/LANGUAGES.md](docs/LANGUAGES.md) | The four languages, a legacy `zh` setting, adding one |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | What is broken, limited or unverified today |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
-| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Dependencies, models and their licenses |
-| [LICENSE.TODO](LICENSE.TODO) | There is no license yet; read this before publishing or distributing |
 
 ## Honest limitations
 
@@ -151,10 +149,9 @@ server → audio → page and Live2D. The full sequence, the reflection tier and
 - **Documents are off by default.** With a local model server nothing about them leaves the machine; with a remote one,
   retrieved excerpts are only sent when `knowledge.send_to_remote_llm` is on.
 - **No license yet.** The code ships without a license file; third-party licenses impose real constraints (Fish Speech
-  weights are non-commercial, Live2D Cubism Core is proprietary). Read [LICENSE.TODO](LICENSE.TODO).
+  weights are non-commercial, Live2D Cubism Core is proprietary).
 - **No Windows installer.** The setup script works, but there is no `.bat`/`.ps1` launcher and no packaged build.
 
 ## License
 
-No license has been chosen for this repository yet. Read [LICENSE.TODO](LICENSE.TODO) before you copy, publish or
-distribute anything here.
+No license has been chosen for this repository yet, so nothing here may be copied, published or distributed.
