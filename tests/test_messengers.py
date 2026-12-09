@@ -1,0 +1,331 @@
+"""Text her (Telegram), offline: allowlist and default deny, the contract's text, splitting, the token, config
+reload, backoff, and the one brain change a text turn needs (it must still reach memory)."""
+import json
+import os
+import threading
+
+import pytest
+
+from brain import turn as brain_turn
+from hearthside import config as her_config
+from messengers import config, text
+from messengers.brain import BrainError
+from messengers.service import MessengerService
+from messengers.telegram.adapter import MESSAGES, TelegramChannel, backoff_delay
+from messengers.telegram.api import TelegramAPI, TelegramError
+from tests._telegram_fake import FakeBrain, FakeTelegram
+
+TOKEN = "123456789:AAHfake-token-value-for-tests-01"
+
+
+def settings(**telegram):
+    """A configured telegram document with one allowed id (7) unless a test says otherwise."""
+    values = {"enabled": True, "allowed_user_ids": [7], "messages_per_minute": 10}
+    values.update(telegram)
+    doc = config.normalize({"enabled": True, "telegram": values})
+    doc["token"] = TOKEN
+    return doc
+
+
+def update(user_id=7, content="Hello", chat_type="private", **message):
+    body = {"message_id": 1, "date": 0, "chat": {"id": user_id, "type": chat_type},
+            "from": {"id": user_id, "is_bot": False}}
+    if content is not None:
+        body["text"] = content
+    body.update(message)
+    return {"update_id": 1, "message": body}
+
+
+def channel(doc=None, brain=None, api=None, **kwargs):
+    doc = doc or settings()
+    api = api or FakeTelegram()
+    return TelegramChannel(lambda: doc, brain or FakeBrain(), api_factory=lambda token: api,
+                           log=lambda *_: None, **kwargs), api
+
+
+# ── default deny and what may reach her at all ──
+def test_an_empty_allowlist_lets_nobody_through():
+    doc = settings(allowed_user_ids=[])
+    channel_, api = channel(doc)
+    assert channel_.handle_update(update()) == "denied"
+    assert api.sent == []
+
+
+def test_a_stranger_is_ignored_silently():
+    brain = FakeBrain()
+    channel_, api = channel(brain=brain)
+    assert channel_.handle_update(update(user_id=8)) == "denied"
+    assert api.sent == [] and brain.asked == []
+
+
+@pytest.mark.parametrize("chat_type", ["group", "supergroup", "channel"])
+def test_only_private_chats_are_read(chat_type):
+    brain = FakeBrain()
+    channel_, api = channel(brain=brain)
+    assert channel_.handle_update(update(chat_type=chat_type)) == "group"
+    assert brain.asked == [] and api.sent == []
+
+
+def test_bots_forwards_and_edited_messages_are_ignored():
+    brain = FakeBrain()
+    channel_, api = channel(brain=brain)
+    assert channel_.handle_update({"update_id": 1, "message": {
+        "chat": {"id": 7, "type": "private"}, "from": {"id": 7, "is_bot": True}, "text": "hi"}}) == "bot"
+    assert channel_.handle_update(update(forward_origin={"type": "user"})) == "forward"
+    assert channel_.handle_update(update(via_bot={"id": 3})) == "forward"
+    assert channel_.handle_update({"update_id": 2, "edited_message": {"text": "hi"}}) == "ignored"
+    assert brain.asked == [] and api.sent == []
+
+
+def test_an_allowed_text_message_is_one_turn_of_the_same_conversation():
+    brain = FakeBrain()
+    channel_, api = channel(brain=brain)
+    assert channel_.handle_update(update(content="  Hello  ")) == "handled"
+    assert brain.asked == ["Hello"]
+    assert api.typing == [7]
+    assert [row["text"] for row in api.sent] == ["Hello there."]
+    assert api.sent[0]["chat_id"] == 7
+
+
+def test_non_text_content_gets_one_polite_reply():
+    brain = FakeBrain()
+    channel_, api = channel(brain=brain)
+    assert channel_.handle_update(update(content=None, voice={"file_id": "x"})) == "non-text"
+    assert api.sent == [{"chat_id": 7, "text": MESSAGES["non_text"], "silent": False}]
+    assert brain.asked == []
+
+
+def test_a_too_long_message_is_refused_not_truncated():
+    brain = FakeBrain()
+    channel_, api = channel(settings(max_message_chars=100), brain=brain)
+    assert channel_.handle_update(update(content="x" * 101)) == "too-long"
+    assert MESSAGES["too_long"].split("{")[0] in api.sent[0]["text"]
+    assert brain.asked == []
+
+
+def test_the_per_user_rate_limit_drops_the_extra_messages():
+    brain = FakeBrain()
+    channel_, api = channel(settings(messages_per_minute=2), brain=brain)
+    results = [channel_.handle_update(update()) for _ in range(3)]
+    assert results == ["handled", "handled", "rate-limited"]
+    assert brain.asked == ["Hello", "Hello"]
+    assert api.sent[-1]["text"] == MESSAGES["rate_limited"]
+
+
+def test_a_brain_that_is_down_answers_once_instead_of_crashing():
+    channel_, api = channel(brain=FakeBrain(error=BrainError("the brain is not answering at http://127.0.0.1:5202")))
+    assert channel_.handle_update(update()) == "handled"
+    assert api.sent == [{"chat_id": 7, "text": MESSAGES["offline"], "silent": False}]
+    assert "not answering" in channel_.status()["last_error"]
+
+
+# ── her reply, and Telegram's limits ──
+def test_the_contract_loses_its_tags_and_keeps_the_speech():
+    assert text.reply_text('[casual_happy]"Hey there." [[SFX:Laugh]]') == "Hey there."
+    assert text.reply_text("", None, '[[SAY]]"One. Two."\n[[THINK]]a private thought') == "One. Two."
+    assert text.reply_text("Let me see.", "", '[[SAY]]"Let me see. It is fine."') == "Let me see. It is fine."
+    assert text.reply_text("", "", "") == ""
+
+
+def test_a_long_reply_is_split_at_sentence_boundaries():
+    sentence = "This is one sentence about the evening. "
+    body = sentence * 40
+    chunks = text.split_message(body, limit=200)
+    assert len(chunks) > 1
+    assert all(len(chunk) <= 200 for chunk in chunks)
+    assert "".join(chunks).replace(" ", "") == body.replace(" ", "")
+
+
+def test_an_unbroken_word_is_hard_cut_at_the_limit():
+    chunks = text.split_message("x" * 250, limit=100)
+    assert [len(chunk) for chunk in chunks] == [100, 100, 50]
+
+
+# ── the token is a secret everywhere ──
+def test_the_token_is_redacted_from_a_url_and_from_any_token_shaped_text():
+    assert TOKEN not in config.redact(f"https://api.telegram.org/bot{TOKEN}/getUpdates", TOKEN)
+    assert TOKEN not in config.redact(f"failed on bot{TOKEN}", "")
+    assert config.redact("nothing secret here", TOKEN) == "nothing secret here"
+
+
+def test_an_api_error_never_carries_the_token():
+    class Boom:
+        def post(self, url, json=None, timeout=None):
+            raise RuntimeError(f"connection failed for {url}")
+
+    api = TelegramAPI(TOKEN, http=Boom())
+    with pytest.raises(TelegramError) as info:
+        api.me()
+    assert TOKEN not in str(info.value)
+
+
+def test_a_429_keeps_its_retry_after_without_the_token():
+    class Busy:
+        class Response:
+            status_code = 429
+
+            @staticmethod
+            def json():
+                return {"ok": False, "error_code": 429, "description": "Too Many Requests",
+                        "parameters": {"retry_after": 17}}
+
+        def post(self, url, json=None, timeout=None):
+            return self.Response()
+
+    with pytest.raises(TelegramError) as info:
+        TelegramAPI(TOKEN, http=Busy()).updates(0)
+    assert info.value.retry_after == 17
+    assert TOKEN not in str(info.value)
+
+
+def test_the_public_config_never_includes_the_token():
+    view = config.public(settings())
+    assert "token" not in view and "token" not in view["telegram"]
+    assert view["token_set"] is True
+
+
+# ── config: defaults, hot reload, last good ──
+def test_the_shipped_shape_is_off_by_default():
+    doc = config.normalize({"enabled": False, "telegram": {"enabled": False, "allowed_user_ids": []}})
+    assert doc["enabled"] is False and doc["telegram"]["enabled"] is False
+    assert doc["telegram"]["allowed_user_ids"] == []
+    assert config.channel_enabled({**doc, "token": "x"}) is False
+
+
+def test_a_bad_document_says_what_is_wrong():
+    with pytest.raises(ValueError):
+        config.normalize({"telegram": {"port": 80}})
+    with pytest.raises(ValueError):
+        config.normalize({"telegram": {"quiet_hours": "late"}})
+    with pytest.raises(ValueError):
+        config.normalize("nope")
+
+
+def test_the_allowlist_keeps_only_numeric_ids():
+    doc = config.normalize({"telegram": {"allowed_user_ids": ["12", 13, "abc", True, 12, -4]}})
+    assert doc["telegram"]["allowed_user_ids"] == [12, 13]
+
+
+def test_config_hot_reloads_and_keeps_the_last_good(tmp_path):
+    (tmp_path / "config").mkdir()
+    path = tmp_path / "config" / "messengers.json"
+    path.write_text(json.dumps({"enabled": True, "telegram": {"enabled": True, "allowed_user_ids": [7]}}), "utf-8")
+    assert config.current(tmp_path)["telegram"]["allowed_user_ids"] == [7]
+
+    path.write_text("{ torn", "utf-8")
+    assert config.current(tmp_path)["telegram"]["allowed_user_ids"] == [7]      # last good retained
+
+    next_mtime = path.stat().st_mtime_ns + 1_000_000
+    path.write_text(json.dumps({"enabled": True, "telegram": {"enabled": True, "allowed_user_ids": [8]}}), "utf-8")
+    os.utime(path, ns=(next_mtime, next_mtime))
+    assert config.current(tmp_path)["telegram"]["allowed_user_ids"] == [8]
+
+
+def test_the_service_light_is_actionable():
+    service = MessengerService()
+    service.settings = lambda: {**config.normalize({"enabled": True, "telegram": {"enabled": True}}),
+                                "token": ""}
+    assert service.light()["level"] == "err" and "token" in service.light()["detail"]
+    service.settings = lambda: {**config.normalize({"enabled": True, "telegram": {"enabled": True}}),
+                                "token": TOKEN}
+    assert "allowed user id" in service.light()["detail"]
+    service.settings = lambda: {**config.normalize({"enabled": False}), "token": TOKEN}
+    assert service.light()["level"] == "warn"
+
+
+def test_a_rejected_token_surfaces_as_the_last_error():
+    class Rejected:
+        @staticmethod
+        def status():
+            return {"name": "telegram", "connected": False, "username": "",
+                    "last_error": "getMe: Unauthorized", "allowed": 1}
+
+    service = MessengerService()
+    service.settings = lambda: {**config.normalize({"enabled": True, "telegram": {
+        "enabled": True, "allowed_user_ids": [7]}}), "token": TOKEN}
+    service.channel = Rejected()
+    light = service.light()
+    assert light["level"] == "warn" and "Unauthorized" in light["detail"]
+
+
+# ── retries: 429 and network errors, never a crash ──
+def test_backoff_doubles_and_caps():
+    assert [backoff_delay(n) for n in range(8)] == [1, 2, 4, 8, 16, 32, 60, 60]
+
+
+class Stop:
+    """A stop event that lets `after` waits through, recording each one."""
+
+    def __init__(self, after=1):
+        self.after, self.waits = after, []
+
+    def is_set(self):
+        return len(self.waits) >= self.after
+
+    def wait(self, seconds):
+        self.waits.append(seconds)
+        return False
+
+
+def test_a_429_is_waited_out_instead_of_hammered():
+    api = FakeTelegram(error=TelegramError("updates: Too Many Requests", retry_after=17, code=429))
+    channel_, _ = channel(api=api)
+    stop = Stop(after=1)
+    channel_.start(stop)
+    assert stop.waits == [17]
+    assert "Too Many Requests" in channel_.last_error
+
+
+def test_a_network_error_backs_off_and_the_channel_keeps_going():
+    api = FakeTelegram(error=TelegramError("updates: network error (ConnectionError)"))
+    channel_, _ = channel(api=api)
+    stop = Stop(after=1)
+    channel_.start(stop)
+    assert stop.waits == [1]
+    assert channel_.status()["connected"] is False
+
+
+def test_the_bot_username_is_reported():
+    channel_, _ = channel()
+    channel_.start(Stop(after=0))
+    assert channel_.status()["username"] == "hearthside_bot"
+
+
+# ── proactive remarks: off by default, quiet hours, a hard cap ──
+def test_quiet_hours_may_wrap_midnight():
+    assert config.in_quiet_hours("23:30", "22:00-07:00") is True
+    assert config.in_quiet_hours("06:59", "22:00-07:00") is True
+    assert config.in_quiet_hours("07:00", "22:00-07:00") is False
+    assert config.in_quiet_hours("12:00", "22:00-07:00") is False
+
+
+def test_proactive_is_off_unless_asked_for():
+    channel_, api = channel()
+    assert channel_.notify_proactive("It is quiet.") is False and api.sent == []
+
+
+def test_proactive_respects_the_daily_cap_and_quiet_hours():
+    channel_, api = channel(settings(proactive=True, daily_cap=1))
+    assert channel_.notify_proactive("One.") is True
+    assert channel_.notify_proactive("Two.") is False
+    assert [row["text"] for row in api.sent] == ["One."]
+    quiet, api = channel(settings(proactive=True, daily_cap=5, quiet_hours="00:00-23:59"))
+    assert quiet.notify_proactive("Shh.") is False and api.sent == []
+
+
+# ── the one brain change: a text turn still reaches memory ──
+def test_a_text_turn_marks_itself_spoken_so_memory_archives_it(monkeypatch):
+    turn = {"turn_id": "t1"}
+    live = type("Live", (), {"CONVERSATION_HISTORY": [turn], "_hist_lock": threading.RLock()})()
+    monkeypatch.setattr(brain_turn, "live", live)
+    # _find_turn reads brain.session's own `live`, so bind it to this turn too
+    monkeypatch.setattr(brain_turn, "_find_turn", lambda tid: turn if tid == "t1" else None)
+    assert brain_turn._finish_text_turn("t1", {}) is False
+    assert turn.get("protected") is None
+    assert brain_turn._finish_text_turn("t1", {"text_only": True}) is True
+    assert turn["protected"] is True and turn["f_speech_done"] is True
+
+
+def test_the_messenger_config_files_are_the_same_shape_as_the_shipped_example():
+    example = json.loads((her_config.messengers_file().parent / "messengers.example.json").read_text("utf-8"))
+    assert config.normalize(example)["telegram"]["enabled"] is False
