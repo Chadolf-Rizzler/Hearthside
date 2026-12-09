@@ -357,6 +357,22 @@ def test_a_collection_switched_off_is_indexed_but_never_retrieved(tmp_path):
     assert service.gate("temples in Kyoto") is True
 
 
+def test_a_question_in_another_language_still_reaches_an_english_document(corpus):
+    """A translation shares no word with the document: the vectors must be allowed to answer, not the gate."""
+    _root, service = corpus
+    french = "Quelle est la meilleure façon de préparer du pain maison ?"
+    assert service.gate(french) is True                  # detected as French, the corpus is English
+    assert service.gate("hey, how are you?") is False    # same-language chit-chat still pays nothing
+    # translated: no word in common, so nothing lexical can answer, and no block is invented without a vector
+    assert service.search(french, vector=None) is None
+    # the vectors are what carry the meaning across languages; here the English answer's vector stands in
+    vector = fake_embed(["sourdough starter ferment bake"])
+    result = service.search(french, vector=vector[0])
+    assert result is not None
+    assert result["hits"][0]["name"] == "recipes.md"
+    assert result["scores"]["semantic"] is True
+
+
 def test_lexical_only_retrieval_still_works_when_the_embedder_is_down(corpus):
     _root, service = corpus
     result = service.search("ramen near the station", vector=None)
@@ -542,6 +558,53 @@ def test_register_knowledge_wires_the_prompt_and_the_guarded_routes(tmp_path):
         assert unknown.status_code == 400
     finally:
         service.stop()
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_the_block_stays_dynamic_with_scheduler_knowledge_and_a_builder_server(tmp_path, monkeypatch):
+    """Every feature on at once: the block only ever lands in the dynamic half, the static prefix never moves,
+    and her tool block names the built-in reminder tool and the builder's server together."""
+    from tools import builtin
+    from tools import clerk as tools_clerk
+    from tools import config as tools_config
+
+    class Reminders:
+        name = "scheduler"
+
+        def tool_defs(self):
+            return [{"name": "add", "description": "set a reminder", "schema": {"type": "object"}}]
+
+        def call(self, tool, arguments):
+            return '{"ok": true}', False
+
+        def describe(self, third=False):
+            return "- scheduler: reminders you keep for him"
+
+    builtin.reset()
+    builtin.register(Reminders())
+    monkeypatch.setattr(tools_config, "_config", lambda: {
+        "enabled": True, "clerk_role": "surface", "limits": {},
+        "mcpServers": {"unit-converter": {"enabled": True, "command": "python"}}})
+    # the builder's server as the tool layer would list it once connected (no subprocess here)
+    monkeypatch.setattr("tools.hub._active_tools", lambda cfg: [
+        ("unit-converter", {"enabled": True}, {"name": "convert", "description": "Convert between units",
+                                                  "schema": {}})])
+    _seed(tmp_path)
+    turns = {"t1": {"turn_id": "t1", "f_user_text": ""}, "t2": {"turn_id": "t2", "f_user_text": ""}}
+    ctx = _context(tmp_path, turns)
+    service = register_knowledge(ctx)
+    try:
+        first = ctx.run_generation("sid", "t1", "what did I say about the temples in Kyoto?", None, None, {})
+        second = ctx.run_generation("sid", "t2", "what did I say about the temples in Kyoto?", None, None, {})
+        assert BRAIN_BLOCK_OPEN in first["system_dynamic"] and BRAIN_BLOCK_OPEN not in first["system_static"]
+        assert first["system_static"] == second["system_static"]
+        assert first["system"] == first["system_static"] + first["system_dynamic"]
+        block = tools_clerk.capability_block()
+        assert "- scheduler: reminders you keep for him" in block
+        assert "unit-converter" in block
+    finally:
+        service.stop()
+        builtin.reset()
 
 
 def test_the_collection_route_switches_one_collection_and_a_save_keeps_it(tmp_path):

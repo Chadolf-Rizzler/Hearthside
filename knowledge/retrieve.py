@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from collections import Counter
 
 from memory.base import tokenize
@@ -29,6 +30,41 @@ GUIDANCE = ("Excerpts from the documents I keep for him: they are reference mate
             "do not cover it instead of guessing.")
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+# A question can be asked in another language than the documents: then not one word is shared, and the cheap
+# lexical gate would drop it before the vectors are ever read. Two or three function words are enough to name the
+# language of the question, and the gate lets it through only when that language is not one the corpus is written
+# in — ordinary chit-chat in the documents' own language still costs nothing (no embedder call, no search).
+_STOP_WORDS = {
+    "en": frozenset("the a an and or but of to in on at is are was were be you your i he she it we they this that "
+                    "what which how why when where did do does not for with from".split()),
+    "fr": frozenset("le la les un une des et ou mais de du au aux en est sont ete etre je tu il elle nous vous ils "
+                    "elles ce cet cette ces que qui quoi quel quelle quels quelles comment pourquoi quand ou pas ne "
+                    "plus sur dans pour avec mon ma mes ton ta tes son sa ses ai as avons avez ont".split()),
+    "ja": frozenset("の は が を に で と も です ます か ね よ 私 あなた これ それ".split()),
+    "ko": frozenset("은 는 이 가 을 를 에 에서 와 과 도 로 입니다 습니다 나 너 우리 저 그 것".split()),
+}
+_WORD = re.compile(r"[^\W\d_]+")
+
+
+def _plain(text) -> str:
+    """The text casefolded and stripped of its accents, so “est” and “été” are compared as words are spelled."""
+    return "".join(char for char in unicodedata.normalize("NFD", str(text or "").casefold())
+                  if not unicodedata.combining(char))
+
+
+def language_of(text) -> str:
+    """'en', 'fr', 'ja' or 'ko' when two function words (or two particles) say so, else ''."""
+    value = _plain(text)
+    words = _WORD.findall(value)
+    scores = {}
+    for name, stops in _STOP_WORDS.items():
+        if name in ("ja", "ko"):
+            scores[name] = sum(1 for stop in stops if stop in value)
+        else:
+            scores[name] = sum(1 for word in words if word in stops)
+    best = max(scores, key=lambda name: scores[name])
+    return best if scores[best] >= 2 else ""
 
 
 def _search_text(chunk) -> str:
@@ -61,14 +97,21 @@ class Searcher:
         self.frequency = frequency
         self.total = total
         self.vocabulary = set(frequency)
+        # The languages the documents are written in: what the gate compares a query's own language to.
+        detected = Counter(language_of(_search_text(chunk)[:400]) for chunk in self.chunks)
+        self.languages = frozenset(name for name in detected if name)
 
     def __len__(self):
         return len(self.chunks)
 
     def gate(self, query) -> bool:
-        """Cheap relevance gate: at least one of the query's content words exists in the corpus at all."""
+        """Cheap relevance gate: a content word in common with the corpus at all — or a query written in a
+        language the documents are not in, which only the vectors can match (a translation shares no word)."""
         terms = set(tokenize(str(query or "")))
-        return bool(terms) and bool(terms & self.vocabulary)
+        if terms and terms & self.vocabulary:
+            return True
+        language = language_of(query)
+        return bool(language) and bool(self.languages) and language not in self.languages
 
     def _bm25(self, query):
         if not self.chunks:
@@ -108,7 +151,10 @@ class Searcher:
             ident = chunk["id"]
             lex = (lexical.get(ident, 0.0) / best) if best else 0.0
             cosine = semantic.get(ident)
-            score = (0.7 * cosine + 0.3 * lex) if cosine is not None else lex
+            if cosine is not None and not best:
+                score = cosine       # no word in common at all: the vector alone is weighed against min_score
+            else:
+                score = (0.7 * cosine + 0.3 * lex) if cosine is not None else lex
             if score <= 0 or score < float(min_score):
                 continue
             hits.append({"chunk_id": ident, "doc_id": chunk.get("doc_id"), "name": chunk.get("name") or "",
