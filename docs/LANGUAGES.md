@@ -15,12 +15,32 @@ the recogniser's language, the prompt's `[Language]` line) is derived from their
 
 - **Interface languages** are the files present: `en.json`, `fr.json`, `ja.json`, `ko.json`.
 - **Spoken and reply languages** are the codes whose `_meta.speech` is `true`; `app.user_language` must be one of
-  them. One value does three jobs: her reply language (the `[Language]` line in the prompt), the language the
-  recogniser is told to expect (`voice/asr.py`), and the tag the voice server receives.
+  them. It is the recogniser's language (`voice/asr.py`), the tag the voice server receives, and her default reply
+  language (the `[Language]` line in the prompt).
 - **Her writing style** is not translated: the persona and its emotion vocabulary are written in English and
   work for any of the four. She is told to answer in the language the person uses.
 - Japanese and Korean text is handled with their own scripts; generic CJK handling (kanji/kana width, full-width
   punctuation, `「」『』`) is shared with Japanese and is not Chinese-specific.
+
+## Her reply language
+
+By default she answers in the language of the message she is answering: the `[Language]` line names it, so a
+Japanese or Korean message gets a Japanese or Korean reply. `app.user_language` stays the default and the
+tie-breaker — a message too short or too ambiguous to name a language (`"Salut"`, a bare number) keeps it.
+
+An explicit request always wins and is remembered until the next one: *"réponds en japonais"*, *"answer in
+Korean"*, *"Parle-moi en français"*, *"日本語で答えて"* set the language for that turn and the following ones, even
+if the messages in between are in another language. Ask for a different language to change it back.
+
+To pin the old behaviour (always `app.user_language`, whatever the message says), set in `config/settings.json`:
+
+```json
+"app": { "user_language": "fr", "reply_language": "fixed" }
+```
+
+`"follow"` is the default and the recommended value; `"fixed"` ignores detection and the remembered request
+(an explicit request in the current turn still wins). The setting is read when the brain starts, so restart the
+stack after changing it. The recognition language does not follow the message: it stays `user_language`.
 
 ## A legacy `user_language`
 

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 from contract import markers as _markers
@@ -179,13 +180,42 @@ def strip_controls(text: str) -> str:
     return CONTROL_RE.sub("", text)
 
 
-# ── Per-turn reply language: the configured language.
+# ── Per-turn reply language: the language of his message, or the configured one.
 _HAN = re.compile(r"[一-鿿㐀-䶿]")
 _KANA = re.compile(r"[぀-ヿㇰ-ㇿ]")
+_HANGUL = re.compile(r"[가-힣ᄀ-ᇿ㄰-㆏]")
 _LATIN = re.compile(r"[A-Za-z]")
+_LATIN_WORD = re.compile(r"[a-zà-ÿ’']+")
 # The one registry is the dictionaries' "_meta" blocks (web/static/i18n/<code>.json, read by config.py).
 LANG_NAMES = dict(LANGUAGE_NAMES)
 LANG_TO_TTS = dict(LANGUAGE_NAMES)
+
+# Two function words in one language name it (the same idea as knowledge/retrieve.py's gate). A short message
+# with no such word is "unknown" and keeps the configured language: never guess from one word.
+_FR_WORDS = frozenset("le la les un une des du de et mais est sont ete etre je tu il elle nous vous ils elles ce "
+                      "cet cette ces que qui quoi comment pourquoi quand ou pas ne plus sur dans pour avec mon ma "
+                      "mes ton ta tes son sa ses au aux se leur leurs y en ca va bonjour salut merci oui non "
+                      "tres bien suis es".split())
+_EN_WORDS = frozenset("the a an and or but is are was were be been you your i he she it we they this that what "
+                      "which how why when where do does did not for with from my me of to in on at have has had".split())
+_FR_CHARS = re.compile(r"[àâçéèêëîïôûùüÿœæ]")
+
+
+def _plain_word(word: str) -> str:
+    """A word without its accents, so "ça" is compared as "ca"."""
+    return "".join(char for char in unicodedata.normalize("NFD", word) if not unicodedata.combining(char))
+
+
+# "réponds en japonais" / "answer in Korean" / "日本語で答えて": a request to switch, not a mention.
+_LANG_MENTIONS = (("ja", r"japanese|japonais|日本語|일본어"),
+                  ("ko", r"korean|cor[ée]en|한국어|한국말"),
+                  ("fr", r"french|fran[cç]ais|francais"),
+                  ("en", r"english|anglais|英語|영어"))
+_REQUEST_WORDS = (r"(?:r[ée]ponds|r[ée]pondez|r[ée]pondre|parle[- ]moi|parle|parlez|dis[- ]moi|dites[- ]moi|"
+                  r"answer|reply|respond|speak|write|talk|say it|switch|reviens|revenir|passe|passer|"
+                  r"答えて|話して|返事して|답해|대답해|말해)")
+_REQUEST_PREFIX = r"(?:(?:can you|could you|would you|please|peux[- ]tu|pourrais[- ]tu|s'?il te pla[iî]t)\s*)?"
+_NEGATED = re.compile(r"\bne\b.{0,24}\b(?:pas|plus|jamais)\b|don'?t\s+(?:speak|answer|reply)|do not\s+(?:speak|answer)")
 
 
 def lang_counts(text: str) -> Tuple[int, int, int]:
@@ -193,9 +223,61 @@ def lang_counts(text: str) -> Tuple[int, int, int]:
     return len(_HAN.findall(t)), len(_KANA.findall(t)), len(_LATIN.findall(t))
 
 
-def reply_lang(forced: Optional[str] = None) -> Tuple[str, str]:
-    """(lang, "setting"): the language her speech follows; `forced` is settings.json app "Language" (default "en")."""
+def detect_lang(text: str) -> str:
+    """'ja', 'ko', 'fr', 'en', or '' when the message does not say (then the setting decides)."""
+    t = str(text or "")
+    if _HANGUL.search(t):
+        return "ko"
+    if _KANA.search(t):
+        return "ja"
+    if _HAN.search(t):
+        return "ja"          # the one Han-using language Hearthside speaks
+    words = [_plain_word(word.strip("'’")) for word in _LATIN_WORD.findall(t.casefold())]
+    french = sum(1 for word in words if word in _FR_WORDS)
+    english = sum(1 for word in words if word in _EN_WORDS)
+    if _FR_CHARS.search(t) and french:
+        return "fr"
+    if french >= 2 and french > english:
+        return "fr"
+    if english >= 2 and english > french:
+        return "en"
+    return ""
+
+
+def explicit_lang_request(text: str) -> str:
+    """The language he explicitly asks her to answer in this turn ('', 'fr', 'ja', ...)."""
+    t = str(text or "").strip().casefold()
+    if not t or _NEGATED.search(t):
+        return ""
+    for code, mention in _LANG_MENTIONS:
+        if re.search(rf"(?:^|[.!?;,])\s*{_REQUEST_PREFIX}{_REQUEST_WORDS}.{{0,40}}?(?:{mention})", t):
+            return code
+        if re.search(rf"(?:{mention}).{{0,16}}?{_REQUEST_WORDS}", t):
+            return code
+    return ""
+
+
+def resolve_reply_lang(message: Optional[str], forced: Optional[str] = None, mode: str = "follow",
+                       override: Optional[str] = None) -> Tuple[str, str]:
+    """(lang, reason). An explicit request wins and is remembered (`override`); otherwise, in "follow" mode, the
+    language of his message decides; with nothing to judge, or in "fixed" mode, the configured language does.
+    Reasons: "explicit" (his request, or one still standing), "detected", "setting"."""
+    explicit = explicit_lang_request(message or "")
+    if explicit:
+        return explicit, "explicit"
+    if str(mode or "follow").strip().lower() != "fixed":
+        if override in LANG_NAMES:
+            return override, "explicit"
+        detected = detect_lang(message or "")
+        if detected in LANG_NAMES:
+            return detected, "detected"
     return (forced if forced in LANG_NAMES else "en"), "setting"
+
+
+def reply_lang(forced: Optional[str] = None, message: Optional[str] = None, mode: str = "follow",
+               override: Optional[str] = None) -> Tuple[str, str]:
+    """The language her speech follows; without `message` this is the configured language, as before."""
+    return resolve_reply_lang(message, forced, mode=mode, override=override)
 
 
 EXCEPTION_CLAUSE = ("The only exception is when he has just made a specific request (asking me to answer in "
