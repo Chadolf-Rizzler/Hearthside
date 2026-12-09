@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import aiohttp
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 
-from web.status import _LLM_FIELDS, _MESSENGERS_FIELDS, _TOOLS_FIELDS
+from web.status import _LLM_FIELDS, _MESSENGERS_FIELDS, _SCHEDULER_FIELDS, _TOOLS_FIELDS
 from voice.dialog import (
     _session_busy,
     _dialog_sessions,
@@ -100,6 +100,12 @@ async def tools_job(request: Request):
     return await _forward_control(request, "/api/tools/job", "tools-job", ("ok", "result", "job"))
 
 
+
+
+@router.post("/api/scheduler/action")
+async def scheduler_action(request: Request):
+    """The Reminders panel: add one by hand, cancel one, snooze one."""
+    return await _forward_control(request, "/api/scheduler/action", "scheduler", _SCHEDULER_FIELDS)
 
 
 @router.post("/api/messengers/config")

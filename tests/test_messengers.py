@@ -304,6 +304,20 @@ def test_proactive_is_off_unless_asked_for():
     assert channel_.notify_proactive("It is quiet.") is False and api.sent == []
 
 
+def test_a_notice_he_asked_for_goes_out_past_the_proactive_limits():
+    """A reminder is something he asked to be told: the proactive switch, quiet hours and the daily cap govern her
+    own remarks, not this."""
+    channel_, api = channel(settings(proactive=False, daily_cap=0, quiet_hours="00:00-23:59"))
+    assert channel_.notify_proactive("Shh.") is False and api.sent == []
+    assert channel_.notify("Drink water.") is True
+    assert [row["text"] for row in api.sent] == ["Drink water."]
+
+
+def test_a_notice_with_nobody_allowed_goes_nowhere():
+    channel_, api = channel(settings(allowed_user_ids=[]))
+    assert channel_.notify("Drink water.") is False and api.sent == []
+
+
 def test_proactive_respects_the_daily_cap_and_quiet_hours():
     channel_, api = channel(settings(proactive=True, daily_cap=1))
     assert channel_.notify_proactive("One.") is True

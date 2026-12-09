@@ -139,6 +139,17 @@
           <button type="button" class="u-btn" id="tgTest" data-i18n="use.tg.test">Send test message</button>
         </div>
         <p class="card-hint" id="tgStatus" role="status"></p>
+        <div class="u-section-h" data-i18n="use.rem.section">Reminders</div>
+        <p class="card-hint" data-i18n="use.rem.hint">She can take one by voice too: “in twenty minutes, remind me to drink water”, “every weekday at 18:00, tell me to stretch”. These are the ones already set.</p>
+        <p class="card-hint" id="remStatus" role="status"></p>
+        <div id="remList"></div>
+        <label class="u-field"><span data-i18n="use.rem.text">What to remind you</span>
+          <input type="text" id="remText" maxlength="300" autocomplete="off" placeholder="drink water" data-i18n-placeholder="use.rem.text_ph" data-i18n-aria-label="use.rem.text" aria-label="What to remind you"></label>
+        <label class="u-field"><span data-i18n="use.rem.when">When</span>
+          <input type="text" id="remWhen" maxlength="80" autocomplete="off" placeholder="in 20 minutes, or 2026-12-10 08:00" data-i18n-placeholder="use.rem.when_ph" data-i18n-aria-label="use.rem.when" aria-label="When"></label>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="remAdd" data-i18n="use.rem.add">Add reminder</button>
+        </div>
         <details class="u-details">
           <summary data-i18n="use.set.advanced">Advanced: cue &amp; context injection</summary>
           <label class="u-field"><span data-i18n="use.set.cue_label">Deep cue (she reacts without you speaking)</span>

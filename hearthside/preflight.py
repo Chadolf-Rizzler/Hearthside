@@ -203,6 +203,7 @@ def preflight(cfg, emb, tools, tools_error, services, hermes_services, procs, de
     media_checks(report, cfg, services)
     service_checks(report, services)
     messenger_rows(report, services)
+    scheduler_rows(report)
     tool_checks(report, tools, tools_error, hermes_services)
     if deep:
         deep_checks(report, python, emb)
@@ -271,6 +272,17 @@ def media_checks(report, cfg, services):
 def messenger_rows(report, services):
     """The Text her channel: skipped cleanly when off, and one actionable sentence when it is misconfigured."""
     for level, name, detail in messenger_checks(services, messenger_token_set()):
+        report.add(level, name, detail)
+
+
+def scheduler_rows(report):
+    """Reminders: the scheduler is its own package, so it is imported here (an older copy without it still checks)."""
+    try:
+        from scheduler.health import scheduler_checks
+    except Exception as error:
+        report.add('warn', 'reminders', f'could not be checked ({type(error).__name__}: {error}) — the scheduler package is missing')
+        return
+    for level, name, detail in scheduler_checks():
         report.add(level, name, detail)
 
 

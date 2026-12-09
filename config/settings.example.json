@@ -28,5 +28,11 @@
   },
   "tools": {
     "enabled": true
+  },
+  "scheduler": {
+    "enabled": true,
+    "max_active": 50,
+    "missed_age_minutes": 720,
+    "max_creates_per_hour": 20
   }
 }

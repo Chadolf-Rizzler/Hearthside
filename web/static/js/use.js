@@ -9,6 +9,7 @@ import "./use/messengers.js";
 import "./use/mic.js";
 import "./use/onboard.js";
 import "./use/outgoing.js";
+import "./use/reminders.js";
 import "./use/sfx.js";
 import "./use/socket.js";
 import "./use/stage.js";

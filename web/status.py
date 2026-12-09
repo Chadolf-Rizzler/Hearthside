@@ -108,6 +108,27 @@ async def brain_messengers():
         raise HTTPException(status_code=503, detail="Text her status is unavailable (is the brain running?).") from None
 
 
+# Reminders (settings.json → scheduler): what is set, and what was missed while the stack was off.
+_SCHEDULER_FIELDS = ("ok", "enabled", "config", "reminders", "missed", "now")
+
+
+@router.get("/api/scheduler")
+async def brain_scheduler():
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as client:
+            async with client.get(BRAIN_URL.rstrip("/") + "/api/scheduler", allow_redirects=False) as response:
+                if response.status != 200:
+                    raise HTTPException(status_code=503, detail="Reminder status is unavailable.")
+                payload = await response.json()
+        if not isinstance(payload, dict) or payload.get("ok") is not True:
+            raise ValueError("Unexpected reminder status")
+        return {key: payload.get(key) for key in _SCHEDULER_FIELDS}
+    except HTTPException:
+        raise
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        raise HTTPException(status_code=503, detail="Reminder status is unavailable (is the brain running?).") from None
+
+
 @router.get("/api/persona")
 async def brain_persona():
     try:

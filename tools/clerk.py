@@ -9,6 +9,7 @@ import threading
 import time
 from collections import deque
 
+from tools import builtin
 from tools import config
 from tools import hub
 from tools import jobs
@@ -146,7 +147,7 @@ def run_clerk(turn_id: str, user_text: str, spoken: str, thought: str = "", repl
     """The post-speech clerk. Blocking; call after_turn() for the threaded version. Never raises."""
     try:
         cfg = config._config()
-        if not cfg.get("enabled") or not (user_text or "").strip():
+        if not (cfg.get("enabled") or builtin.available()) or not (user_text or "").strip():
             return None
         role_complete = config._ctx.role_complete if config._ctx is not None else None
         if role_complete is None:
@@ -154,7 +155,8 @@ def run_clerk(turn_id: str, user_text: str, spoken: str, thought: str = "", repl
         proactive = bool(source_turn_id)
         if proactive and _already_dispatched(source_turn_id):
             return None          # his request already went out; "I'm on it" said again must not start it twice
-        tools = hub._active_tools(cfg)
+        # the MCP servers' tools plus what the brain itself offers (tools/builtin.py, e.g. reminders)
+        tools = builtin.extend(hub._active_tools(cfg))
         if not tools:
             return None
         user = config._user_name()
@@ -255,6 +257,8 @@ def _dispatch(server, scfg, tool, arguments, agent, turn_id, limits, reply_lang,
     def send():
         sent_at["t"] = time.perf_counter()
         try:
+            if builtin.find(server) is not None:
+                return builtin.call(server, tool["name"], arguments)
             text, is_error = hub.HUB.call(server, tool["name"], arguments, limits["call_timeout"])
             return text, not is_error
         except Exception as error:
@@ -344,9 +348,10 @@ def _mark_told(told, outcome):
 def after_turn(turn_id: str, user_text: str, spoken: str, thought: str = "", reply_lang=None, source_turn_id=None):
     """Threaded entry point used by the brain after a turn's text is final (source_turn_id: see run_clerk)."""
     cfg = config._config()
-    if not cfg.get("enabled") or not (user_text or "").strip():
+    if not (cfg.get("enabled") or builtin.available()) or not (user_text or "").strip():
         return
-    if not any(isinstance(s, dict) and s.get("enabled") for s in (cfg.get("mcpServers") or {}).values()):
+    if not builtin.available() and not any(isinstance(s, dict) and s.get("enabled")
+                                          for s in (cfg.get("mcpServers") or {}).values()):
         return
     threading.Thread(target=run_clerk, args=(turn_id, user_text, spoken, thought, reply_lang, source_turn_id),
                      daemon=True, name="hearthside-clerk").start()
@@ -365,9 +370,9 @@ def _job_line(job: dict) -> str:
 def capability_block(voice: str = "self") -> str | None:
     """The [Your tools] block for her prompts (voice="self") or [Her tools] for the thinking layer (voice="third")."""
     cfg = config._config()
-    if not cfg.get("enabled"):
+    if not (cfg.get("enabled") or builtin.available()):
         return None
-    tools = hub._active_tools(cfg)
+    tools = builtin.extend(hub._active_tools(cfg))
     if not tools:
         return None
     user = config._user_name()
@@ -385,6 +390,9 @@ def capability_block(voice: str = "self") -> str | None:
 
 def _server_line(server, stools, user, she) -> str:
     """One enabled server in her words: what it is for, and whether it can be reached right now."""
+    custom = builtin.describe(server, third=(she == "she"))
+    if custom:
+        return custom                      # a tool the brain itself offers (reminders)
     if not hub.is_hermes_server(server):
         names = ", ".join(t["name"] for t in stools[:8])
         return f"- {server}: a set of small tools you can use directly ({names})"
