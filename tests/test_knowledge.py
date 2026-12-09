@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import flask
 import pytest
 
-from brain.knowledge import BLOCK_OPEN as BRAIN_BLOCK_OPEN, _insert, register_knowledge
+from brain.rag import BLOCK_OPEN as BRAIN_BLOCK_OPEN, _insert, register_knowledge
 from rag import config as kb_config
 from rag import extract
 from rag import ocr as kb_ocr

@@ -6,14 +6,14 @@ you said to each other. The two stores live in different folders, use the same l
 independently.
 
 ```
-data/rag/
+data/knowledge/
   inbox/          the documents (recursive; a top folder is a collection, e.g. inbox/recipes/)
   index.json      one record per document and per chunk, plus the last index time
   vectors.f32     one float32 row per chunk, in index.json's chunk order
   vectors.json    the rows' ids, dimensions and sha256
 ```
 
-Wiping `data/memory/` never touches documents; deleting `data/rag/` never touches her memory.
+Wiping `data/memory/` never touches documents; deleting `data/knowledge/` never touches her memory.
 
 ## Turning it on
 
@@ -40,7 +40,7 @@ Settings → **Her documents** (the same page as Text her), or `config/settings.
 ```
 
 **Documents** and **send excerpts** ship **off**; **OCR** ships **on**, but it is a no-op when its programs are
-not installed. `folder` is empty for `data/rag/`; a relative path is taken from the project root, an
+not installed. `folder` is empty for `data/knowledge/`; a relative path is taken from the project root, an
 absolute one is used as it is. Every field is optional — the others take their defaults.
 
 - **enabled** — index documents and let her answer from them.
@@ -50,9 +50,9 @@ absolute one is used as it is. Every field is optional — the others take their
 
 ## Adding documents
 
-Three ways, all ending in `data/rag/inbox/`:
+Three ways, all ending in `data/knowledge/inbox/`:
 
-1. Drop files into `data/rag/inbox/` (subfolders are scanned too; hidden ones are skipped).
+1. Drop files into `data/knowledge/inbox/` (subfolders are scanned too; hidden ones are skipped).
 2. **Add files** on the page — the bytes are sent as base64, so PDFs travel unchanged.
 3. Then **Reindex now**, or wait for the next automatic scan (`scan_minutes`, 10 by default; `0` = only on
    demand).
@@ -215,11 +215,11 @@ only names, counts and statuses.
 | Route | Method | Action | What it does |
 | --- | --- | --- | --- |
 | `/api/knowledge` | GET | — | config, remote-LLM mode, index status (documents, chunks, last index, embedder health), document list |
-| `/api/rag/config` | POST | `knowledge-config` | save the switches and the folder |
-| `/api/rag/reindex` | POST | `knowledge-reindex` | queue a background re-index |
-| `/api/rag/collection` | POST | `knowledge-collection` | switch one collection on or off |
-| `/api/rag/delete` | POST | `knowledge-delete` | delete one document and its chunks |
-| `/api/rag/upload` | POST | `knowledge-upload` | write one base64 file into the inbox, in its collection |
+| `/api/knowledge/config` | POST | `knowledge-config` | save the switches and the folder |
+| `/api/knowledge/reindex` | POST | `knowledge-reindex` | queue a background re-index |
+| `/api/knowledge/collection` | POST | `knowledge-collection` | switch one collection on or off |
+| `/api/knowledge/delete` | POST | `knowledge-delete` | delete one document and its chunks |
+| `/api/knowledge/upload` | POST | `knowledge-upload` | write one base64 file into the inbox, in its collection |
 
 The speech gateway proxies these from the page (`web/status.py`, `web/control.py`).
 
@@ -268,7 +268,7 @@ recall/latency set above.
 
 1. Start the stack; open her page → Settings → **Her documents**.
 2. Switch **Documents** on, press **Save**. The folder is `data/knowledge` by default.
-3. Drop a Markdown note into `data/rag/inbox/` (or use **Add files**, with a collection name if you want a
+3. Drop a Markdown note into `data/knowledge/inbox/` (or use **Add files**, with a collection name if you want a
    folder for it), press **Reindex now**; the status line shows documents and chunks, and the collections list
    shows one switch per folder.
 4. To try OCR, upload a scanned PDF with **Read scanned PDFs** on; it is indexed with the text Tesseract found.
@@ -282,7 +282,7 @@ recall/latency set above.
 
 - OCR of standalone images: a photo of a page (`.jpg`, `.png`) is still not a document type; only PDF pages are
   rendered and recognised.
-- Re-embedding *all* vectors when `embedding_model` changes. `data/rag/` is disposable and separate from
+- Re-embedding *all* vectors when `embedding_model` changes. `data/knowledge/` is disposable and separate from
   memory: delete the folder (or its `index.json` + `vectors.*`) and reindex with the new model.
 - A knowledge tool in the tool layer (see above).
 - Reranking with a cross-encoder: the hybrid score plus threshold was enough at this scale.

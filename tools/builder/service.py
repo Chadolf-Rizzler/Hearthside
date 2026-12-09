@@ -12,7 +12,7 @@ from __future__ import annotations
 from tools.builder import prompt, store, validate
 from tools import config as tools_config
 
-_ctx = None                     # the brain's AppContext, set by brain.servers_builder.register_builder
+_ctx = None                     # the brain's AppContext, set by brain.builder.register_builder
 
 
 def install(ctx) -> None:

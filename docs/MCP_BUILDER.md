@@ -124,5 +124,5 @@ lines, and the review page puts them in front of you.
 - `tools/builder/prompt.py` — the strict FastMCP template prompt
 - `tools/builder/validate.py` — syntax, AST scan, MCP subprocess tool listing
 - `tools/builder/service.py` — generate, save, check, approve, disable, delete, the chat draft
-- `brain/servers_builder.py` — the `/api/mcp-builder*` routes (guarded like the tool layer's)
+- `brain/builder.py` — the `/api/mcp-builder*` routes (guarded like the tool layer's)
 - `web/static/js/use/builder.js` — the My tools section

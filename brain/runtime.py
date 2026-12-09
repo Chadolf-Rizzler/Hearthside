@@ -450,13 +450,13 @@ def _install_layers(wiring):
     except Exception as persona_error:
         print(f"[persona] not installed: {persona_error}")
     try:
-        from brain.knowledge import register_knowledge
+        from brain.rag import register_knowledge
         register_knowledge(ctx)
     except Exception as knowledge_error:
         # Her documents are optional: a failure here must never keep the brain from starting.
         print(f"[knowledge] not installed: {knowledge_error}")
     try:
-        from brain.servers_builder import register_builder
+        from brain.builder import register_builder
         register_builder(ctx)
     except Exception as builder_error:
         # My tools is optional: the builder needs a model to write with, and must never block the brain.
