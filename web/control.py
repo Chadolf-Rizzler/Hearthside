@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import aiohttp
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 
-from web.status import _KNOWLEDGE_FIELDS, _LLM_FIELDS, _MESSENGERS_FIELDS, _SCHEDULER_FIELDS, _TOOLS_FIELDS
+from web.status import (_KNOWLEDGE_FIELDS, _LLM_FIELDS, _MESSENGERS_FIELDS, _SCHEDULER_FIELDS, _TOOLS_FIELDS)
 from voice.dialog import (
     _session_busy,
     _dialog_sessions,
@@ -155,6 +155,47 @@ async def knowledge_upload(request: Request):
     """Upload one document as base64 (a PDF is binary, so the page sends bytes, not text)."""
     return await _forward_control(request, "/api/knowledge/upload", "knowledge-upload",
                                   (*_KNOWLEDGE_FIELDS, "path"), max_body=8_000_000, check_busy=False, timeout=30)
+
+
+@router.post("/api/mcp-builder/generate")
+async def mcp_builder_generate(request: Request):
+    """Write a draft from a description: it calls the deep model, so it waits for a quiet stage like other controls."""
+    return await _forward_control(request, "/api/mcp-builder/generate", "mcp-builder-generate",
+                                  ("ok", "manifest", "status"), max_body=16384, timeout=180)
+
+
+@router.post("/api/mcp-builder/save")
+async def mcp_builder_save(request: Request):
+    """An edited server.py: the draft's whole text, bounded well under any model or browser limit."""
+    return await _forward_control(request, "/api/mcp-builder/save", "mcp-builder-save",
+                                  ("ok", "manifest", "status"), max_body=262144, check_busy=False)
+
+
+@router.post("/api/mcp-builder/check")
+async def mcp_builder_check(request: Request):
+    """Syntax, AST and a real start: the subprocess may take a few seconds before it lists its tools."""
+    return await _forward_control(request, "/api/mcp-builder/check", "mcp-builder-check",
+                                  ("ok", "syntax", "warnings", "tools", "error", "checked_at"),
+                                  max_body=4096, check_busy=False, timeout=60)
+
+
+@router.post("/api/mcp-builder/approve")
+async def mcp_builder_approve(request: Request):
+    """The page's own approval: the check runs again, then the server is registered switched off."""
+    return await _forward_control(request, "/api/mcp-builder/approve", "mcp-builder-approve",
+                                  ("ok", "manifest", "status"), max_body=4096, check_busy=False, timeout=60)
+
+
+@router.post("/api/mcp-builder/disable")
+async def mcp_builder_disable(request: Request):
+    return await _forward_control(request, "/api/mcp-builder/disable", "mcp-builder-disable",
+                                  ("ok", "manifest", "status"), max_body=4096, check_busy=False)
+
+
+@router.post("/api/mcp-builder/delete")
+async def mcp_builder_delete(request: Request):
+    return await _forward_control(request, "/api/mcp-builder/delete", "mcp-builder-delete",
+                                  ("ok", "status"), max_body=4096, check_busy=False)
 
 
 @router.post("/api/persona/identity")

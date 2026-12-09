@@ -152,6 +152,27 @@ async def brain_knowledge():
         raise HTTPException(status_code=503, detail="Documents are unavailable (is the brain running?).") from None
 
 
+# The servers "My tools" wrote (servers/<name>/): their status and their files, never a path outside servers/.
+_BUILDER_FIELDS = ("ok", "servers", "model_ready", "servers_dir", "limits")
+
+
+@router.get("/api/mcp-builder")
+async def brain_mcp_builder():
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as client:
+            async with client.get(BRAIN_URL.rstrip("/") + "/api/mcp-builder", allow_redirects=False) as response:
+                if response.status != 200:
+                    raise HTTPException(status_code=503, detail="My tools is unavailable.")
+                payload = await response.json()
+        if not isinstance(payload, dict) or payload.get("ok") is not True:
+            raise ValueError("Unexpected tool-builder status")
+        return {key: payload.get(key) for key in _BUILDER_FIELDS}
+    except HTTPException:
+        raise
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        raise HTTPException(status_code=503, detail="My tools is unavailable (is the brain running?).") from None
+
+
 @router.get("/api/persona")
 async def brain_persona():
     try:
