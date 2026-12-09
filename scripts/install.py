@@ -574,6 +574,58 @@ def ensure_env(key: str, base_py: list[str], device: str, args: argparse.Namespa
     return vpy
 
 
+# ---- the folders for the assets you supply: both are licensed, so nothing is downloaded or bundled ----------------
+MODEL_README = """\
+Put a Live2D Cubism 3/4 model in this folder (data/model/). Its files are yours to add.
+
+The documented layout puts a model's own files directly here, with one *.model3.json at the top:
+  data/model/Monika.model3.json
+  data/model/Monika.moc3
+  data/model/texture_00.png
+  data/model/Monika.physics3.json
+  data/model/motions/idle.motion3.json
+
+One folder per model works too, each with its *.model3.json at its top:
+  data/model/Monika/Monika.model3.json
+
+The model3.json names its textures, motions, physics and pose files as paths relative to itself: they must all be
+present. No Live2D model is shipped with Hearthside (models are licensed by their authors, and Cubism has its own
+terms), so add your own. When no model is found, the page and `./hearthside.sh check` say where the files go.
+"""
+
+VOICE_README = """\
+Put a Fish Speech voice pack in this folder (data/voice/). Its files are yours to add.
+
+  data/voice/character.json
+  data/voice/references/emotions.json
+  data/voice/references/<clip>.wav     one short reference clip per emotion tag, with its transcript
+
+One pack per subfolder works too (data/voice/<name>/character.json). No voice pack is shipped with Hearthside:
+voices are licensed by their owners. `./hearthside.sh check` reports what is missing; see docs/INSTALL.md.
+"""
+
+
+def _ensure_asset_dirs(root: Path, args) -> None:
+    """data/model/ and data/voice/, each with a README.txt that says what goes there (an existing one is kept)."""
+    made, there = [], []
+    for name, text in (("model", MODEL_README), ("voice", VOICE_README)):
+        folder = root / "data" / name
+        readme = folder / "README.txt"
+        if folder.is_dir() and readme.is_file():
+            there.append(f"data/{name}/")
+            continue
+        if args.check:
+            raise SetupError(f"data/{name}/ is not created yet: run this script without --check")
+        folder.mkdir(parents=True, exist_ok=True)
+        if not readme.exists():
+            readme.write_text(text, encoding="utf-8")
+        made.append(f"data/{name}/")
+    if made:
+        row("OK ", "data folders", f"created {', '.join(made)}, with a README.txt that says what goes there")
+    else:
+        row("OK ", "data folders", f"{', '.join(there)} already there")
+
+
 # ---- models -----------------------------------------------------------------------------------------------------
 def chosen_speech_model(device: str) -> str:
     """The speech model an existing settings.json names ("stt" model), else the default for this machine's device."""
@@ -659,6 +711,11 @@ def settings_from_example(device: str) -> dict:
 def ensure_settings(device: str, args: argparse.Namespace) -> None:
     """settings.json: created from settings.example.json, or an existing one checked."""
     return _ensure_settings(ROOT, ENVS, device, args)
+
+
+def ensure_asset_dirs(args: argparse.Namespace) -> None:
+    """data/model/ and data/voice/: the folders the Live2D model and the voice pack go in."""
+    return _ensure_asset_dirs(ROOT, args)
 
 
 # config/mcp_servers.json
@@ -832,6 +889,7 @@ def _install(args) -> int:
                   ["-m", "memory.embed_server", "--download", "--model", emb_model],
                   "~2.3 GB" if emb_model == EMBED_MODEL_DEFAULT else "size depends on the model", args,
                   needs=(ROW_NAMES["app"],))
+        steps.run("data folders", ensure_asset_dirs, args)
         # last: settings.json names the environments made above (a run stopped before them leaves none behind, and
         # a re-run after a failed step finds its own environments instead of a !! row for them)
         steps.run("settings.json", ensure_settings, device, args)

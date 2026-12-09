@@ -106,6 +106,30 @@ def test_settings_json_is_created_once_and_never_changed(checkout):
     assert path.read_bytes() == before and rows()["settings.json"] == ("OK", "existing, not changed (its interpreters exist)")
 
 
+def test_the_setup_creates_data_model_and_data_voice_with_a_readme(checkout):
+    """A fresh user gets both folders, and a README.txt in each says what goes there (no asset is shipped)."""
+    args = core.argparse.Namespace(check=False)
+    core.ensure_asset_dirs(args)
+    for name in ("model", "voice"):
+        folder = checkout / "data" / name
+        assert folder.is_dir() and (folder / "README.txt").is_file()
+        assert "data/%s/" % name in folder.joinpath("README.txt").read_text("utf-8")
+    assert "model3.json" in (checkout / "data" / "model" / "README.txt").read_text("utf-8")
+    assert "character.json" in (checkout / "data" / "voice" / "README.txt").read_text("utf-8")
+    # a README you edited is left as it is, and a re-run stays quiet
+    (checkout / "data" / "model" / "README.txt").write_text("mine", "utf-8")
+    install_voice.ROWS.clear()
+    core.ensure_asset_dirs(args)
+    assert (checkout / "data" / "model" / "README.txt").read_text("utf-8") == "mine"
+    assert rows()["data folders"][0] == "OK"
+
+
+def test_check_never_creates_the_data_folders(checkout):
+    with pytest.raises(install_voice.SetupError, match="run this script without --check"):
+        core.ensure_asset_dirs(core.argparse.Namespace(check=True))
+    assert not (checkout / "data").exists()
+
+
 def test_an_interpreter_outside_envs_that_is_gone_names_the_environment_to_use(checkout):
     cfg = core.settings_from_example("cuda")
     cfg["app_python"] = str(checkout / "elsewhere" / "python.exe")

@@ -4,10 +4,9 @@ Everything below was observed in this repository, not guessed. Nothing here is a
 
 ## Setup
 
-1. **The setup does not create `data/voice/` or `data/model/`.** It installs the engines and the Python environments;
-   a voice pack and a Live2D model are yours to add. On a fresh install `data/` may hold only `memory/` and `sfx/`
-   after the first start, and the pre-flight rows `her voice` / `Live2D model` stay red until you create the folders
-   yourself. See [INSTALL.md](INSTALL.md#6-the-voice-pack-and-the-live2d-model).
+1. **The setup creates `data/voice/` and `data/model/` but installs no voice pack or Live2D model.** Both are yours
+   to add (a `README.txt` in each folder says what goes there); the pre-flight rows `her voice` / `Live2D model` stay
+   red until you do. See [INSTALL.md](INSTALL.md#6-the-voice-pack-and-the-live2d-model).
 2. **No voice pack is shipped.** Without one, the voice server serves nothing usable and she stays silent even though
    the engine is installed.
 3. **The Hugging Face download is the slow part** (about 29 GB with the voice half). There is no resume UI and no
