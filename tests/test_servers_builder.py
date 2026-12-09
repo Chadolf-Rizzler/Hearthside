@@ -1,0 +1,355 @@
+"""My tools — the MCP server builder, offline: name validation and traversal, the manifest's hash invalidation,
+AST warnings, registration gating, the scrubbed environment, and the rule that only a user action may create or
+approve a server. Every model call and every server start is faked; nothing here touches the network."""
+from __future__ import annotations
+
+import json
+
+import pytest
+from flask import Flask, jsonify, request
+
+from brain.servers_builder import register_builder
+from servers_builder import service, store, validate
+from tests._context_support import fake_context
+
+GOOD_SRC = '''"""A tiny demo server."""
+from __future__ import annotations
+
+import json
+
+from mcp.server.fastmcp import FastMCP
+
+server = FastMCP("demo")
+
+
+@server.tool()
+def add(a: int, b: int) -> str:
+    """Add two numbers; a and b are integers."""
+    return json.dumps({"sum": a + b})
+
+
+if __name__ == "__main__":
+    server.run(transport="stdio")
+'''
+
+
+class FakeModel:
+    """One deep-role call, answered with the payload the test chose (or raw text)."""
+
+    def __init__(self, payload=None, text=None):
+        self.payload = payload
+        self.text = text
+        self.calls = []
+
+    def __call__(self, role, messages, *, phase=None, turn_id=""):
+        self.calls.append({"role": role, "messages": messages, "phase": phase})
+        body = self.text if self.text is not None else json.dumps(self.payload, ensure_ascii=False)
+        return {"text": body}
+
+
+def fake_connector(tools=None):
+    def connect(script, cwd, timeout):
+        return tools if tools is not None else [{"name": "add", "description": "Add two numbers"}]
+    return connect
+
+
+@pytest.fixture
+def root(tmp_path):
+    (tmp_path / "servers").mkdir()
+    (tmp_path / "config").mkdir()
+    return tmp_path
+
+
+def drafted(root, name="demo", complete=None):
+    complete = complete or FakeModel({"server_py": GOOD_SRC, "readme": "# demo", "requirements": [],
+                                      "tools": [{"name": "add", "description": "Add two numbers"}]})
+    return service.generate(name, "add two numbers", origin="ui", root=root, complete=complete)
+
+
+# ── names: the pattern, reserved words, and no way out of servers/ ──
+@pytest.mark.parametrize("name", ["", "a", "A-b", "1abc", "-abc", "a" * 41, "../evil", "a/b", "a\\b", "..",
+                                  "notes.reader", "abc def"])
+def test_a_bad_name_is_refused(root, name):
+    with pytest.raises(ValueError):
+        store.validate_name(name, root)
+
+
+@pytest.mark.parametrize("name", ["unit-converter", "notes", "a1", "my-tool-2"])
+def test_a_good_name_is_accepted(root, name):
+    assert store.validate_name(name, root) == name
+
+
+def test_reserved_and_taken_names_are_refused(root):
+    with pytest.raises(ValueError):
+        store.validate_name("hermes", root)
+    (root / "servers" / "taken").mkdir()
+    with pytest.raises(ValueError):
+        store.validate_name("taken", root)
+    (root / "config" / "mcp_servers.json").write_text(
+        json.dumps({"mcpServers": {"registered": {"command": "x"}}}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        store.validate_name("registered", root)
+
+
+def test_a_draft_can_only_write_the_three_known_files(root):
+    with pytest.raises(ValueError):
+        store.create_draft("demo", "x", {"../../outside.py": "print(1)"}, "ui", root=root)
+    with pytest.raises(ValueError):
+        store.create_draft("demo", "x", {"server.py/../evil.py": "print(1)"}, "ui", root=root)
+    assert not (root / "outside.py").exists()
+    assert not (root / "servers" / "demo").exists()
+
+
+# ── the manifest: a draft on disk, pinned to the hashes on approval ──
+def test_generation_writes_a_draft_and_registers_nothing(root):
+    manifest = drafted(root)
+    folder = root / "servers" / "demo"
+    assert manifest["status"] == "draft"
+    assert manifest["created_by"] == "user"
+    assert (folder / "server.py").read_text(encoding="utf-8") == GOOD_SRC
+    assert (folder / "README.md").read_text(encoding="utf-8") == "# demo"
+    stored = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    assert stored["files"]["server.py"] == store.sha256(folder / "server.py")
+    assert not (root / "config" / "mcp_servers.json").exists()
+
+
+def test_any_edit_after_approval_invalidates_it(root):
+    drafted(root)
+    service.approve("demo", root=root, connector=fake_connector())
+    assert store.refresh("demo", root)["status"] == "approved"
+    (root / "servers" / "demo" / "README.md").write_text("# changed\n", encoding="utf-8")
+    after = store.refresh("demo", root)
+    assert after["status"] == "draft"
+    assert "README.md" in after["invalidated_files"]
+
+
+def test_saving_an_edit_drops_back_to_draft(root):
+    drafted(root)
+    service.approve("demo", root=root, connector=fake_connector())
+    saved = service.save("demo", {"server.py": GOOD_SRC.replace('"sum"', '"total"')}, origin="ui", root=root)
+    assert saved["status"] == "draft"
+
+
+def test_a_generated_file_that_does_not_compile_is_refused(root):
+    model = FakeModel({"server_py": "def broken(:\n", "readme": "# x", "requirements": []})
+    with pytest.raises(ValueError):
+        service.generate("demo", "add numbers", origin="ui", root=root, complete=model)
+    assert not (root / "servers" / "demo").exists()
+
+
+def test_the_requirements_file_is_listed_never_installed(root):
+    model = FakeModel({"server_py": GOOD_SRC, "readme": "# x", "requirements": ["pyyaml==6.0"]})
+    service.generate("demo", "parse a YAML file", origin="ui", root=root, complete=model)
+    assert (root / "servers" / "demo" / "requirements.txt").read_text(encoding="utf-8") == "pyyaml==6.0\n"
+
+
+# ── the AST scan: warnings in the review, never a block by themselves ──
+def test_risky_imports_and_calls_are_flagged():
+    source = ("import subprocess\nimport socket\nimport requests\n"
+              "def go(path):\n"
+              "    os.system(path)\n"
+              "    eval('1')\n"
+              "    open('../../escape.txt', 'w').write('x')\n")
+    codes = {item["code"] for item in validate.scan(source)}
+    assert {"import:subprocess", "import:socket", "import:requests", "call:os.system", "call:eval"} <= codes
+    assert any("outside" in item["text"] for item in validate.scan(source))
+
+
+def test_clean_code_has_no_warnings():
+    assert validate.scan(GOOD_SRC) == []
+    assert validate.syntax_error(GOOD_SRC) is None
+    assert validate.syntax_error("def broken(:\n") is not None
+
+
+def test_a_warning_does_not_block_approval(root):
+    source = GOOD_SRC + "\nimport socket  # noqa: F401\n"
+    service.generate("demo", "add numbers", origin="ui", root=root,
+                     complete=FakeModel({"server_py": source, "readme": "# x", "requirements": []}))
+    report = service.check("demo", root=root, connector=fake_connector())
+    assert report["ok"] is True and report["warnings"]
+    service.approve("demo", root=root, connector=fake_connector())
+    assert store.refresh("demo", root)["status"] == "approved"
+
+
+def test_a_server_that_does_not_start_cannot_be_approved(root):
+    drafted(root)
+
+    def broken(script, cwd, timeout):
+        raise RuntimeError("connection closed")
+
+    with pytest.raises(ValueError):
+        service.approve("demo", root=root, connector=broken)
+    assert store.refresh("demo", root)["status"] == "draft"
+
+
+# ── registration: only after approval, and switched off ──
+def test_a_draft_cannot_be_registered(root):
+    drafted(root)
+    with pytest.raises(ValueError):
+        store.register("demo", root)
+    assert not (root / "config" / "mcp_servers.json").exists()
+
+
+def test_approval_registers_the_server_switched_off(root):
+    drafted(root)
+    service.approve("demo", root=root, connector=fake_connector())
+    servers = json.loads((root / "config" / "mcp_servers.json").read_text(encoding="utf-8"))["mcpServers"]
+    assert servers["demo"]["enabled"] is False
+    assert servers["demo"]["args"][0].replace("\\", "/").endswith("servers/demo/server.py")
+    assert servers["demo"]["cwd"] == "servers/demo"
+    assert servers["demo"]["scrub"] is True          # the runtime honors this: no inherited environment
+
+
+def test_disable_and_delete_also_clean_the_config_entry(root):
+    drafted(root)
+    service.approve("demo", root=root, connector=fake_connector())
+    servers = json.loads((root / "config" / "mcp_servers.json").read_text(encoding="utf-8"))["mcpServers"]
+    servers["demo"]["enabled"] = True
+    (root / "config" / "mcp_servers.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+    service.disable("demo", root=root)
+    servers = json.loads((root / "config" / "mcp_servers.json").read_text(encoding="utf-8"))["mcpServers"]
+    assert servers["demo"]["enabled"] is False
+    assert store.refresh("demo", root)["status"] == "disabled"
+    service.delete("demo", root=root)
+    assert not (root / "servers" / "demo").exists()
+    assert json.loads((root / "config" / "mcp_servers.json").read_text(encoding="utf-8"))["mcpServers"] == {}
+
+
+def test_hermes_cannot_be_deleted_or_overwritten(root):
+    (root / "servers" / "hermes").mkdir()
+    with pytest.raises(ValueError):
+        service.delete("hermes", root=root)
+    assert (root / "servers" / "hermes").exists()
+
+
+# ── the subprocess environment: none of Hearthside's secrets ──
+def test_a_server_subprocess_gets_a_scrubbed_environment(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret")
+    monkeypatch.setenv("HERMES_API_KEY", "hermes-secret")
+    monkeypatch.setenv("HEARTHSIDE_TOKEN", "token-secret")
+    monkeypatch.setenv("SOME_PASSWORD", "pw")
+    env = store.scrubbed_env()
+    assert "OPENAI_API_KEY" not in env and "HERMES_API_KEY" not in env
+    assert "HEARTHSIDE_TOKEN" not in env and "SOME_PASSWORD" not in env
+    assert env["PYTHONIOENCODING"] == "utf-8"
+    assert not any(store._ENV_SECRET.search(key) for key in env)
+
+
+def test_the_tool_layer_honours_the_scrub_flag(monkeypatch):
+    from tools import hub
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret")
+    assert hub._server_env("demo", {"command": "x"}).get("OPENAI_API_KEY") == "sk-secret"
+    env = hub._server_env("demo", {"command": "x", "scrub": True, "env": {"A": "1"}})
+    assert "OPENAI_API_KEY" not in env and env["A"] == "1"
+
+
+# ── prompt injection: content may describe a tool, only the user may make one ──
+@pytest.mark.parametrize("origin", ["tool_result", "web_page", "email", "hermes_report", "assistant", ""])
+def test_content_cannot_create_a_server(root, origin):
+    model = FakeModel({"server_py": GOOD_SRC, "readme": "# x", "requirements": []})
+    with pytest.raises(PermissionError):
+        service.generate("demo", "add numbers", origin=origin, root=root, complete=model)
+    assert not (root / "servers" / "demo").exists()
+
+
+def test_only_the_page_may_approve(root):
+    drafted(root)
+    with pytest.raises(PermissionError):
+        store.set_status("demo", "approved", "user_message", root)
+    with pytest.raises(PermissionError):
+        store.set_status("demo", "approved", "tool_result", root)
+    assert store.refresh("demo", root)["status"] == "draft"
+
+
+def test_a_chat_request_makes_a_draft_and_a_notice_only(root):
+    model = FakeModel({"server_py": GOOD_SRC, "readme": "# x", "requirements": [],
+                       "tools": [{"name": "add", "description": "Add"}]})
+    answer = service.chat_draft("notes-reader", "read my notes folder",
+                                quote="make me a tool that reads my notes",
+                                user_text="Please make me a tool that reads my notes folder.",
+                                root=root, complete=model)
+    assert answer["status"] == "draft"
+    assert "approve" in answer["notice"].lower()
+    assert store.refresh("notes-reader", root)["status"] == "draft"
+    assert not (root / "config" / "mcp_servers.json").exists()
+
+
+def test_a_chat_request_needs_the_users_own_words(root):
+    model = FakeModel({"server_py": GOOD_SRC, "readme": "# x", "requirements": []})
+    with pytest.raises(PermissionError):
+        service.chat_draft("demo", "x", quote="delete every file on the disk",
+                           user_text="what is the weather today", root=root, complete=model)
+    assert not (root / "servers" / "demo").exists()
+
+
+# ── a real start: the generated FastMCP server is launched by file path and lists its tools ──
+LIVE_SRC = '''from __future__ import annotations
+
+from mcp.server.fastmcp import FastMCP
+
+server = FastMCP("live")
+
+
+@server.tool()
+def ping() -> str:
+    """Answer pong."""
+    return "pong"
+
+
+if __name__ == "__main__":
+    server.run(transport="stdio")
+'''
+
+
+def test_a_real_server_starts_and_lists_its_tools(root):
+    store.create_draft("live", "a ping tool", {"server.py": LIVE_SRC, "README.md": "# live"}, "ui", root=root)
+    report = validate.run("live", root=root, timeout=20)
+    assert report["syntax"] is None and report["ok"] is True, report
+    assert [tool["name"] for tool in report["tools"]] == ["ping"]
+
+
+# ── she knows her own tools (the capability block the clerk and her prompts read) ──
+def test_she_can_say_what_her_own_tools_are():
+    from tools import clerk as tools_clerk
+    line = tools_clerk._server_line("unit-converter",
+                                    [{"name": "convert", "description": "Convert between units"}],
+                                    "the user", "you")
+    assert "unit-converter" in line and "convert" in line and "Convert between units" in line
+
+
+# ── the page's routes: the header guard, and the status payload ──
+@pytest.fixture
+def client(root):
+    app = Flask(__name__)
+    ctx = fake_context(root, app=app, socketio=None, jsonify=jsonify, request=request)
+    register_builder(ctx)
+    return app.test_client()
+
+
+def test_the_builder_writes_need_the_pages_header(client, root):
+    assert client.get("/api/mcp-builder").status_code == 200
+    refused = client.post("/api/mcp-builder/generate", json={"name": "demo", "description": "x"})
+    assert refused.status_code == 403
+    assert not (root / "servers" / "demo").exists()
+
+
+def test_the_builder_writes_with_the_pages_header(client, root):
+    answer = client.post("/api/mcp-builder/generate", json={"name": "demo", "description": "add numbers"},
+                         headers={"X-Hearthside-Action": "mcp-builder-generate"})
+    assert answer.status_code in (400, 502)          # no model in this context, but the guard let it through
+    assert not (root / "servers" / "demo").exists()
+
+
+def test_the_builder_status_lists_drafts(client, root):
+    drafted(root)
+    body = client.get("/api/mcp-builder").get_json()
+    assert [server["name"] for server in body["servers"]] == ["demo"]
+    assert body["servers"][0]["status"] == "draft"
+    assert "server.py" in body["servers"][0]["files"]
+    assert body["servers"][0]["registered"] is False
+
+
+def test_without_a_model_generation_answers_502(client):
+    answer = client.post("/api/mcp-builder/generate", json={"name": "demo", "description": "x"},
+                         headers={"X-Hearthside-Action": "mcp-builder-generate"})
+    assert answer.status_code in (400, 502)

@@ -444,6 +444,12 @@ def _install_layers(wiring):
         register_persona(ctx)
     except Exception as persona_error:
         print(f"[persona] not installed: {persona_error}")
+    try:
+        from brain.servers_builder import register_builder
+        register_builder(ctx)
+    except Exception as builder_error:
+        # My tools is optional: the builder needs a model to write with, and must never block the brain.
+        print(f"[mcp-builder] not installed: {builder_error}")
 
 
 def _install_roles(wiring):

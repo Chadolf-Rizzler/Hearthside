@@ -386,8 +386,9 @@ def capability_block(voice: str = "self") -> str | None:
 def _server_line(server, stools, user, she) -> str:
     """One enabled server in her words: what it is for, and whether it can be reached right now."""
     if not hub.is_hermes_server(server):
-        names = ", ".join(t["name"] for t in stools[:8])
-        return f"- {server}: a set of small tools you can use directly ({names})"
+        # names and the first sentence of each description: enough for her to say what her own tools are
+        details = "; ".join(f"{t['name']}: {(t.get('description') or '').strip()[:90]}" for t in stools[:6])
+        return f"- {server}: a set of small tools you can use directly ({details})"
     default = (f"Hermes, the one helper program that runs errands for {she}: he can search the web, look at {user}'s computer screen, read his mail and write drafts, "
                f"order food online — hand him the task and he reports back when he is done.")
     line = f"- {server}: {default}"
