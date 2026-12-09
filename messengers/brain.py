@@ -38,7 +38,8 @@ class BrainLink:
             if client is not None and getattr(client, "connected", False):
                 return client
             client = self._factory()
-            for event in ("begin", "surface_chunk", "surface_done", "deep_chunk", "deep_done", "end", "error"):
+            for event in ("begin", "surface_chunk", "surface_done", "deep_chunk", "deep_done", "end", "error",
+                          "superseded"):
                 client.on(event, self._handler(event))
             try:
                 # the auth frame tells the brain this is a chat channel, not the stage: it never claims her
@@ -75,16 +76,21 @@ class BrainLink:
                 state["deep_raw"] = str(payload.get("raw") or "")
             elif event == "error":
                 state["error"] = str(payload.get("message") or "")
+            elif event == "superseded":
+                # a newer message took this turn over: it will never emit `end`, so this one is finished here
+                state["dropped"] = True
+                state["done"].set()
             elif event == "end":
                 state["done"].set()
             state["last"] = self._clock()
         return handle
 
     def ask(self, text, timeout=180.0, idle_timeout=60.0, turn_id=None):
-        """Send one message and wait for her answer: {turn_id, surface, deep_speech, deep_raw, error, complete}."""
+        """Send one message and wait for her answer: {turn_id, surface, deep_speech, deep_raw, error, complete,
+        dropped}; dropped means a newer message took the turn over (it answers, this one should stay silent)."""
         turn_id = turn_id or str(uuid.uuid4())
-        state = {"surface": "", "deep_speech": "", "deep_raw": "", "error": "", "done": threading.Event(),
-                 "last": self._clock()}
+        state = {"surface": "", "deep_speech": "", "deep_raw": "", "error": "", "dropped": False,
+                 "done": threading.Event(), "last": self._clock()}
         with self._lock:
             self._turns[turn_id] = state
         try:
@@ -95,7 +101,8 @@ class BrainLink:
             with self._lock:
                 self._turns.pop(turn_id, None)
         return {"turn_id": turn_id, "surface": state["surface"], "deep_speech": state["deep_speech"],
-                "deep_raw": state["deep_raw"], "error": state["error"], "complete": complete}
+                "deep_raw": state["deep_raw"], "error": state["error"], "complete": complete,
+                "dropped": bool(state.get("dropped"))}
 
     def _wait(self, state, timeout, idle_timeout):
         started = self._clock()

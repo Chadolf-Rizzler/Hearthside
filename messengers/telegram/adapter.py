@@ -190,6 +190,10 @@ class TelegramChannel(Channel):
             typing_stop.set()
         if result.get("error"):
             self.last_error = config.redact(result["error"])
+        if result.get("dropped"):
+            # a newer message took this turn over: it answers, so this one sends nothing (no placeholder, no duplicate)
+            self.last_error = "a newer message took this turn over"
+            return
         body = reply_text(result.get("surface"), result.get("deep_speech"), result.get("deep_raw"))
         if not body and result.get("error"):
             body = MESSAGES["error"].format(error=config.redact(result["error"]))
