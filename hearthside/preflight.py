@@ -203,6 +203,7 @@ def preflight(cfg, emb, tools, tools_error, services, hermes_services, procs, de
     media_checks(report, cfg, services)
     service_checks(report, services)
     messenger_rows(report, services)
+    knowledge_rows(report)
     tool_checks(report, tools, tools_error, hermes_services)
     if deep:
         deep_checks(report, python, emb)
@@ -266,6 +267,17 @@ def media_checks(report, cfg, services):
     """Her voice server, her voice and her Live2D model."""
     for level, name, detail in voice_checks(cfg, services):
         report.add(level, name, detail)
+
+
+def knowledge_rows(report):
+    """Her documents: off cleanly, or how many are indexed and where (settings.json → knowledge)."""
+    try:
+        from knowledge.config import checks as knowledge_checks
+        rows = knowledge_checks(state.ROOT)
+    except Exception as error:
+        rows = [('warn', 'documents', f'could not read the knowledge base ({type(error).__name__})')]
+    for row in rows:
+        report.add(*row)
 
 
 def messenger_rows(report, services):

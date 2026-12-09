@@ -444,6 +444,12 @@ def _install_layers(wiring):
         register_persona(ctx)
     except Exception as persona_error:
         print(f"[persona] not installed: {persona_error}")
+    try:
+        from brain.knowledge import register_knowledge
+        register_knowledge(ctx)
+    except Exception as knowledge_error:
+        # Her documents are optional: a failure here must never keep the brain from starting.
+        print(f"[knowledge] not installed: {knowledge_error}")
 
 
 def _install_roles(wiring):

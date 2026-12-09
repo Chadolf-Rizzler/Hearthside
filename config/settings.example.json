@@ -28,5 +28,10 @@
   },
   "tools": {
     "enabled": true
+  },
+  "knowledge": {
+    "enabled": false,
+    "send_to_remote_llm": false,
+    "folder": ""
   }
 }

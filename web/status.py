@@ -108,6 +108,29 @@ async def brain_messengers():
         raise HTTPException(status_code=503, detail="Text her status is unavailable (is the brain running?).") from None
 
 
+# Her document knowledge base (settings.json → knowledge): the config, whether the model server is remote, the
+# indexed documents and the indexer's own status. Document text never travels to the page, only names and counts.
+_KNOWLEDGE_FIELDS = ("ok", "config", "enabled", "remote_llm", "excerpts_allowed", "status", "documents",
+                     "embedder")
+
+
+@router.get("/api/knowledge")
+async def brain_knowledge():
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as client:
+            async with client.get(BRAIN_URL.rstrip("/") + "/api/knowledge", allow_redirects=False) as response:
+                if response.status != 200:
+                    raise HTTPException(status_code=503, detail="Documents are unavailable.")
+                payload = await response.json()
+        if not isinstance(payload, dict) or payload.get("ok") is not True:
+            raise ValueError("Unexpected documents status")
+        return {key: payload.get(key) for key in _KNOWLEDGE_FIELDS}
+    except HTTPException:
+        raise
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        raise HTTPException(status_code=503, detail="Documents are unavailable (is the brain running?).") from None
+
+
 @router.get("/api/persona")
 async def brain_persona():
     try:
