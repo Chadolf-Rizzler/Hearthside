@@ -458,7 +458,11 @@ def test_a_relative_app_python_server_is_listed_and_called_through_the_clerk(mon
     (root / "servers").mkdir()
     (root / "config").mkdir()
     (root / "envs" / "app" / "bin").mkdir(parents=True)
-    os.symlink(sys.executable, root / "envs" / "app" / "bin" / "python")
+    # a shim, not a symlink: when the test runs under a virtualenv, a bare copy of its interpreter loses the
+    # site-packages (no pyvenv.cfg next to it), so the generated server could not import mcp.
+    shim = root / "envs" / "app" / "bin" / "python"
+    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    shim.chmod(0o755)
     (root / "config" / "settings.json").write_text(
         json.dumps({"app_python": "envs/app/bin/python", "tools": {"enabled": True}}), encoding="utf-8")
     monkeypatch.setattr(tools_config, "HEARTHSIDE", root)
