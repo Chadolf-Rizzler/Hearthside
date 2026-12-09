@@ -10,7 +10,13 @@ d'eux, avec des sources, sans les confondre avec la mémoire conversationnelle.
 ## Ce que ça fait
 
 - **Ingestion** : dossier `data/knowledge/inbox/` surveillé en arrière-plan, plus envoi depuis
-  les réglages. Formats : `.txt`, `.md`, `.html`, `.pdf` (couche texte uniquement), et code source.
+  les réglages. Formats : `.txt`, `.md`, `.html`, `.pdf` (couche texte, sinon OCR), et code source.
+- **OCR** : une page PDF sans couche texte est rendue par poppler (`pdftoppm`, 200 DPI) et lue par
+  `tesseract`, page par page ; seules les pages qui en ont besoin passent à l'OCR. Les deux programmes
+  sont externes : sans eux, le scan est signalé avec la marche à suivre, le reste de l'inbox continue.
+- **Collections** : le dossier de premier niveau sous `inbox/` est la collection (`inbox/recipes/…` →
+  `recipes`, un fichier à la racine → `general`). Le sélecteur à l'envoi choisit la collection, et chaque
+  collection a son interrupteur : désactivée, elle reste indexée mais n'est jamais citée.
 - **Découpage** : par structure (titres Markdown, pages PDF via `\f`), avec recouvrement et
   métadonnées (fichier, section/page, offsets, hash) pour citer précisément.
 - **Incrémental** : fichier inchangé = ignoré, modifié = ré-indexé, supprimé = retiré de l'index.
@@ -32,7 +38,8 @@ d'eux, avec des sources, sans les confondre avec la mémoire conversationnelle.
 | Fichier | Rôle |
 | --- | --- |
 | `knowledge/config.py` | settings.json → knowledge, valeurs par défaut, résolution du dossier, détection LLM distant, `checks` pour le préflight |
-| `knowledge/extract.py` | analyseurs (txt/md/html/pdf/code) + `chunk_text` (sections, pages, offsets, recouvrement) |
+| `knowledge/ocr.py` | OCR des pages scannées : rendu poppler + reconnaissance tesseract, binaires externes optionnels |
+| `knowledge/extract.py` | analyseurs (txt/md/html/pdf/code), OCR des pages sans texte, collections + `chunk_text` (sections, pages, offsets, recouvrement) |
 | `knowledge/store.py` | `KnowledgeStore`, `VectorTable` (lignes float32, `join`, `scores`), `sync` incrémental, envois, suppression |
 | `knowledge/retrieve.py` | `Searcher` (porte lexicale, BM25, `search` hybride), `sanitize`, `render_block`, `BLOCK_OPEN`/`BLOCK_CLOSE`, `GUIDANCE` |
 | `knowledge/service.py` | `KnowledgeService` : boucle d'indexation en arrière-plan, `sync_now`, `search`, `status`, `delete`, `add_upload` |
@@ -48,10 +55,10 @@ d'eux, avec des sources, sans les confondre avec la mémoire conversationnelle.
 | --- | --- |
 | `brain/runtime.py` | **6 lignes** : un appel guardé `register_knowledge(ctx)` dans `_install_layers`, après la persona pour envelopper au plus large |
 | `web/status.py` | proxy GET `/api/knowledge` (`_KNOWLEDGE_FIELDS`) |
-| `web/control.py` | 4 proxys POST (`/config`, `/reindex`, `/delete`, `/upload`) avec `X-Hearthside-Action`, `max_body=8_000_000` pour l'envoi |
+| `web/control.py` | 5 proxys POST (`/config`, `/reindex`, `/delete`, `/upload`, `/collection`) avec `X-Hearthside-Action`, `max_body=8_000_000` pour l'envoi |
 | `web/static/index.html` | section de réglages (interrupteur, dossier, ré-indexation, liste, état) |
 | `web/static/js/use.js` | un import |
-| `web/static/i18n/*.json` (6 langues) | 25 clés `use.kb.*` par dictionnaire |
+| `web/static/i18n/*.json` (6 langues) | 34 clés `use.kb.*` par dictionnaire |
 | `hearthside/preflight.py` | ligne `documents` dans le préflight |
 | `config/settings.example.json` | section `knowledge` (`enabled`, `send_to_remote_llm`, `folder`) |
 | `requirements.txt` | `pypdf>=4,<7` avec commentaire justifiant la couche texte des PDF |
@@ -100,7 +107,7 @@ mis en cache 15 s ; URL depuis `HEARTHSIDE_EMBEDDING_URL`, `app.embedding_url`, 
 
 Exécutées sur l'arbre committé :
 
-- `python -m pytest tests -q --ignore=tests/browser` → **411 passed, 24 skipped**
+- `python -m pytest tests -q --ignore=tests/browser` → **422 passed, 24 skipped** (38 tests documentaires)
 - `ruff check .` → propre
 - `python tests/check_i18n.py` → OK (219 clés)
 
@@ -116,16 +123,19 @@ index 0.002 s, recherche médiane 0.2 ms, max 0.3 ms
 - **Latence réelle de bge-m3 sur CPU** non mesurée : les poids ne sont pas disponibles dans cet
   environnement. Les chiffres ci-dessus viennent d'un embedder factice déterministe.
 - **UI non vérifiée visuellement** : pas de Chrome disponible ici. À contrôler dans un navigateur.
-- **Pas d'OCR** : un PDF scanné sans couche texte sera ignoré, et la doc le dit.
-- **Interrupteurs globaux seulement** : pas d'activation par collection ni par document.
+- **Pas d'OCR hors PDF** : une photo de page (`.jpg`, `.png`) n'est toujours pas un format accepté.
+- **Bascule distante globale** : le choix d'envoyer les extraits à un LLM distant reste global ; les
+  interrupteurs par collection décident seulement de ce qui peut être cité.
+- **OCR réellement vérifié** avec tesseract et poppler de cette machine sur un PDF image : texte reconnu,
+  document indexé dans sa collection ; la qualité dépend du scan.
 - **Pas d'exposition en outil** : la récupération passe uniquement par le prompt, ce qui évite de
   gonfler la surface d'outils ; la raison est documentée dans `docs/RAG.md`.
 
 ## Questions ouvertes
 
-- Faut-il des interrupteurs par collection quand plusieurs dossiers seront gérés ?
 - Faut-il reconstruire l'index automatiquement quand le modèle d'embedding change ?
-- Faut-il proposer l'OCR en option (dépendance supplémentaire) ?
+- Faut-il un réglage de langue OCR par collection (aujourd'hui `ocr_languages` est global) ?
+- Les PDF de plus de 200 pages sont lus jusqu'à cette limite : faut-il les découper automatiquement ?
 
 ## Suite possible
 

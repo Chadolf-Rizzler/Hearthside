@@ -7,7 +7,7 @@ independently.
 
 ```
 data/knowledge/
-  inbox/          the documents (recursive; the folder you drop or upload files into)
+  inbox/          the documents (recursive; a top folder is a collection, e.g. inbox/recipes/)
   index.json      one record per document and per chunk, plus the last index time
   vectors.f32     one float32 row per chunk, in index.json's chunk order
   vectors.json    the rows' ids, dimensions and sha256
@@ -24,6 +24,9 @@ Settings → **Her documents** (the same page as Text her), or `config/settings.
   "enabled": false,
   "send_to_remote_llm": false,
   "folder": "",
+  "ocr": true,
+  "ocr_languages": "",
+  "collections": {},
   "scan_minutes": 10,
   "top_k": 5,
   "min_score": 0.35,
@@ -36,11 +39,14 @@ Settings → **Her documents** (the same page as Text her), or `config/settings.
 }
 ```
 
-Both switches ship **off**. `folder` is empty for `data/knowledge/`; a relative path is taken from the project
-root, an absolute one is used as it is. Every field is optional — the others take their defaults.
+**Documents** and **send excerpts** ship **off**; **OCR** ships **on**, but it is a no-op when its programs are
+not installed. `folder` is empty for `data/knowledge/`; a relative path is taken from the project root, an
+absolute one is used as it is. Every field is optional — the others take their defaults.
 
 - **enabled** — index documents and let her answer from them.
 - **send_to_remote_llm** — see *Privacy* below.
+- **ocr** — read scanned PDF pages (see *Scanned PDFs*); on by default, and a no-op when the programs are absent.
+- **collections** — one switch per collection (see *Collections*); an unlisted collection counts as on.
 
 ## Adding documents
 
@@ -51,6 +57,10 @@ Three ways, all ending in `data/knowledge/inbox/`:
 3. Then **Reindex now**, or wait for the next automatic scan (`scan_minutes`, 10 by default; `0` = only on
    demand).
 
+The **Collection** box next to *Add files* chooses the folder an upload lands in: pick an existing collection or
+type a new name, and the file is written into `inbox/<collection>/`. Files dropped into the inbox directly are in
+`general`.
+
 ### Formats
 
 | Kind | Extensions | Notes |
@@ -58,11 +68,49 @@ Three ways, all ending in `data/knowledge/inbox/`:
 | Text | `.txt` `.text` `.log` `.csv` `.rst` | UTF-8 (BOM ok), then Windows-1252, then Latin-1 |
 | Markdown | `.md` `.markdown` | headings set the chunk's section |
 | HTML | `.html` `.htm` | tags stripped, `<h1>`–`<h6>` kept as headings, `<script>`/`<style>` dropped |
-| PDF | `.pdf` | **text layer only** — a scan without OCR yields a clear error, not gibberish |
+| PDF | `.pdf` | its text layer, and OCR for the pages that have none (see *Scanned PDFs*) |
 | Code | `.py` `.js` `.ts` `.json` `.yaml` `.sh` `.sql` `.java` `.c` `.cpp` `.go` `.rs` and more | `class`/`def`/`function` opens a section |
 
 PDF support uses `pypdf` (pure Python, in `requirements.txt`). Without it, a PDF is refused with the install
 hint instead of crashing an import.
+
+### Scanned PDFs (OCR)
+
+A PDF page with fewer than ~40 characters of text is treated as a scan: poppler's `pdftoppm` renders it at 200 DPI
+and `tesseract` reads it, page by page. Only the pages that need it are OCR'd, so a typed cover beside a scanned
+appendix keeps its own text layer. The recognised text is chunked like any other, page numbers included.
+
+The two programs are **external, not Python packages**: the base install is unchanged, and when they are absent
+the scanned PDF gets a one-line error naming what to install while the rest of the inbox keeps indexing. OCR runs
+inside the background indexer, so a slow scan delays only itself, never a turn.
+
+| System | Install |
+| --- | --- |
+| Debian/Ubuntu | `sudo apt install poppler-utils tesseract-ocr` |
+| macOS | `brew install poppler tesseract` |
+| Windows | poppler for Windows and the tesseract installer, both on `PATH` |
+
+- `ocr` (default **on**) turns it off entirely; a scan then stays unread, with a clear error.
+- `ocr_languages` is Tesseract's `-l` value (`fra+eng` for a French scan); empty uses Tesseract's default.
+- At most 200 pages are rendered per PDF (`knowledge/ocr.py: MAX_PAGES`); a longer scan is read up to that page,
+  so split very long scans.
+
+## Collections
+
+A document's top folder under `inbox/` is its **collection**: `inbox/recipes/bread.md` is in `recipes`, a file
+straight in `inbox/` is in `general`. A collection is created by its first file (or by the upload picker), and can
+contain subfolders of its own.
+
+Each collection has its own switch on the page. A collection switched **off is still indexed but never retrieved
+from**: nothing is deleted, nothing is re-embedded, and switching it back is instant. That is how a folder can be
+kept out of ordinary conversation without wiping it. New and unlisted collections count as **on**.
+
+```json
+"knowledge": { "collections": { "recipes": { "enabled": false } } }
+```
+
+The collection switch decides what she *may quote*; the remote-excerpts switch stays global, because it is about
+the model server, not about a folder.
 
 ### Chunking
 
@@ -146,8 +194,8 @@ are part of the prompt, so they are sent to that provider. Detection is host-bas
 `localhost`, `::1` or `0.0.0.0` is local; anything else is remote (`knowledge/config.py: remote_llm`).
 
 `send_to_remote_llm` decides whether that is allowed, and it ships **off**: with a remote server she answers
-without any document excerpt. The page states the current mode under the two switches. The switch is global;
-there is no per-collection setting.
+without any document excerpt. The page states the current mode under the switches. That switch is global; the
+per-collection switches decide which folders may be quoted at all (see *Collections*).
 
 ## Tool layer
 
@@ -166,8 +214,9 @@ only names, counts and statuses.
 | `/api/knowledge` | GET | — | config, remote-LLM mode, index status (documents, chunks, last index, embedder health), document list |
 | `/api/knowledge/config` | POST | `knowledge-config` | save the switches and the folder |
 | `/api/knowledge/reindex` | POST | `knowledge-reindex` | queue a background re-index |
+| `/api/knowledge/collection` | POST | `knowledge-collection` | switch one collection on or off |
 | `/api/knowledge/delete` | POST | `knowledge-delete` | delete one document and its chunks |
-| `/api/knowledge/upload` | POST | `knowledge-upload` | write one base64 file into the inbox |
+| `/api/knowledge/upload` | POST | `knowledge-upload` | write one base64 file into the inbox, in its collection |
 
 The speech gateway proxies these from the page (`web/status.py`, `web/control.py`).
 
@@ -177,8 +226,8 @@ page says so next to the document counts, and indexing/retrieval degrade to lexi
 ## Pre-flight
 
 `hearthside check` gains one row, `documents`: off (clean), or how many documents and chunks are indexed and
-where — plus a warning when it is enabled but nothing is indexed yet, or when a remote model server is configured
-with excerpts switched off.
+where — plus a warning when it is enabled but nothing is indexed yet, when OCR is on without poppler/tesseract,
+or when a remote model server is configured with excerpts switched off.
 
 ## Evaluation
 
@@ -196,33 +245,40 @@ Measured on this machine's CPU (Linux, Python 3.11):
 
 The fake embedder costs nothing; with the real bge-m3 the query embedding dominates a lookup (one short encode
 on the embedder service, roughly tens of milliseconds on CPU) while ranking stays sub-millisecond. Those real
-numbers depend on the machine and were not measured here — this environment has no bge-m3 weights.
+numbers depend on the machine and were not measured here — this environment has no bge-m3 weights. OCR speed
+was not measured either: it depends on Tesseract, the page count and the machine.
 
 ## Tests
 
 ```bash
-python -m pytest tests/test_knowledge.py -q     # 24 tests, all offline
+python -m pytest tests/test_knowledge.py -q     # 38 tests, all offline
 ```
 
 They cover chunking (headings, offsets, overlap, HTML), incremental indexing (add, skip, change, delete),
-limits, upload de-duplication, the relevance gate, the score threshold and top-k, the block budget and
-sanitising, the injection guard, the prompt insertion (dynamic only), the service status, the pre-flight row,
-and the recall/latency set above.
+limits, upload de-duplication and collection placement, OCR (page merging, no work when the text layer reads,
+missing programs, page order — with a fake recogniser, no Tesseract needed), collections (parsing, switching,
+retrieval filtering, routes), the relevance gate, the score threshold and top-k, the block budget and sanitising,
+the injection guard, the prompt insertion (dynamic only), the service status, the pre-flight row, and the
+recall/latency set above.
 
 ## How to try it by hand
 
 1. Start the stack; open her page → Settings → **Her documents**.
 2. Switch **Documents** on, press **Save**. The folder is `data/knowledge` by default.
-3. Drop a Markdown note into `data/knowledge/inbox/` (or use **Add files**), press **Reindex now**; the status
-   line shows documents and chunks.
-4. Ask her something only that note answers. She should answer from it and name the file; asking about something
+3. Drop a Markdown note into `data/knowledge/inbox/` (or use **Add files**, with a collection name if you want a
+   folder for it), press **Reindex now**; the status line shows documents and chunks, and the collections list
+   shows one switch per folder.
+4. To try OCR, upload a scanned PDF with **Read scanned PDFs** on; it is indexed with the text Tesseract found.
+5. Ask her something only that note answers. She should answer from it and name the file; asking about something
    the note does not cover should get "your documents do not cover that", not an invention.
-5. Ask her about the weather — no retrieval runs at all (the gate refuses before embedding).
+6. Switch one collection off and ask a question only that collection answers: she no longer sees it, and the
+   documents stay indexed.
+7. Ask her about the weather — no retrieval runs at all (the gate refuses before embedding).
 
 ## What was left out
 
-- OCR for scanned PDFs (only a PDF's text layer is read).
-- Per-collection switches: the enable and remote-excerpt switches are global.
+- OCR of standalone images: a photo of a page (`.jpg`, `.png`) is still not a document type; only PDF pages are
+  rendered and recognised.
 - Re-embedding *all* vectors when `embedding_model` changes. `data/knowledge/` is disposable and separate from
   memory: delete the folder (or its `index.json` + `vectors.*`) and reindex with the new model.
 - A knowledge tool in the tool layer (see above).
