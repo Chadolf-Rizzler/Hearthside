@@ -93,7 +93,7 @@ def _server_entry(name, scfg):
         if isinstance(scfg.get("env"), dict):
             entry["env"] = {str(k): str(v) for k, v in scfg["env"].items()}
         if scfg.get("scrub"):
-            entry["scrub"] = True      # a builder server (servers_builder): never inherit the brain's keys
+            entry["scrub"] = True      # a builder server (tools/builder): never inherit the brain's keys
         if scfg.get("cwd"):
             entry["cwd"] = str(scfg["cwd"])
     if scfg.get("kind") in ("agent", "mcp"):

@@ -89,7 +89,7 @@ class _Hub:
         cwd = cfg.get("cwd")
         if not cwd:
             return None
-        from servers_builder import store
+        from tools.builder import store
         return store.resolve_path(cwd, _HEARTHSIDE) or None
 
     @staticmethod
@@ -97,7 +97,7 @@ class _Hub:
         """(command, args, cwd) as the server is started. A builder entry ("scrub") has every relative path
         taken from the Hearthside folder, through the same helper the check used — never from the child's cwd."""
         if cfg.get("scrub"):
-            from servers_builder import store
+            from tools.builder import store
             fields = store.launch_fields(cfg, _HEARTHSIDE)
             return fields["command"], fields["args"], fields["cwd"]
         return _Hub._command(cfg), [str(a) for a in (cfg.get("args") or [])], _Hub._cwd(cfg)
@@ -114,7 +114,7 @@ class _Hub:
         if handle is None:
             return ""
         try:
-            from servers_builder import store
+            from tools.builder import store
             return store.child_output(handle, limit)
         finally:
             handle.close()
@@ -244,7 +244,7 @@ def _server_env(name: str, cfg: dict) -> dict:
     process needs, because the brain's environment holds her API keys and Hermes's."""
     own = {str(k): str(v) for k, v in (cfg.get("env") or {}).items()}
     if cfg.get("scrub"):
-        from servers_builder import store
+        from tools.builder import store
         return {**store.scrubbed_env(), **own}   # the minimum an interpreter needs, none of her secrets
     return {**os.environ, "PYTHONIOENCODING": "utf-8", **own}
 
@@ -254,7 +254,7 @@ def _remember_connect(name: str, cfg: dict, error) -> None:
     if not cfg.get("scrub"):
         return
     try:
-        from servers_builder import store
+        from tools.builder import store
         store.record_connect_error(name, error, _HEARTHSIDE)
     except Exception:
         logging.getLogger(__name__).debug("could not record the builder start failure for %s", name, exc_info=True)

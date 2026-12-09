@@ -14,8 +14,8 @@ configures ruff (line length 130, target Python 3.11, pyflakes rules `F`, exclud
 | `memory/` | Evidence memory (jobs, snapshot, vectors, recall) and the bge-m3 embedding server |
 | `tools/` | MCP client, the post-speech clerk, job polling, relay turns, `/api/tools*` routes, `builtin.py` (the brain's own tools) |
 | `scheduler/` | Reminders: config, store, recurrence, delivery routing, the reminder tools, `/api/scheduler*` routes, its pre-flight row |
-| `knowledge/` | Document base: config, extraction + OCR, store and vectors, retrieval, the indexer service |
-| `servers_builder/` | "My tools": names, manifest and hashes, prompt, validation, the actions |
+| `rag/` | Document base: config, extraction + OCR, store and vectors, retrieval, the indexer service |
+| `tools/builder/` | "My tools": names, manifest and hashes, prompt, validation, the actions |
 | `servers/hermes/` | MCP stdio bridge exposing Hermes as `ask`/`status`/`answer`/`stop`/`health` |
 | `messengers/` | Telegram channel, the service and its status server |
 | `voice/` | Gateway-side speech pipeline (VAD, ASR, sentence splitting, TTS client) and `voice/voice_server/` (Fish Speech) |
@@ -85,7 +85,7 @@ Additional tools:
 
 ## Adding a document format or a built-in tool
 
-- **A document format** is one extractor in `knowledge/extract.py` plus its extension in the accepted list; the
+- **A document format** is one extractor in `rag/extract.py` plus its extension in the accepted list; the
   chunking, collections and the index do not change. Add a test to `tests/test_knowledge.py`.
 - **A built-in tool** is a provider object (`name`, `tool_defs()`, `call(tool, arguments)`, optionally
   `describe(third)`) registered with `tools.builtin.register()` from its feature's registration hook. The clerk picks it

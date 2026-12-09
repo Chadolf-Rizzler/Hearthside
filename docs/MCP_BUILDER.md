@@ -94,7 +94,7 @@ What the builder does to keep the risky part small:
 - **Generation is inert.** Writing a draft never registers it, never starts it, never touches `mcp_servers.json`.
 - **Approval is human and pinned.** Only the page's guarded route (`X-Hearthside-Action` + no `Origin`) can
   approve, and approval records the sha256 of every file. A later edit invalidates it.
-- **Only user actions may create or change a server.** `servers_builder/store.py` accepts two origins: `ui` (the
+- **Only user actions may create or change a server.** `tools/builder/store.py` accepts two origins: `ui` (the
   page) and `user_message` (the user's own words, checked against a quote from this turn). Anything that arrived as
   content — a tool result, a web page, an email, a Hermes report — is refused. This is the prompt-injection
   boundary: content can describe a tool, only a person can make one. A test asserts it.
@@ -120,9 +120,9 @@ lines, and the review page puts them in front of you.
 
 ## Files
 
-- `servers_builder/store.py` — names, folders, manifest, hashes, registration, scrubbed env, the origin gate
-- `servers_builder/prompt.py` — the strict FastMCP template prompt
-- `servers_builder/validate.py` — syntax, AST scan, MCP subprocess tool listing
-- `servers_builder/service.py` — generate, save, check, approve, disable, delete, the chat draft
+- `tools/builder/store.py` — names, folders, manifest, hashes, registration, scrubbed env, the origin gate
+- `tools/builder/prompt.py` — the strict FastMCP template prompt
+- `tools/builder/validate.py` — syntax, AST scan, MCP subprocess tool listing
+- `tools/builder/service.py` — generate, save, check, approve, disable, delete, the chat draft
 - `brain/servers_builder.py` — the `/api/mcp-builder*` routes (guarded like the tool layer's)
 - `web/static/js/use/builder.js` — the My tools section

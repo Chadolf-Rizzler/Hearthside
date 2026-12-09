@@ -13,12 +13,12 @@ import flask
 import pytest
 
 from brain.knowledge import BLOCK_OPEN as BRAIN_BLOCK_OPEN, _insert, register_knowledge
-from knowledge import config as kb_config
-from knowledge import extract
-from knowledge import ocr as kb_ocr
-from knowledge.retrieve import BLOCK_CLOSE, BLOCK_OPEN, GUIDANCE, Searcher, render_block, sanitize
-from knowledge.service import KnowledgeService
-from knowledge.store import KnowledgeStore
+from rag import config as kb_config
+from rag import extract
+from rag import ocr as kb_ocr
+from rag.retrieve import BLOCK_CLOSE, BLOCK_OPEN, GUIDANCE, Searcher, render_block, sanitize
+from rag.service import KnowledgeService
+from rag.store import KnowledgeStore
 from memory.base import tokenize
 
 DIMS = 768
@@ -177,7 +177,7 @@ def test_a_scan_without_ocr_or_without_the_programs_is_refused_with_a_hint(monke
     monkeypatch.setattr(extract, "_text_layer", lambda data: [""])
     with pytest.raises(extract.ParseError) as error:
         extract._pdf_text(SCAN, ocr=False)
-    assert "knowledge.ocr" in str(error.value)
+    assert "rag.ocr" in str(error.value)
 
     def down(data, languages=""):
         raise kb_ocr.OcrError("OCR needs poppler (pdftoppm) and tesseract on PATH")

@@ -304,7 +304,7 @@ def media_checks(report, cfg, services):
 def knowledge_rows(report):
     """Her documents: off cleanly, or how many are indexed and where (settings.json → knowledge)."""
     try:
-        from knowledge.config import checks as knowledge_checks
+        from rag.config import checks as knowledge_checks
         rows = knowledge_checks(state.ROOT)
     except Exception as error:
         rows = [('warn', 'documents', f'could not read the knowledge base ({type(error).__name__})')]
@@ -461,7 +461,7 @@ def builder_rows(report, tools, root=None):
     else:
         report.add('ok', 'builder servers', f'{len(entries)} written, none enabled')
     try:
-        from servers_builder import store as builder_store
+        from tools.builder import store as builder_store
         errors = builder_store.last_connect_errors(root)
     except Exception:
         errors = {}

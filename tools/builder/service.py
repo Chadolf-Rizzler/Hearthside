@@ -9,7 +9,7 @@ page's alone, and it re-pins the hash of every file.
 
 from __future__ import annotations
 
-from servers_builder import prompt, store, validate
+from tools.builder import prompt, store, validate
 from tools import config as tools_config
 
 _ctx = None                     # the brain's AppContext, set by brain.servers_builder.register_builder

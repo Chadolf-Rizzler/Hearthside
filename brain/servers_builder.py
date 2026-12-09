@@ -1,6 +1,6 @@
 """Hearthside's MCP server builder: describe a small tool, review the generated FastMCP script, approve it.
 
-The logic lives in servers_builder/; this module is only the brain's routes, each behind the same
+The logic lives in tools/builder/; this module is only the brain's routes, each behind the same
 X-Hearthside-Action header guard as the tool layer and Text her. The origin passed to the service is always "ui":
 nothing that arrived as content (a tool result, a web page, an email, a Hermes report) can reach these routes.
 """
@@ -8,7 +8,7 @@ nothing that arrived as content (a tool result, a web page, an email, a Hermes r
 
 from __future__ import annotations
 
-from servers_builder import service
+from tools.builder import service
 
 
 def _action_request(request, action):
