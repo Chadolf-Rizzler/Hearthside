@@ -208,6 +208,52 @@ def test_clerk_runs_a_plain_write_tool_at_once_with_no_approval_step(wired):
     assert tools_config._LOG[-1]["outcome"] == "sent" and len(wired["relays"]) == 1
 
 
+def test_a_builtin_tool_and_a_builder_server_share_a_turn_without_hermes(wired):
+    """The three branches meet here: a built-in reminder tool, a server "My tools" registered, no Hermes at all.
+    Turn assembly lists both, dispatch routes each to its own backend, and the quote rule still applies."""
+    from tools import builtin
+
+    class Reminders:
+        name = "scheduler"
+
+        def __init__(self):
+            self.calls = []
+
+        def tool_defs(self):
+            return [{"name": "add", "description": "set a reminder", "schema": {"type": "object"}}]
+
+        def describe(self, third=False):
+            return "- scheduler: reminders you keep for him"
+
+        def call(self, tool, arguments):
+            self.calls.append((tool, dict(arguments)))
+            return json.dumps({"ok": True, "reminder": {"id": "r1"}}), False
+
+    provider = Reminders()
+    builtin.reset()
+    builtin.register(provider)
+    wired["cfg"]["mcpServers"] = {"unit-converter": {"enabled": True, "command": "python"}}
+    wired["hub"].tools["unit-converter"] = [{"name": "convert", "description": "Convert between units", "schema": {}}]
+    wired["hub"].replies[("unit-converter", "convert")] = "12 km = 7.46 mi"
+    wired["state"]["reply"] = json.dumps({
+        "calls": [{"tool": "scheduler__add", "arguments": {"text": "drink water", "when": "2026-12-10T08:00"},
+                   "quote": "remind me to drink water"},
+                  {"tool": "unit-converter__convert", "arguments": {"value": 12}, "quote": "convert 12 km"}],
+        "answers": []})
+    try:
+        block = tools_clerk.capability_block()
+        assert "- scheduler: reminders you keep for him" in block
+        assert "unit-converter" in block and "convert: Convert between units" in block
+        assert "Hermes" not in block                      # absent from the config, absent from her tools
+        outcome = tools_clerk.run_clerk("t1", "remind me to drink water at eight, and convert 12 km to miles",
+                                        "Two things, then.", "")
+    finally:
+        builtin.reset()
+    assert outcome["calls"] == 2 and outcome["refused"] == 0
+    assert provider.calls == [("add", {"text": "drink water", "when": "2026-12-10T08:00"})]
+    assert ("unit-converter", "convert", {"value": 12}) in wired["hub"].calls
+
+
 def test_clerk_relays_immediate_results_of_plain_tools(wired):
     wired["hub"].replies[("plain", "get_state")] = "lamp: off"
     wired["state"]["reply"] = json.dumps({
