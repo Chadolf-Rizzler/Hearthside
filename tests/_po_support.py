@@ -101,7 +101,7 @@ _ALLOWED_CALL_NAMES = {"ZoneInfo", "Path", "frozenset", "set", "dict", "list", "
 _SAFE_METHODS = {"items", "keys", "values", "get", "upper", "lower", "strip", "split",
                  "replace", "join", "format", "copy"}
 _ALLOWED_CALL_ATTRS = {("re", "compile"), ("threading", "Lock"), ("threading", "RLock"),
-                       ("threading", "Event"), ("threading", "Condition"), ("os", "getenv"),
+                       ("threading", "Event"), ("threading", "Condition"), ("threading", "local"), ("os", "getenv"),
                        ("_time", "monotonic"), ("time", "monotonic"), ("time", "time"),
                        ("str", "maketrans"), ("dict", "fromkeys"), ("re", "escape")}
 
