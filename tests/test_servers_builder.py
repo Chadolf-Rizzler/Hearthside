@@ -291,16 +291,47 @@ def test_the_tool_layer_honours_the_scrub_flag(monkeypatch):
 
 def test_the_last_connect_error_is_recorded_cleared_and_redacted(root, monkeypatch):
     monkeypatch.setenv("HERMES_API_KEY", "hermes-secret-value")
+    drafted(root)
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, root)
     store.record_connect_error("demo", "Connection closed — stderr: boom (key=hermes-secret-value)", root)
     record = store.last_connect_errors(root)["demo"]
     assert "boom" in record["error"] and record["at"]
     assert "hermes-secret-value" not in (root / "data" / "builder_errors.json").read_text(encoding="utf-8")
     store.record_connect_error("demo", None, root)
     assert store.last_connect_errors(root) == {}
+    assert not (root / "data" / "builder_errors.json").exists()
+
+
+def test_stale_builder_errors_are_pruned(root):
+    drafted(root)
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, root)
+    store.record_connect_error("demo", "boom", root)
+    store.record_connect_error("ghost", "boom", root)        # recorded, but no folder or entry: stale at once
+    path = store.connect_errors_path(root)
+    assert set(store.last_connect_errors(root)) == {"demo"}
+    assert set(store.prune_connect_errors(root)) == {"demo"}
+    assert set(json.loads(path.read_text(encoding="utf-8"))) == {"demo"}
+    store.config.write_mcp_servers({}, root)                 # the entry was removed by hand
+    assert store.last_connect_errors(root) == {}
+    assert store.prune_connect_errors(root) == {}
+    assert not path.exists()
+
+
+def test_listing_prunes_errors_of_a_server_deleted_outside_the_page(root):
+    import shutil
+    drafted(root)
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, root)
+    store.record_connect_error("demo", "boom", root)
+    assert (root / "data" / "builder_errors.json").exists()
+    shutil.rmtree(root / "servers" / "demo")
+    store.list_servers(root)
+    assert not (root / "data" / "builder_errors.json").exists()
 
 
 def test_the_hub_remembers_only_builder_failures_for_the_preflight(monkeypatch, tmp_path):
     from tools import hub
+    (tmp_path / "servers" / "demo").mkdir(parents=True)
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, tmp_path)
     monkeypatch.setattr(hub, "_HEARTHSIDE", tmp_path)
     hub._remember_connect("demo", {"scrub": True}, "Connection closed — stderr: boom")
     assert "boom" in store.last_connect_errors(tmp_path)["demo"]["error"]
@@ -314,6 +345,7 @@ def test_the_preflight_shows_the_last_builder_start_error(tmp_path):
     from hearthside import preflight
     (tmp_path / "servers" / "demo").mkdir(parents=True)
     (tmp_path / "servers" / "demo" / "server.py").write_text("x", encoding="utf-8")
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, tmp_path)
     store.record_connect_error("demo", "Connection closed — stderr: boom", tmp_path)
 
     class Report:

@@ -67,8 +67,10 @@ If the server dies during **Check it**, the report shows the exit or transport e
 stderr (secrets redacted), and the same line goes to the brain's log. If it starts for the check but fails later,
 `/api/tools` and the Tools page show the connection error the tool layer recorded (`[tools] <name>: connect failed:
 …` in the log too). The brain also saves that redacted message to `data/builder_errors.json`, so `hearthside check`
-shows a **builder servers** row with how many are enabled and a warning line with the last start failure; approving
-a new version, disabling or deleting the server clears it.
+shows a **builder servers** row with how many are enabled and a warning line with the last start failure. Approving
+a new version, disabling or deleting the server clears it, and an entry whose folder or `mcp_servers.json` entry is
+gone is pruned automatically (on the next listing or recorded failure), so the file never keeps a server that no
+longer exists.
 
 ### From chat
 

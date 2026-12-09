@@ -246,6 +246,7 @@ def delete(name, origin, root=None) -> None:
 
 def list_servers(root=None) -> list:
     """Every folder under servers/ this builder owns, freshest first, statuses already refreshed."""
+    prune_connect_errors(root)            # a server deleted outside the page leaves no stale start error behind
     out = []
     base = servers_root(root)
     if not base.is_dir():
@@ -410,33 +411,79 @@ def connect_errors_path(root=None) -> Path:
     return Path(root or ROOT) / "data" / "builder_errors.json"
 
 
+def _live_connect_errors(doc, root=None) -> dict:
+    """The remembered failures whose server still exists: its folder is there and it is still registered.
+
+    An unreadable mcp_servers.json is not proof a server is gone, so only the folders decide in that case."""
+    try:
+        registered = config.load_mcp_servers(root)
+        registered = registered if isinstance(registered, dict) else {}
+    except (OSError, ValueError):
+        registered = None
+    base = servers_root(root)
+    kept = {}
+    for name, rec in (doc if isinstance(doc, dict) else {}).items():
+        if not NAME.fullmatch(str(name)) or not isinstance(rec, dict):
+            continue
+        if not (base / str(name)).is_dir():
+            continue
+        if registered is not None and name not in registered:
+            continue
+        kept[name] = rec
+    return kept
+
+
+def prune_connect_errors(root=None) -> dict:
+    """Forget the failures of servers that no longer exist (folder deleted, or entry removed from the config).
+
+    Run whenever the builder lists its servers and whenever a failure is recorded, so a folder deleted outside
+    the page never leaves a stale line in `hearthside check`. The file is removed once it holds nothing."""
+    path = connect_errors_path(root)
+    doc = _read_json(path)
+    if not isinstance(doc, dict):
+        return {}
+    kept = _live_connect_errors(doc, root)
+    if kept != doc:
+        try:
+            if kept:
+                _write_json(path, kept)
+            else:
+                path.unlink()
+        except OSError:
+            pass                       # a stale report is not worth failing anything over
+    return kept
+
+
 def record_connect_error(name, error, root=None) -> None:
     """Remember (or clear, with error=None) the last start failure of a builder server.
 
     data/ is git-ignored and read by the launcher's pre-flight, which runs in another process. The message is
     redacted here too, so a server that prints a key in its traceback never writes it to disk."""
     path = connect_errors_path(root)
-    doc = _read_json(path)
-    doc = doc if isinstance(doc, dict) else {}
+    doc = _live_connect_errors(_read_json(path), root)
+    before = dict(doc)
     if error:
         doc[str(name)] = {"error": redact(str(error))[:600], "at": _now()}
-    elif str(name) in doc:
-        doc.pop(str(name))
     else:
+        doc.pop(str(name), None)
+    if doc == before:
         return
     try:
-        _write_json(path, doc)
+        if doc:
+            _write_json(path, doc)
+        elif path.exists():
+            path.unlink()
     except OSError:
         pass                       # a report is not worth failing a turn over
 
 
 def last_connect_errors(root=None) -> dict:
-    """{name: {error, at}} of builder servers whose last start failed ({} when nothing is known)."""
-    doc = _read_json(connect_errors_path(root))
-    if not isinstance(doc, dict):
-        return {}
+    """{name: {error, at}} of builder servers whose last start failed ({} when nothing is known).
+
+    Stale entries are filtered out here too, before any write has pruned the file."""
+    doc = _live_connect_errors(_read_json(connect_errors_path(root)), root)
     return {name: rec for name, rec in doc.items()
-            if isinstance(rec, dict) and isinstance(rec.get("error"), str) and rec["error"]}
+            if isinstance(rec.get("error"), str) and rec["error"]}
 
 
 def scrubbed_env() -> dict:
