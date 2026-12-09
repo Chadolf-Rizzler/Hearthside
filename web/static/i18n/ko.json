@@ -180,6 +180,7 @@
   "use.power.connected_text": "연결됨 · 글과 마이크 준비",
   "use.power.connecting": "연결 중",
   "use.power.disconnect": "연결 끊기",
+  "use.power.evicted": "Hearthside가 다른 탭에서 열렸습니다 — 이 탭은 연결이 끊겼습니다",
   "use.power.listening": "듣는 중",
   "use.power.listening_detail": "마이크가 켜졌습니다 — 그냥 말하세요",
   "use.power.mic_off": "마이크 꺼짐",

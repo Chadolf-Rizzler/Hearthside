@@ -180,6 +180,7 @@
   "use.power.connected_text": "接続済み · 文字とマイクの準備完了",
   "use.power.connecting": "接続中",
   "use.power.disconnect": "切断",
+  "use.power.evicted": "Hearthside は別のタブで開かれました — このタブは切断されました",
   "use.power.listening": "聞いています",
   "use.power.listening_detail": "マイクはオン — 話すだけ",
   "use.power.mic_off": "マイク オフ",

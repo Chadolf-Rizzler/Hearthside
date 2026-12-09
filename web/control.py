@@ -21,8 +21,11 @@ from hearthside.config import BRAIN_URL
 
 router = APIRouter()
 
-# Shared admission gate: `control_in_progress` while a control is applied, `dialog_active` while a session lives.
-_gate = SimpleNamespace(control_in_progress=False, dialog_active=False)
+# Shared admission gate: `control_in_progress` while a control is applied, `dialog` the one live session and `tab`
+# its page's tab id. A second tab takes the dialog over instead of being refused.
+_gate = SimpleNamespace(control_in_progress=False, dialog=None, tab="")
+# One admission at a time: two tabs connecting together must not both be admitted (the second evicts the first).
+_admission = asyncio.Lock()
 
 
 async def _forward_control(request, route, action, allowed_fields, max_body=8192, check_busy=True, timeout=10):
@@ -232,12 +235,28 @@ async def llm_use(request: Request):
 
 
 def _dialog_refusal() -> str:
-    """Why a new dialog cannot open, or "" when it can."""
+    """Why a new dialog cannot open at all, or "" when it can. A second tab is no longer refused: it takes over."""
     if _gate.control_in_progress:
         return "A service control is in progress. Reconnect when it finishes."
-    if _gate.dialog_active:
-        return "Hearthside is open in another tab. Disconnect it first."
     return ""
+
+
+async def _evict(session, same_tab: bool) -> None:
+    """Hand the dialog to a newer tab: tell the old page, close it, and let its own handler clean up.
+
+    `same_tab` is a page reload: the old page is already gone, so it is closed silently. The evicted page stops
+    its microphone and playback and does not reconnect (use/socket.js), so two tabs can never evict each other in
+    a loop. A turn or a memory write it had running is not lost: the brain keeps the turn until its gateway client
+    goes away, and memory jobs are not tied to the page.
+    """
+    try:
+        await session._send({"type": "evicted", "reason": "reload" if same_tab else "other_tab"})
+    except Exception:                     # the old page may already be gone
+        pass
+    try:
+        await session.ws.close(code=4001)
+    except Exception:
+        logger.debug("could not close an evicted dialog", exc_info=True)
 
 
 async def _start_session(ws: WebSocket) -> DialogSession:
@@ -314,16 +333,24 @@ async def _handle_page_message(session, msg):
 
 @router.websocket("/ws/dialog")
 async def ws_dialog(ws: WebSocket):
+    # The page's own tab id (sessionStorage, so a reload keeps it): the same id reconnecting is a reload, not a
+    # second tab, and must not be evicted by its own new connection.
+    tab = (ws.query_params.get("tab") or "").strip()[:64]
     await ws.accept()
     refusal = _dialog_refusal()
     if refusal:
         await ws.send_json({"type": "ai_error", "message": refusal})
         await ws.close(code=1008)
         return
-    _gate.dialog_active = True
     session = None
     try:
-        session = await _start_session(ws)
+        async with _admission:
+            previous, previous_tab = _gate.dialog, _gate.tab
+            if previous is not None:
+                _gate.dialog, _gate.tab = None, ""
+                await _evict(previous, same_tab=bool(tab) and tab == previous_tab)
+            session = await _start_session(ws)
+            _gate.dialog, _gate.tab = session, tab
         while True:
             msg = await ws.receive()
             if msg.get("type") == "websocket.disconnect":
@@ -340,4 +367,5 @@ async def ws_dialog(ws: WebSocket):
     finally:
         if session is not None:
             await _end_session(session)
-        _gate.dialog_active = False
+        if _gate.dialog is session:       # a newer tab may already own the dialog: never clear its gate
+            _gate.dialog, _gate.tab = None, ""

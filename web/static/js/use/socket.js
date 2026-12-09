@@ -6,6 +6,23 @@ import { stopMic } from "./mic.js";
 
   // ── power / socket ──
   let reconnectTimer = null;
+  // A second tab takes the dialog over. The evicted page must not reconnect (two tabs would evict each other in a
+  // loop), and a reload must not evict itself: the tab id lives in sessionStorage, which survives a reload.
+  let evicted = false;
+  const TAB_KEY = "hearthside.tab";
+
+  function tabId() {
+    try {
+      let id = sessionStorage.getItem(TAB_KEY);
+      if (!id) {
+        id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        sessionStorage.setItem(TAB_KEY, id);
+      }
+      return id;
+    } catch (_) {
+      return "";                       // no storage: the server still admits one dialog, it just cannot tell a reload
+    }
+  }
 
   // current turn's id; audio tagged for another turn is dropped (classic-console guard)
 
@@ -54,11 +71,14 @@ export function micMeter(analyser) {
   setPowerUI("Offline", "use.power.offline_detail");
 
   function wsURL() {
-    return (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/dialog";
+    const base = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/dialog";
+    const id = tabId();
+    return id ? base + "?tab=" + encodeURIComponent(id) : base;
   }
 
 export function connect() {
     clearTimeout(reconnectTimer);
+    evicted = false;                    // a deliberate connect takes the dialog back
     shared.wsWanted = true;
     setPowerUI("Connecting", "use.power.opening");
     const socket = shared.ws = new WebSocket(wsURL());
@@ -77,6 +97,11 @@ export function connect() {
       stopMic(true);
       shared.avatar.flush();
       resetEmote();
+      if (evicted) {
+        // Another tab took the dialog: stay offline with a clear message, never reconnect.
+        setPowerUI("Offline", "use.power.evicted");
+        return;
+      }
       setPowerUI("Connecting", "use.power.reconnecting");
       reconnectTimer = setTimeout(connect, 2500);
     };
@@ -86,6 +111,17 @@ export function connect() {
       if (typeof event.data !== "string") return;
       let msg;
       try { msg = JSON.parse(event.data); } catch (_) { return; }
+      if (msg.type === "evicted") {
+        evicted = true;
+        shared.wsWanted = false;
+        clearTimeout(reconnectTimer);
+        stopMic(true);                 // release the microphone here
+        shared.avatar.flush();         // and stop any of her audio still queued in this tab
+        resetEmote();
+        setPowerUI("Offline", "use.power.evicted");
+        socket.close();
+        return;
+      }
       handle(msg);
     };
   }

@@ -180,6 +180,7 @@
   "use.power.connected_text": "connectée · texte et micro prêts",
   "use.power.connecting": "Connexion",
   "use.power.disconnect": "Déconnecter",
+  "use.power.evicted": "Hearthside s'est ouvert dans un autre onglet — celui-ci est déconnecté",
   "use.power.listening": "À l'écoute",
   "use.power.listening_detail": "le micro est actif — parle",
   "use.power.mic_off": "micro coupé",

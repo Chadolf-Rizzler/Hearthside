@@ -180,6 +180,7 @@
   "use.power.connected_text": "connected · text & mic ready",
   "use.power.connecting": "Connecting",
   "use.power.disconnect": "Disconnect",
+  "use.power.evicted": "Hearthside opened in another tab — this one is disconnected",
   "use.power.listening": "Listening",
   "use.power.listening_detail": "mic is live — just talk",
   "use.power.mic_off": "mic off",
