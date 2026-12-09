@@ -15,6 +15,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
+from hearthside.paths import is_asset_metadata
 from web.avatar import asset_response, model_response, versioned_reference
 from tests._gateway_sources import SOURCE
 
@@ -32,6 +33,7 @@ def _namespace(models_dir: Path) -> dict:
     source = SOURCE.read_text(encoding="utf-8")
     namespace = dict(Path=Path, json=json, asyncio=asyncio, Request=Request, HTTPException=HTTPException,
                      logger=logging.getLogger(__name__), AVATAR_MODELS_DIR=models_dir, quote=quote,
+                     is_asset_metadata=is_asset_metadata,
                      voice_adapter=_VoiceAdapter, asset_response=asset_response, model_response=model_response,
                      versioned_reference=versioned_reference)
     for node in ast.parse(source).body:
@@ -140,6 +142,57 @@ def test_no_path_escapes_the_model_folder(tmp_path):
     if links:
         assert client.get("/avatar_models/model/leak.txt").status_code == 403
         assert client.get("/avatar_models/model/leak/secret.txt").status_code == 403
+
+
+def test_macos_zip_metadata_is_not_taken_for_the_model(tmp_path):
+    """A model copied from a Finder ZIP carries ._ AppleDouble files and a __MACOSX folder. They must be ignored:
+    the old discovery sorted ._Monika.model3.json first and served its bytes as the model."""
+    models = tmp_path / "model"
+    _write_model(models)
+    (models / "._Monika.model3.json").write_bytes(b"\x00\x05\x16\x07not json")
+    (models / "__MACOSX" / "Monika").mkdir(parents=True)
+    (models / "__MACOSX" / "Monika" / "._Monika.model3.json").write_bytes(b"not json")
+    (models / "__MACOSX" / "Monika" / "casual_happy.0.motion3.json").write_text("{}", encoding="utf-8")
+    client = TestClient(_app(models))
+    listed = client.get("/api/avatar/models").json()["models"]
+    assert [m["id"] for m in listed] == ["model"]                 # __MACOSX is not a model she can wear
+    manifest = client.get(listed[0]["model3_url"])
+    assert manifest.status_code == 200
+    assert "FileReferences" in manifest.json()                     # ._Monika.model3.json is not served as the model
+    motions = client.get(listed[0]["motions_url"]).json()
+    assert motions and all("__MACOSX" not in m["path"] and "/._" not in m["path"] for m in motions), motions
+
+
+def test_macos_metadata_is_not_injected_as_a_motion_or_expression(tmp_path):
+    models = tmp_path / "model"
+    models.mkdir()
+    (models / "Monika.model3.json").write_text('{"FileReferences": {}}', encoding="utf-8")
+    (models / "idle.motion3.json").write_text("{}", encoding="utf-8")
+    (models / "smile.exp3.json").write_text("{}", encoding="utf-8")
+    (models / "__MACOSX").mkdir()
+    (models / "__MACOSX" / "._idle.motion3.json").write_text("{}", encoding="utf-8")
+    (models / "__MACOSX" / "._smile.exp3.json").write_text("{}", encoding="utf-8")
+    client = TestClient(_app(models))
+    listed = client.get("/api/avatar/models").json()["models"]
+    refs = client.get(listed[0]["model3_url"]).json()["FileReferences"]
+    files = [m["File"] for m in refs["Motions"]["Idle"]] + [e["File"] for e in refs.get("Expressions", [])]
+    assert files and all("__MACOSX" not in f for f in files), files
+
+
+def test_the_check_does_not_report_macos_metadata_as_the_model(tmp_path, monkeypatch):
+    from hearthside import config as state
+    from hearthside import service
+
+    models = tmp_path / "model"
+    _write_model(models)
+    (models / "._AAA.model3.json").write_text("not json", encoding="utf-8")   # sorts before Monika
+    (models / "__MACOSX").mkdir()
+    (models / "__MACOSX" / "._Other.model3.json").write_text("not json", encoding="utf-8")
+    (models / "__MACOSX" / "junk.motion3.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(state, "AVATAR_MODELS", models)
+    level, detail = service.live2d_models()
+    assert level == "ok"
+    assert "Monika.model3.json" in detail and "1 motions" in detail, detail
 
 
 def test_the_missing_model_message_says_where_the_files_go(tmp_path, monkeypatch):

@@ -14,6 +14,11 @@ AVATAR_MODELS_DIR = MODELS_DIR         # what the registry reads: this folder fi
 VOICES_DIR = DATA_DIR / "voice"        # her voice pack: character.json and references/, directly in it
 SFX_DIR = DATA_DIR / "sfx"
 
+def is_asset_metadata(path: Path) -> bool:
+    """macOS metadata that sits next to a model copied from a Finder ZIP: ._ AppleDouble files and __MACOSX."""
+    return path.name.startswith("._") or "__MACOSX" in path.parts
+
+
 WEB_DIR = ROOT / "web" / "static"
 PERSONA_DIR = ROOT / "brain" / "persona"
 VENDOR_DIR = ROOT / "vendor"
