@@ -139,6 +139,32 @@
           <button type="button" class="u-btn" id="tgTest" data-i18n="use.tg.test">Send test message</button>
         </div>
         <p class="card-hint" id="tgStatus" role="status"></p>
+        <div class="u-section-h" data-i18n="builder.section">My tools</div>
+        <p class="card-hint" data-i18n="builder.hint">Describe a small tool and Hearthside writes the MCP server for it. It stays a draft — not registered, not running — until you read the code and approve it.</p>
+        <label class="u-field"><span data-i18n="builder.desc_label">What should it do?</span>
+          <input type="text" id="builderDesc" maxlength="600" autocomplete="off" placeholder="e.g. convert between units and currencies offline" data-i18n-placeholder="builder.desc_placeholder"></label>
+        <label class="u-field"><span data-i18n="builder.name_label">Name</span>
+          <input type="text" id="builderName" maxlength="40" autocomplete="off" placeholder="e.g. unit-converter" data-i18n-placeholder="builder.name_placeholder"></label>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="builderCreate" data-i18n="builder.create">Create draft</button>
+        </div>
+        <p class="card-hint" id="builderStatusLine" role="status"></p>
+        <div id="builderList"></div>
+        <details class="u-details" id="builderReview" hidden>
+          <summary id="builderReviewTitle"></summary>
+          <p class="card-hint" id="builderReviewNote"></p>
+          <p class="card-hint" id="builderWarnings" role="status"></p>
+          <label class="u-field"><span data-i18n="builder.code">server.py (you can edit it)</span>
+            <textarea id="builderCode" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px;resize:vertical"></textarea></label>
+          <div class="u-inline" style="margin-bottom:10px">
+            <button type="button" class="u-btn" id="builderSave" data-i18n="builder.save">Save changes</button>
+            <button type="button" class="u-btn" id="builderCheck" data-i18n="builder.validate">Check it</button>
+            <button type="button" class="u-btn" id="builderApprove" data-i18n="builder.approve">Approve</button>
+            <button type="button" class="u-btn" id="builderDisable" data-i18n="builder.disable">Disable</button>
+            <button type="button" class="u-btn" id="builderDelete" data-i18n="builder.delete">Delete</button>
+          </div>
+          <p class="card-hint" data-i18n="builder.not_sandbox">Not a sandbox: approved code runs with your own user permissions. Reading the code is the real check.</p>
+        </details>
         <details class="u-details">
           <summary data-i18n="use.set.advanced">Advanced: cue &amp; context injection</summary>
           <label class="u-field"><span data-i18n="use.set.cue_label">Deep cue (she reacts without you speaking)</span>
