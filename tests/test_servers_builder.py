@@ -289,6 +289,45 @@ def test_the_tool_layer_honours_the_scrub_flag(monkeypatch):
     assert env.get("PATH")            # what the interpreter needs, and the check already had
 
 
+def test_the_last_connect_error_is_recorded_cleared_and_redacted(root, monkeypatch):
+    monkeypatch.setenv("HERMES_API_KEY", "hermes-secret-value")
+    store.record_connect_error("demo", "Connection closed — stderr: boom (key=hermes-secret-value)", root)
+    record = store.last_connect_errors(root)["demo"]
+    assert "boom" in record["error"] and record["at"]
+    assert "hermes-secret-value" not in (root / "data" / "builder_errors.json").read_text(encoding="utf-8")
+    store.record_connect_error("demo", None, root)
+    assert store.last_connect_errors(root) == {}
+
+
+def test_the_hub_remembers_only_builder_failures_for_the_preflight(monkeypatch, tmp_path):
+    from tools import hub
+    monkeypatch.setattr(hub, "_HEARTHSIDE", tmp_path)
+    hub._remember_connect("demo", {"scrub": True}, "Connection closed — stderr: boom")
+    assert "boom" in store.last_connect_errors(tmp_path)["demo"]["error"]
+    hub._remember_connect("demo", {"scrub": False}, "ignored")
+    assert "ignored" not in store.last_connect_errors(tmp_path)["demo"]["error"]
+    hub._remember_connect("demo", {"scrub": True}, None)
+    assert store.last_connect_errors(tmp_path) == {}
+
+
+def test_the_preflight_shows_the_last_builder_start_error(tmp_path):
+    from hearthside import preflight
+    (tmp_path / "servers" / "demo").mkdir(parents=True)
+    (tmp_path / "servers" / "demo" / "server.py").write_text("x", encoding="utf-8")
+    store.record_connect_error("demo", "Connection closed — stderr: boom", tmp_path)
+
+    class Report:
+        rows = []
+
+        def add(self, *row):
+            self.rows.append(row)
+
+    report = Report()
+    preflight.builder_rows(report, {"mcpServers": {"demo": {"enabled": True, "scrub": True}}}, tmp_path)
+    assert ("ok", "builder servers", "1 enabled (demo)") in report.rows
+    assert any(row[0] == "warn" and "boom" in row[2] for row in report.rows), report.rows
+
+
 def test_the_hub_launches_a_builder_entry_with_resolved_paths(monkeypatch):
     """The hub and the check resolve the same entry the same way (QA: Connection closed after approval)."""
     from tools import hub

@@ -200,11 +200,15 @@ class _Hub:
 
     def connect(self, name, cfg, timeout=25):
         try:
-            return self._run(self._connect_async(name, cfg), timeout)
+            tools = self._run(self._connect_async(name, cfg), timeout)
         except BaseException as error:  # includes concurrent.futures.TimeoutError
-            self.status[name] = {"connected": False, "error": str(error)[:300], "at": time.time()}
+            message = str(error)[:300]
+            self.status[name] = {"connected": False, "error": message, "at": time.time()}
             self.tools.pop(name, None)
-            raise RuntimeError(str(error)) from None
+            _remember_connect(name, cfg, message)
+            raise RuntimeError(message) from None
+        _remember_connect(name, cfg, None)
+        return tools
 
     def disconnect(self, name, timeout=10):
         try:
@@ -243,6 +247,17 @@ def _server_env(name: str, cfg: dict) -> dict:
         from servers_builder import store
         return {**store.scrubbed_env(), **own}   # the minimum an interpreter needs, none of her secrets
     return {**os.environ, "PYTHONIOENCODING": "utf-8", **own}
+
+
+def _remember_connect(name: str, cfg: dict, error) -> None:
+    """Persist (or clear, with error=None) a builder server's last start failure, for `hearthside check`."""
+    if not cfg.get("scrub"):
+        return
+    try:
+        from servers_builder import store
+        store.record_connect_error(name, error, _HEARTHSIDE)
+    except Exception:
+        logging.getLogger(__name__).debug("could not record the builder start failure for %s", name, exc_info=True)
 
 
 def _active_tools(cfg):

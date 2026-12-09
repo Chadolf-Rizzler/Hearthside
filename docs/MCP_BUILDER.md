@@ -66,7 +66,9 @@ were recorded. Approving a new version of an already registered server rewrites 
 If the server dies during **Check it**, the report shows the exit or transport error plus the tail of the child's
 stderr (secrets redacted), and the same line goes to the brain's log. If it starts for the check but fails later,
 `/api/tools` and the Tools page show the connection error the tool layer recorded (`[tools] <name>: connect failed:
-…` in the log too), and `hearthside check` adds a **builder servers** row with how many are enabled.
+…` in the log too). The brain also saves that redacted message to `data/builder_errors.json`, so `hearthside check`
+shows a **builder servers** row with how many are enabled and a warning line with the last start failure; approving
+a new version, disabling or deleting the server clears it.
 
 ### From chat
 

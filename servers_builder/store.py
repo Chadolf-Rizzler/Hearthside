@@ -405,6 +405,40 @@ def child_output(handle, limit=1200) -> str:
     return redact(str(text).strip())[-limit:]
 
 
+# ── why a builder server last failed to start: written by the brain, read by `hearthside check` ──
+def connect_errors_path(root=None) -> Path:
+    return Path(root or ROOT) / "data" / "builder_errors.json"
+
+
+def record_connect_error(name, error, root=None) -> None:
+    """Remember (or clear, with error=None) the last start failure of a builder server.
+
+    data/ is git-ignored and read by the launcher's pre-flight, which runs in another process. The message is
+    redacted here too, so a server that prints a key in its traceback never writes it to disk."""
+    path = connect_errors_path(root)
+    doc = _read_json(path)
+    doc = doc if isinstance(doc, dict) else {}
+    if error:
+        doc[str(name)] = {"error": redact(str(error))[:600], "at": _now()}
+    elif str(name) in doc:
+        doc.pop(str(name))
+    else:
+        return
+    try:
+        _write_json(path, doc)
+    except OSError:
+        pass                       # a report is not worth failing a turn over
+
+
+def last_connect_errors(root=None) -> dict:
+    """{name: {error, at}} of builder servers whose last start failed ({} when nothing is known)."""
+    doc = _read_json(connect_errors_path(root))
+    if not isinstance(doc, dict):
+        return {}
+    return {name: rec for name, rec in doc.items()
+            if isinstance(rec, dict) and isinstance(rec.get("error"), str) and rec["error"]}
+
+
 def scrubbed_env() -> dict:
     """A server subprocess's environment: the minimum a Python process needs, and none of Hearthside's secrets.
 
