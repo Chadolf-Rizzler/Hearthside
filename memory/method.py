@@ -48,6 +48,12 @@ class EvidenceMemory(MemoryMethod):
         self._newer = defaultdict(set)
         self._ambiguous_replacements = defaultdict(set)
         self._build_corrections()
+        # A retracted fact also withdraws the claims it supersedes: they are never asserted again.
+        self._forgotten = set()
+        for fact in self.fact_items:
+            if self._retracted(fact):
+                self._forgotten.add(fact["id"])
+                self._forgotten.update(self._older[fact["id"]])
 
     def _normalise_records(self, records):
         facts = super()._normalise_records(records)
@@ -159,6 +165,23 @@ class EvidenceMemory(MemoryMethod):
     def _quoted(text):
         return '"' + _text(text) + '"'
 
+    @staticmethod
+    def _retracted(fact) -> bool:
+        """He asked her to forget this: it may never be retrieved or asserted as a fact again."""
+        return _kind(fact.get("status", "active")) == "retracted"
+
+    def _is_forgotten(self, fact) -> bool:
+        """Retracted itself, or withdrawn by a retraction that superseded it."""
+        return fact["id"] in self._forgotten or self._retracted(fact)
+
+    @staticmethod
+    def _forget_note(fact) -> str:
+        """The only trace a retracted claim may leave: the forget request itself, never the forgotten value."""
+        topic = next((_text(entity) for entity in fact.get("entities") or [] if _text(entity)), "")
+        topic = topic or _text(fact.get("subject")) or "this"
+        return (f"(He asked me to forget what he once said about {topic}; it is not something I know now, "
+                "and I never bring it up as a fact.)")
+
     def _state_note(self, fact, lang):
         if self._newer[fact["id"]]:
             return " (later corrected; the current version follows)"
@@ -199,10 +222,14 @@ class EvidenceMemory(MemoryMethod):
     def _fact_packet(self, seed, historical, now=None, user_name="User", lang="en"):
         ids = self._evidence_ids(seed["id"])
         facts = [self._fact_by_id[i] for i in ids]
+        # A retracted claim is not evidence: it never appears as a fact, only as the forget request.
+        forgotten = [fact for fact in facts if self._is_forgotten(fact)]
+        facts = [fact for fact in facts if not self._is_forgotten(fact)]
         # Chronological, so a corrected claim is always followed by its correction.
         facts.sort(key=lambda item: (self._order(item), item["id"]))
         sources = list(dict.fromkeys(i for fact in facts for i in fact["source_ids"]))
         lines = [line for fact in facts for line in self._fact_lines(fact, now, user_name, lang)]
+        lines.extend(dict.fromkeys(self._forget_note(fact) for fact in forgotten))
         return {"id": seed["id"], "member_ids": [f["id"] for f in facts],
                 "kind": "quoted_fact_evidence", "date": seed.get("date", ""),
                 "source_ids": sources, "text": "\n".join(lines)}
@@ -248,14 +275,21 @@ class EvidenceMemory(MemoryMethod):
         # its corrective evidence with it even if the query names only old data.
         correction_ids = set()
         for fact in self.fact_items:
+            if self._is_forgotten(fact):
+                continue      # a forgotten claim never comes back with its event
             if event["id"] in fact["source_ids"] and (self._newer[fact["id"]]
                                                       or self._ambiguous_replacements[fact["id"]]):
                 correction_ids.update(self._evidence_ids(fact["id"]))
         sources = [event["id"]]
         for ident in sorted(correction_ids, key=lambda i: (self._order(self._fact_by_id[i]), i)):
             fact = self._fact_by_id[ident]
+            if self._is_forgotten(fact):
+                continue
             lines.extend(self._fact_lines(fact, now, user_name, lang))
             sources.extend(fact["source_ids"])
+        notes = [self._forget_note(fact) for fact in self.fact_items
+                 if event["id"] in fact["source_ids"] and self._is_forgotten(fact)]
+        lines.extend(dict.fromkeys(notes))
         return dict(event_item, text="\n".join(lines), source_ids=list(dict.fromkeys(sources)),
                     member_ids=[event["id"], *sorted(correction_ids)])
 
@@ -316,7 +350,7 @@ class EvidenceMemory(MemoryMethod):
         historical = bool(_HISTORICAL.search(query))
         fact_packets, seen = [], set()
         for fact, _ in self._rank(self.fact_items, query, hybrid=True) if fact_limit else ():
-            if fact["id"] in seen:
+            if fact["id"] in seen or self._is_forgotten(fact):
                 continue
             packet = self._fact_packet(fact, historical, now, user_name, lang)
             seen.update(packet["member_ids"])

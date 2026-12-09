@@ -96,6 +96,35 @@ FACTS = [
 ]
 
 
+def test_a_retracted_claim_is_never_asserted_again():
+    """"Forget what I said about X": the claim is not a fact any more; only the forget request remains."""
+    event = _event("live-e7", "2026-09-26 15:00:00",
+                   "Actually, forget what I said about the jazz phase.", "Fine, forgotten.")
+    fact = _fact("f7", event, "user", "likes", "jazz", "The user likes jazz.",
+                 "forget what I said about the jazz phase", status="retracted")
+    model = build_new(events=EVENTS + [event], facts=FACTS + [fact])
+    result, _missing = call_retrieve(model, "jazz", 4000, now="2026-09-26 16:00:00")
+    text = result["text"]
+    assert "(gist: The user likes jazz." not in text, text       # never quoted back as a fact
+    assert "asked me to forget what he once said about jazz" in text, text   # metadata only
+
+
+def test_a_retraction_withdraws_the_claim_it_supersedes():
+    """The writer's retracted fact supersedes the claim: the old claim must not come back with its event either."""
+    event = _event("live-e8", "2026-09-26 17:00:00",
+                   "Forget what I said about my commute; it is not true any more.", "Understood.")
+    claim = _fact("f8", E["live-e1"], "user", "lives_by", "ferry terminal",
+                  "The user lives by the ferry terminal.", "right by the ferry terminal")
+    retraction = _fact("f9", event, "user", "lives_by", "withdrawn",
+                       "The user withdrew the ferry terminal claim.",
+                       "Forget what I said about my commute", status="retracted", supersedes=["f8"])
+    model = build_new(events=EVENTS + [event], facts=FACTS + [claim, retraction])
+    result, _missing = call_retrieve(model, "ferry terminal", 4000, now="2026-09-26 18:00:00")
+    text = result["text"]
+    assert "(gist: The user lives by the ferry terminal." not in text, text
+    assert "asked me to forget what he once said about" in text, text
+
+
 def vectors_for(events, facts, queries=()):
     return {"documents": {x["id"]: list(UNIT) for x in list(events) + list(facts)},
             "queries": {q: list(UNIT) for q in queries}}

@@ -36,6 +36,12 @@ class TemplateCheckTests(unittest.TestCase):
         self.assertEqual(problems, {}, "contract --check-templates problems:\n" + "\n".join(
             f"{name}: {p}" for name, ps in problems.items() for p in ps))
 
+    def test_the_memory_time_rule_forbids_inventing_a_morning(self):
+        """The perceived phrases are relative; the prompt must forbid turning one into a day or a time of day."""
+        text = read("deep.txt")
+        self.assertIn('I never turn "a few hours ago" into "this morning"', text)
+        self.assertIn("if no line says when, I say I don't remember when", text)
+
     def test_each_placeholder_appears_once(self):
         for kind, name in FILES.items():
             text = read(name)
