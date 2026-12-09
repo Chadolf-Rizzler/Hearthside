@@ -20,7 +20,7 @@ from hearthside import config as her_config
 from hearthside import console
 from messengers.brain import BrainLink
 from messengers.telegram import api as telegram_api
-from tests.test_messengers import channel, update
+from tests.test_messengers import channel
 from tests.test_turn_channels import DEEP, SURFACE, FakeCtx, FakeSocket
 
 
