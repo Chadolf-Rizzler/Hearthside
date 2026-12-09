@@ -295,7 +295,15 @@ def register(name, root=None) -> dict:
         raise ValueError(f"{name!r} is not approved: only an approved server may be registered.")
     registered = config.load_mcp_servers(root) or {}
     if name in registered:
-        return registered[name]          # re-approving an edited server keeps its entry as it is (still off)
+        # A new approved version is a new thing to run: the entry goes back to off, and switching it on again is
+        # the user's own gesture (the page never enables a server on its own).
+        entry = dict(registered[name]) if isinstance(registered[name], dict) else registration_entry(name, root)
+        if entry.get("enabled"):
+            entry["enabled"] = False
+            registered[name] = entry
+            config.write_mcp_servers(registered, root)
+            _invalidate_tools_config()
+        return entry
     entry = registration_entry(name, root)
     registered[name] = entry
     config.write_mcp_servers(registered, root)

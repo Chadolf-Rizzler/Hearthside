@@ -200,6 +200,24 @@ def test_approval_registers_the_server_switched_off(root):
     assert servers["demo"]["scrub"] is True          # the runtime honors this: no inherited environment
 
 
+def test_re_approving_a_new_version_switches_the_entry_off_again(root):
+    """A new approved version is a new thing to run: the entry goes back off, and the user switches it on."""
+    drafted(root)
+    service.approve("demo", root=root, connector=fake_connector())
+    path = root / "config" / "mcp_servers.json"
+    servers = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]
+    servers["demo"]["enabled"] = True                 # the user had switched it on
+    path.write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+
+    service.save("demo", {"server.py": GOOD_SRC + "\n# a second version\n"}, origin="ui", root=root)
+    assert store.refresh("demo", root)["status"] == "draft"
+    service.approve("demo", root=root, connector=fake_connector())
+
+    servers = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]
+    assert servers["demo"]["enabled"] is False
+    assert servers["demo"]["scrub"] is True
+
+
 def test_disable_and_delete_also_clean_the_config_entry(root):
     drafted(root)
     service.approve("demo", root=root, connector=fake_connector())
