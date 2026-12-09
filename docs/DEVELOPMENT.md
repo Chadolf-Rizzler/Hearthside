@@ -12,7 +12,10 @@ configures ruff (line length 130, target Python 3.11, pyflakes rules `F`, exclud
 | `brain/` | Flask + Socket.IO app, handlers, the turn pipeline, the four model roles, reflection, persona routes, prompts, live state |
 | `contract/` | Markers, emotion and sound-effect vocabulary, parsers, prompt-template contract and its self-check |
 | `memory/` | Evidence memory (jobs, snapshot, vectors, recall) and the bge-m3 embedding server |
-| `tools/` | MCP client, the post-speech clerk, job polling, relay turns, `/api/tools*` routes |
+| `tools/` | MCP client, the post-speech clerk, job polling, relay turns, `/api/tools*` routes, `builtin.py` (the brain's own tools) |
+| `scheduler/` | Reminders: config, store, recurrence, delivery routing, the reminder tools, `/api/scheduler*` routes, its pre-flight row |
+| `knowledge/` | Document base: config, extraction + OCR, store and vectors, retrieval, the indexer service |
+| `servers_builder/` | "My tools": names, manifest and hashes, prompt, validation, the actions |
 | `servers/hermes/` | MCP stdio bridge exposing Hermes as `ask`/`status`/`answer`/`stop`/`health` |
 | `messengers/` | Telegram channel, the service and its status server |
 | `voice/` | Gateway-side speech pipeline (VAD, ASR, sentence splitting, TTS client) and `voice/voice_server/` (Fish Speech) |
@@ -33,20 +36,33 @@ python -m pytest tests -q --ignore=tests/browser
 ruff check .
 python tests/check_i18n.py
 python -m contract --check-templates brain/persona
+python tests/smoke.py
 ```
 
-All four are green on this branch. They need no GPU, no model, no network and no `config/settings.json`; the suite
+All five are green on this branch. They need no GPU, no model, no network and no `config/settings.json`; the suite
 mocks model calls and uses temp folders.
+
+`tests/smoke.py` now terminates: every `__main__` module is imported with the `main()` it calls at import time
+stubbed for the duration of the import, so an entry point's own imports are checked and no port is opened. It exits
+0 only when every check (imports, templates, parsers, prompt, language) passes.
 
 Additional tools:
 
 - `python -m contract --vocab` prints the emotion vocabulary; `python -m contract` prints the contract version, the
   number of emotions and the sound-effect names.
-- `python tests/smoke.py` is a manual import/parser/prompt smoke run (no model, no GPU, no network). It imports
-  every module of the repository, so an import-time side effect in any of them is reported as a failure.
+- Test files for the newer layers: `tests/test_scheduler.py`, `tests/test_knowledge.py`, `tests/test_servers_builder.py`,
+  `tests/test_gateway_builder.py` (the gateway proxies, lifted by AST so torch is not imported).
 - `tests/browser/` holds the Playwright checks for the page. They need Node.js 24 and pnpm:
   `pnpm --dir tests/browser install --frozen-lockfile`, then `pnpm --dir tests/browser exec playwright install chromium`,
   then `pnpm --dir tests/browser test`. They start no server; APIs and sockets are fixtures.
+
+## Adding a document format or a built-in tool
+
+- **A document format** is one extractor in `knowledge/extract.py` plus its extension in the accepted list; the
+  chunking, collections and the index do not change. Add a test to `tests/test_knowledge.py`.
+- **A built-in tool** is a provider object (`name`, `tool_defs()`, `call(tool, arguments)`, optionally
+  `describe(third)`) registered with `tools.builtin.register()` from its feature's registration hook. The clerk picks it
+  up automatically, with or without an MCP server enabled. `scheduler/provider.py` is the reference.
 
 ## Changing shared behaviour
 

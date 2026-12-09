@@ -32,7 +32,7 @@ Everything below was observed in this repository, not guessed. Nothing here is a
 
 8. **`pytest`, `pytest-subtests` and `ruff` are not in `requirements.txt`.** They are development tools installed by
    hand; a fresh machine cannot run the quality gate from the installers alone.
-9. **No CI configuration is committed.** The four checks are run manually.
+9. **No CI configuration is committed.** The five checks (`pytest`, `ruff`, `check_i18n`, the template check, `tests/smoke.py`) are run manually.
 10. **The browser tests are excluded from the default gate** and need Node.js 24 + pnpm + Playwright + Chromium. They
     are not run by the installers.
 
@@ -46,31 +46,42 @@ Everything below was observed in this repository, not guessed. Nothing here is a
 13. **The local API has no authentication.** Everything relies on loopback binding plus an origin/header guard for
     browser writes. Requests without an `Origin` are allowed by design. If you expose the page beyond localhost (for
     example through Tailscale), you are also exposing full control.
-14. **The interface dictionaries still contain `zh` and `yue`** even though the supported UI languages are `en`, `fr`,
-    `ja` and `ko`; `tests/check_i18n.py` checks every dictionary present, so removing them touches the gate. Another
-    change is responsible for that removal.
+14. **The builder's chat hook is exposed but nothing calls it.** `ctx.mcp_builder_draft` is set by
+    `register_builder`, but the turn loop does not use it: a tool server can only be created from Settings → My tools
+    today. A drafted server is useless until a human reads the code and approves it anyway.
 15. **Two interface tabs cannot share a conversation.** A second tab gets "Hearthside is open in another tab", and
     service controls are refused while a turn or a memory write runs ("Wait for … to finish … or press Unlock").
 16. **Voice and avatar need local assets.** Empty `data/voice/` or `data/model/` produce a silent voice and an empty
     stage with a placeholder, not an error.
-17. **Memory rendering has a fixed set of label languages.** `memory_language` only accepts the renderer's built-in
-    sets; anything else falls back to English, while the reply language follows `app.user_language`.
+17. **The memory block is rendered in English for every language.** `memory_language` is fixed to `en` (the flat
+    label sets), while the reply language follows `app.user_language` and the documents may be in any language.
+18. **Document OCR covers PDFs only.** A page with no text layer is read with poppler + tesseract when both are
+    installed, but an image (`.jpg`, `.png`) is not an accepted format: save it as a PDF first.
+19. **The reminder panel, the documents panel and My tools were not inspected in a browser here.** No Chrome was
+    available; their ids, i18n keys and route guards are covered by the suite, but layout, mobile width and the four
+    language switches need a human look.
 
 ## Licensing
 
-18. **No license has been chosen.** The repository contains `LICENSE.TODO`, not a `LICENSE`.
-19. **The voice weights are non-commercial.** Fish Speech 1.5 weights are CC-BY-NC-SA-4.0, so a build that uses them
+20. **No license has been chosen.** The repository contains `LICENSE.TODO`, not a `LICENSE`.
+21. **The voice weights are non-commercial.** Fish Speech 1.5 weights are CC-BY-NC-SA-4.0, so a build that uses them
     cannot be used or sold commercially without Fish Audio's permission.
-20. **Live2D Cubism Core is proprietary.** `web/static/js/vendor/live2dcubismcore.min.js` is under Live2D's own
+22. **Live2D Cubism Core is proprietary.** `web/static/js/vendor/live2dcubismcore.min.js` is under Live2D's own
     agreement, whose redistribution conditions must be checked.
-21. **`silero-vad`'s license is ambiguous in practice.** Its repository says MIT; some package metadata has shown
+23. **`silero-vad`'s license is ambiguous in practice.** Its repository says MIT; some package metadata has shown
     CC BY-NC 4.0. Verify the version you install.
 
 ## Unverified
 
-22. **The Fish Speech ABI is pinned to tag `v1.5.0`** (commit `7902e408…`) and its weights to revision `275a984d…`.
+24. **The Fish Speech ABI is pinned to tag `v1.5.0`** (commit `7902e408…`) and its weights to revision `275a984d…`.
     Upgrading the engine is untested and would change the license.
-23. **Provider-specific model quirks** (EU endpoints, models that reject `chat_template_kwargs`, servers that answer
+25. **Provider-specific model quirks** (EU endpoints, models that reject `chat_template_kwargs`, servers that answer
     without usage data) are handled defensively but not tested against every provider.
-24. **CPU-only operation is supported but slow** and has not been benchmarked here; the documented CPU defaults come
+26. **CPU-only operation is supported but slow** and has not been benchmarked here; the documented CPU defaults come
     from the code, not from a measured run.
+27. **bge-m3 latency on the CPU is unmeasured.** The retrieval numbers in [RAG.md](RAG.md) come from a deterministic
+    fake embedder; the real 768-dimension model was not available in the integration environment.
+28. **"My tools" has no pre-flight row.** `hearthside check` does not enumerate the servers the builder registered;
+    their state is in Settings → My tools and in `config/mcp_servers.json`.
+29. **A generated server is not sandboxed.** See [MCP_BUILDER.md](MCP_BUILDER.md) and [SECURITY.md](SECURITY.md):
+    approving code is running code, with your own permissions.

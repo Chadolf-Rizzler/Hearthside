@@ -37,6 +37,7 @@ the Hugging Face cache or `vendor/` at setup time, not committed.
 | sentence-transformers | Apache-2.0 | |
 | transformers | Apache-2.0 | |
 | huggingface_hub | Apache-2.0 | |
+| pypdf | BSD-3-Clause | The document base reads a PDF's text layer with it (pinned `>=4,<7`). License taken from its PyPI metadata (`license_expression`); it was not installed in the integration environment, so the wheel's own `LICENSE` file was not read. |
 
 Python itself is distributed under the PSF License.
 

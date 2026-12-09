@@ -80,6 +80,13 @@ Logs, in `data/logs/`:
 | `text her (telegram)` `no bot token saved` | No token | Settings → Text her. |
 | `text her (telegram)` `no allowed user id yet` | Empty allowlist means nobody | Add your numeric id. |
 | `text her (telegram)` `the messenger service is not in the start plan — restart with hearthside start` | Enabled after the stack started | Restart. |
+| `reminders` `off (settings.json → scheduler)` | Reminders disabled | Nothing to do, or set `scheduler.enabled` to true. |
+| `reminders` `on, nothing set (cap 50, missed after 720 min dropped)` | Clean row | — |
+| `reminders` `could not be checked (...)` | The `scheduler/` package is missing from this copy | Restore it, or run from a complete checkout. |
+| `documents` `knowledge base off (settings.json → knowledge)` | Documents disabled | Enable them in Settings → Her documents, or in `settings.json`. |
+| `documents` `enabled but not indexed yet` (a `--` row) | On, with an empty inbox | Put files in `data/knowledge/inbox/` or upload them, then press Reindex now. |
+| `documents` `OCR is on but poppler/tesseract is missing` | Scanned PDFs cannot be read | Install `poppler-utils` and `tesseract-ocr`, or turn `knowledge.ocr` off. |
+| `documents` `a remote model server is configured but excerpts are off` | Nothing will be retrieved for it | Set `knowledge.send_to_remote_llm` to true only if you accept the excerpts leaving. |
 | `tools` `tool layer off (no settings.json → tools section yet ...)` | Off | Enable it in `settings.json → tools` (or the Tools page) when you want tools. |
 | `agent hermes` `not running, and its start command does not exist` | Hermes is not installed where the config says | Install it, or fix `autostart` in `config/mcp_servers.json`. |
 | `hermes key` `API_SERVER_KEY ... is missing, shorter than 16 characters or a placeholder` | Hermes will never open its API server | Set a long random key in Hermes's `.env`, copy it to `HERMES_API_KEY`. |
@@ -116,6 +123,40 @@ Logs, in `data/logs/`:
 | `profile_mismatch` | Hermes bound the configured session to another install; the bridge falls back to a session named after this host and says so in `health`. |
 | She reports a result nobody produced | The clerk flags it (`fabricated`), she is told to take it back, and a correction turn is queued. Check the tool log for the real job. |
 
+## Reminders
+
+| Symptom | Fix |
+| --- | --- |
+| A reminder never fires | `hearthside check` shows the `reminders` row; if it is off, `scheduler.enabled` is false. The brain must be running: reminders live in its process. |
+| It fires late | A due reminder waits for the next quiet moment while she is speaking; delivery on the stage needs the page connected. |
+| It never arrived while the page was closed | With Text her off, it waits and is delivered at the next connection. With Text her on but `telegram.enabled` off or the allowlist empty, it also waits. |
+| "in 20 minutes" landed on the wrong hour | The reminder stores the local zone it was set in; check `app.timezone`. Times given as words go through the model's clock line. |
+| A reminder set before a restart never came | It is delivered at start-up only when younger than `scheduler.missed_age_minutes` (12 h by default); older ones are listed as missed. |
+| She refuses to add another one | `scheduler.max_active` (50) or `max_creates_per_hour` (20) is reached. |
+
+## Her documents
+
+| Symptom | Fix |
+| --- | --- |
+| She ignores the documents | `knowledge.enabled` off, or nothing indexed yet (Settings → Her documents shows the counts; `hearthside check` has the `documents` row). |
+| Nothing is indexed | Check the inbox path (`data/knowledge/inbox/` by default), the file format (`.txt`, `.md`, `.html`, `.pdf`, source code) and the page's status line for a per-file error. Press Reindex now. |
+| A PDF is skipped | It has no text layer and OCR is off, or poppler/tesseract is missing. `knowledge.ocr` and the `documents` pre-flight row say which. |
+| She answers from an old version | The scan runs every `scan_minutes` (10 by default); press Reindex now. Unchanged files are skipped by design. |
+| A question in another language is ignored | The gate lets a detected French/Japanese/Korean query through to the vectors; when the embedder is down there is nothing left to match on, and lexical retrieval only sees shared words. |
+| Nothing is used with a remote model | `knowledge.send_to_remote_llm` is off by default: the page says so next to the privacy line. |
+| One collection is never cited | Its switch is off (Settings → Her documents). It stays indexed, so turning it back on needs no re-index. |
+
+## My tools
+
+| Symptom | Fix |
+| --- | --- |
+| "Create draft" is disabled | No model is set up: the builder writes with the `deep` role. Configure one in Settings → Models by role. |
+| The check fails | Read the message: a syntax error, or the server started but listed no tools. Fix `server.py` in the page and check again. |
+| "Approve" is refused | The check must pass first; approval also requires the page's own header (use the page, not a script). |
+| The server is approved but does nothing | Approval registers it with `"enabled": false`. Switch the entry on (Settings → Tools / `config/mcp_servers.json`) and ask again. |
+| A new version stopped working | Editing a file drops the server back to `draft`; re-check, re-approve, re-enable. |
+| It cannot start | `scrub: true` gives it a minimal environment: a tool that needs an API key or a variable will not see it. |
+
 ## Telegram
 
 See the table in [MESSENGERS.md](MESSENGERS.md#troubleshooting). The short version: `hearthside check` names the
@@ -125,8 +166,9 @@ ids; the token is never printed.
 ## The page cannot reach the brain
 
 `Hearthside status unavailable`, `Server status is unavailable (is the brain running?)`, `Text her status is
-unavailable`, `Tool status is unavailable` are the gateway telling you the brain's fixed local route did not answer
-within its timeout. Check that the brain is listening on `brain_port` and that `brain.log` has no import error.
+unavailable`, `Tool status is unavailable`, `Reminder status is unavailable (is the brain running?)`, `Documents are
+unavailable (is the brain running?)` and `My tools is unavailable (is the brain running?)` are the gateway telling you
+the brain's fixed local route did not answer within its timeout. Check that the brain is listening on `brain_port` and that `brain.log` has no import error.
 
 ## Nothing above matches
 

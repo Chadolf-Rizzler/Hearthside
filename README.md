@@ -28,9 +28,20 @@ llama.cpp, vLLM, LocalAI, a hosted API if you accept what that sends out — see
   `data/memory/`.
 - **Tools.** An MCP client (stdio or streamable HTTP). After she has spoken, a small "clerk" call turns what she agreed
   to into tool calls, checking the user's own words. Hermes, an optional personal task agent, plugs in as one MCP server.
+  The brain also offers its own built-in tools (today: reminders), so a feature needs no second process.
+- **Reminders.** "In twenty minutes, remind me to drink water", one-shot or repeating, listed and cancelled in
+  Settings. They are delivered in her voice on the stage, else on Telegram, else at the next connection; they survive
+  a restart, and the off period is accounted for at start-up.
+- **Her own documents.** Drop notes, Markdown, PDFs, web pages or source code in an inbox (or upload them from
+  Settings) and she answers from them with the file name, across collections and languages. Hybrid BM25 + bge-m3
+  retrieval, local by default, with one switch before any excerpt may reach a remote model.
+- **My tools.** Describe a small tool in the Settings page and Hearthside writes a FastMCP server under
+  `servers/<name>/`, shows every line for review, checks it, and registers it — switched off — only when you approve.
+  It is not a sandbox; reading the code is the real check. See [docs/MCP_BUILDER.md](docs/MCP_BUILDER.md).
 - **Text her on Telegram.** An optional separate service, long polling only, default deny, text only, same character,
   memory and history as the page.
-- **English, French, Japanese and Korean** interface.
+- **English, French, Japanese and Korean** interface and spoken languages, derived from the dictionaries; see
+  [docs/LANGUAGES.md](docs/LANGUAGES.md).
 
 ## Requirements
 
@@ -107,6 +118,10 @@ server → audio → page and Live2D. The full sequence, the reflection tier and
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, what leaves the machine, prompt injection, hardening |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Layout, tests, adding a language, a persona, a tool server, a channel |
 | [docs/MESSENGERS.md](docs/MESSENGERS.md) | Setting up the Telegram channel |
+| [docs/SCHEDULER.md](docs/SCHEDULER.md) | Reminders: times, repeats, delivery, the page, the limits |
+| [docs/RAG.md](docs/RAG.md) | Documents: formats, collections, retrieval, the remote-model switch |
+| [docs/MCP_BUILDER.md](docs/MCP_BUILDER.md) | "My tools": generating, checking and approving an MCP server |
+| [docs/LANGUAGES.md](docs/LANGUAGES.md) | The four languages, a legacy `zh` setting, adding one |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | What is broken, limited or unverified today |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Dependencies, models and their licenses |
@@ -130,6 +145,11 @@ server → audio → page and Live2D. The full sequence, the reflection tier and
   no message editing.
 - **Tools have no per-tool policy.** Every tool of an enabled MCP server is callable, and the agent's approval requests
   are granted automatically by the brain. Only enable servers you would let an agent use unattended.
+- **A generated tool is not sandboxed.** "My tools" reduces the surface (syntax, AST warnings, a scrubbed environment)
+  but approved code runs with your own permissions. It can only be created from an explicit user action, and approval
+  happens in the page alone.
+- **Documents are off by default.** With a local model server nothing about them leaves the machine; with a remote one,
+  retrieved excerpts are only sent when `knowledge.send_to_remote_llm` is on.
 - **No license yet.** The code ships without a license file; third-party licenses impose real constraints (Fish Speech
   weights are non-commercial, Live2D Cubism Core is proprietary). Read [LICENSE.TODO](LICENSE.TODO).
 - **No Windows installer.** The setup script works, but there is no `.bat`/`.ps1` launcher and no packaged build.

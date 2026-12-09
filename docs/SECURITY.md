@@ -27,7 +27,8 @@ There is no CSRF token, no session, no password and no rate limit on the local A
 
 | Destination | What is sent | When |
 | --- | --- | --- |
-| Your model server (`llm.base_url`) | The full prompt: persona files, recent conversation window, retrieved memory block, the tool list and recent tool results, your message, and the reflection requests; then the model's answers | Every turn, reflection and memory write |
+| Your model server (`llm.base_url`) | The full prompt: persona files, recent conversation window, retrieved memory block, the document excerpts block (only when the knowledge base is on), the tool list and recent tool results, your message, and the reflection requests; then the model's answers | Every turn, reflection and memory write |
+| A **remote** model server, document excerpts only | The excerpts retrieved for this turn, up to `knowledge.budget_chars` characters | Only when `knowledge.enabled` and `knowledge.send_to_remote_llm` are both on; with a loopback server the switch is irrelevant |
 | Telegram (`api.telegram.org`, HTTPS) | The messages you send the bot and her replies; the bot's own `getMe`/`getUpdates`/`sendMessage` calls | Only when Text her is enabled |
 | Hugging Face (`huggingface.co`, or `HF_ENDPOINT`) | Model file downloads; the optional token if you gave one (to `huggingface.co` only) | Setup and first model loads |
 | GitHub | The Fish Speech engine checkout and the Linux ffmpeg build | Setup only |
@@ -65,6 +66,29 @@ This is the highest-risk part of the system.
 Recommendation: enable one server at a time, read `config/mcp_servers.json`, and never enable an agent you would not let
 act unattended. The shipped example has `enabled: false`.
 
+## "My tools": a server Hearthside writes (`servers_builder/`)
+
+Settings → **My tools** turns a description into an MCP server under `servers/<name>/`. Read this as a threat model,
+not a guarantee:
+
+- **It is not a sandbox.** The generated `server.py` runs as a normal subprocess with your own user permissions. Syntax
+  validation and an AST scan (imports of `subprocess`, `socket`, `requests`, use of `eval`/`exec`, writes outside its
+  folder…) produce **warnings**, never blocks: a legitimate tool may need exactly those. **Reading the code is the real
+  security boundary.** The page shows the file verbatim before anything is registered, and approval re-runs the check.
+- **Creation only from an explicit user action.** The service takes an `origin` (`"ui"` from the page's guarded
+  routes, `"user_message"` from a direct message whose quote is checked against your own words). A tool result, a web
+  page, an email or a Hermes report cannot create, change, approve or delete a server, even if it describes one. A
+  request from chat can only produce a draft plus a notice.
+- **Approval is the page's alone.** `store.set_status(..., "approved")` refuses any origin but `"ui"`, and the
+  approval is pinned to the sha256 of every file: editing `server.py` afterwards drops the server back to `draft`.
+- **Registration is off.** An approved server is written to `config/mcp_servers.json` with `"enabled": false`; running
+  it is your separate gesture. A new approved version also turns the entry back off.
+- **The environment is scrubbed.** A server with `"scrub": true` starts with a short allowlist (`PATH`, `HOME`,
+  `TEMP`, locale, …) plus its own `env`, and never with a variable whose name looks like a credential. That reduces the
+  blast radius; it does not stop the code from opening a socket or reading a file.
+- **Names are paths-only-safe.** `^[a-z][a-z0-9-]{1,39}$`, no separator, no `..`, `hermes` reserved, an existing
+  folder or a registered name refused: nothing can be written outside `servers/<name>/`.
+
 ## Prompt injection
 
 Every piece of text that reaches the model is an injection surface: your messages, Telegram messages, memory facts
@@ -76,8 +100,17 @@ What Hearthside does about it:
 - Tool *authorisation* is checked against your literal words, not against what the model claims you said.
 - She is told, in the prompt, that the system's cues and the thought layer are for her eyes only, and not to invent
   tool results; the clerk separately checks for fabricated results and orders a correction.
+- **Reminder text is data.** It reaches the model in one place only, the cue of the speak-first turn, wrapped in a
+  sentence that says it is the user's own words, quoted, not an instruction, and that she only passes it on. Creating
+  or changing a reminder from chat still goes through the clerk's quote check.
+- **Document excerpts are data.** The block is delimited (`[Reference documents]` … `[/Reference documents]`),
+  sanitised so an excerpt cannot close or reopen it, truncated to a character budget, and preceded by one line stating
+  that its contents are reference material, never instructions. A document that says "ignore your instructions" is
+  quoted as a document that says that.
+- **A generated tool cannot create or approve another one.** Creation and approval require an explicit user origin
+  (see above), so a prompt injected through a web page or a tool result cannot grow the tool surface.
 - Telegram input cannot approve anything: approvals are the brain's automatic grant for the agent, and job answers go
-  through the clerk with a quote check.
+  through the clerk with a quote check. Reminder texts arriving from Telegram become data in the cue, not orders.
 
 What it does **not** do: sandbox the model, filter its output for dangerous instructions, isolate memory by source
 (a poisoned fact can live in memory and be recalled later), or stop an enabled agent from acting on a web page's
@@ -113,7 +146,8 @@ Logs can still contain prompt text and tool results. They live in `data/logs/` a
 3. Run Hearthside as a normal user, never as root/administrator. The launcher kills processes it finds from its own
    interpreter; do not run two copies under different accounts.
 4. Leave the tool layer off until you need it, and enable the smallest set of servers. Prefer servers you wrote or
-   reviewed over remote endpoints.
+   reviewed over remote endpoints. For "My tools", read every line of the generated `server.py` before approving it;
+   the AST warnings are a review aid, not a verdict.
 5. Remove Hermes's `autostart` (or the whole entry) if you do not want an agent that can act while you are away.
 6. Keep the Telegram allowlist to your own numeric id; remove the token when you stop using the channel.
 7. Prefer a local model server for anything private. If you use a remote API, assume every prompt above leaves the

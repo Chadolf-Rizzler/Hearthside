@@ -22,6 +22,10 @@ gateway), each waiting for its health check. It opens the page when the speech g
 `data/logs/instance.json`, and supervises: it polls every process, re-tries a service that died once, retries nothing
 that belongs to the core, and turns a row red with the reason read from that component's log.
 
+Reminders, the document base and "My tools" add no process: they are layers of the brain (`scheduler/`,
+`knowledge/`, `servers_builder/`), registered in `brain/runtime.py` inside their own `try/except`, so any of them can
+fail or be absent without keeping the brain from starting.
+
 All services bind `127.0.0.1`. Logs are in `data/logs/` (`launcher` console, `brain.log`, `speech.log`,
 `embedder.log`, `tts.log`, `messengers.log`, `agent-hermes.log`). `data/logs/preflight.json` is the last pre-flight
 report `hearthside check` printed.
@@ -187,6 +191,11 @@ asked, what she said out loud, the recent tool results and the job list, and ret
 quote must be a verbatim fragment of your own words from this turn (or the previous one for a follow-up); a call whose
 quote does not check out is refused and logged.
 
+The clerk's per-turn tool list is `hub._active_tools(cfg)` extended by `tools/builtin.py`: providers the brain itself
+offers, in the same `(server, server_cfg, tool)` shape, dispatched in `_dispatch` before any MCP call. Reminders are
+the first one (`scheduler/provider.py`), so they work with no MCP server enabled, no second process and no entry in
+`mcp_servers.json`; the clerk's gates read `cfg.enabled or builtin.available()` for that reason.
+
 The clerk never runs before she has spoken. Results reach her later as an injected *relay* turn, spoken at the next
 quiet moment; if you talk over it, it is re-queued. Jobs are polled every `limits.poll_interval_s`; each job appears in
 the page's Jobs list and in her `[Your tools]` block, and results she has not told you about are marked as news.
@@ -223,6 +232,54 @@ sequenceDiagram
     B->>X: approval granted automatically
 ```
 
+## Reminders (`scheduler/`)
+
+A reminder is the user's own text, an instant stored in UTC plus the zone name it was set in, and an optional
+recurrence (`daily`, `weekly`, `interval`). `scheduler/recur.py` rebuilds every candidate on local wall time, so
+"every day at 18:00" stays at 18:00 across a DST change, and the next occurrence is always strictly later than the
+last. `scheduler/store.py` keeps `data/scheduler/reminders.json` with atomic writes (temp file, fsync, rename); a torn
+file reads as empty.
+
+Delivery is exactly the "she speaks first" path, in order: her **stage** (voice and bubbles) when the page is
+connected and she is not mid-conversation — otherwise it waits for the next quiet moment; else **Text her** (Telegram)
+through `notify(text, reason)`, which is past that channel's own `proactive` switch, quiet hours and daily cap
+because the user asked for it; else **waiting**, delivered on the next connection. All of it lives in the same file,
+so a restart loses nothing. Reminders that came due while the stack was off are delivered at start-up when younger
+than `missed_age_minutes`, and dropped otherwise.
+
+The reminder text reaches the model at one point only, the cue of the speak-first turn, quoted as data. It is
+JSON-escaped in every tool result, truncated to 500 characters and never logged.
+
+## Her documents (`knowledge/`)
+
+The indexer watches `inbox/` (a background scan every `scan_minutes`, plus on demand) and handles `.txt`, `.md`,
+`.html`, `.pdf` and source files, incrementally: unchanged files are skipped, changed ones re-indexed, deleted ones
+removed. A PDF page with no text layer goes through poppler (`pdftoppm`, 200 DPI) and tesseract when both are
+installed. The first folder under `inbox/` is the document's collection.
+
+Retrieval is hybrid: BM25 over the chunks plus bge-m3 vectors (the same embedder as memory, 768 dimensions), scored
+`0.7 * cosine + 0.3 * (BM25 / best BM25)`; when the query shares no word with the corpus at all the cosine alone is
+weighed against `min_score`. A cheap vocabulary gate runs first: chit-chat costs no embedder call and no search, and
+a query written in another language than the documents is let through so the vectors can answer it.
+
+The block is inserted into the **dynamic half** of the prompt only (after the history, never in the static prefix
+that is cached and compared across turns), bounded by characters, delimited by `[Reference documents]` /
+`[/Reference documents]`, and states once that its contents are data, never instructions. Document text never reaches
+the page — only names, counts and statuses.
+
+## My tools (`servers_builder/`)
+
+A description becomes a draft: `service.generate` asks the `deep` role for a FastMCP `server.py`, validates its
+syntax and writes `servers/<name>/` with a manifest pinning the sha256 of every file. `validate.run` then reports
+syntax, AST warnings (`subprocess`, `socket`, `eval`, writes outside the folder…) and a real stdio start that lists
+the server's tools. Approval exists in the page only: it re-runs the check, re-pins the hashes and calls
+`store.register`, which writes the `mcp_servers.json` entry with `"enabled": false`, `"kind": "mcp"` and
+`"scrub": true` (a subprocess environment with a short allowlist and no credential-looking variable).
+
+Editing any file changes its hash, so `store.refresh` drops an approved server back to `draft`. Re-approving a new
+version sets the existing entry back to off. The routes are proxied by the gateway like every other page control,
+with the `X-Hearthside-Action` header and a body ceiling.
+
 ## The web UI (`web/`)
 
 One page at `/` (`web/static/index.html`), served by the gateway with every asset URL stamped with its mtime so a
@@ -231,7 +288,7 @@ browser never pairs the page with an old script. It has:
 - the **stage**: the Live2D canvas, her status chip, lock/expand controls, transcription bubbles, a transcript drawer,
   the microphone/text dock and a stop button;
 - the side panel tabs: **Transcript**, **Settings** (voice output, volume, microphone/speaker, model by role, Text her,
-  advanced cue/context injection), and **Hermes** (jobs, tool dialogue);
+  Reminders, Her documents, My tools, advanced cue/context injection), and **Hermes** (jobs, tool dialogue);
 - the first-run **welcome** form.
 
 The avatar endpoints (`/api/avatar/models…`, `/avatar_models/…`) read `data/model/`, validate ids and paths, inject

@@ -4,7 +4,7 @@ Hearthside has three JSON configuration files, all in `config/`:
 
 | File | Holds | Template | Committed |
 | --- | --- | --- | --- |
-| `config/settings.json` | Identity, ports, models, the model server, the tool layer's switch, the voice map, secrets | `config/settings.example.json` | no (git-ignored) |
+| `config/settings.json` | Identity, ports, models, the model server, the tool layer's switch, reminders, documents, the voice map, secrets | `config/settings.example.json` | no (git-ignored) |
 | `config/mcp_servers.json` | MCP servers for the tool layer | `config/mcp_servers.example.json` | no |
 | `config/messengers.json` | Telegram switches, allowlist, limits | `config/messengers.example.json` | no |
 
@@ -27,7 +27,12 @@ also creates `mcp_servers.json` when it finds a usable Hermes key.
     "timezone": "Europe/Paris", "idle_reflection": true, "auto_open_from_reflection": true,
     "silence_remarks": "normal", "city": "", "onboarded": false
   },
-  "tools": { "enabled": true }
+  "tools": { "enabled": true },
+  "scheduler": { "enabled": true, "max_active": 50, "missed_age_minutes": 720, "max_creates_per_hour": 20 },
+  "knowledge": {
+    "enabled": false, "send_to_remote_llm": false, "folder": "",
+    "ocr": true, "ocr_languages": "", "collections": {}
+  }
 }
 ```
 
@@ -120,6 +125,42 @@ The four roles are `surface` (cheap triage), `deep` (her actual reply), `reflect
 | `limits.poll_interval_s` | number | `2.5` (1–30) | How often running jobs are polled. |
 
 The servers themselves live in `config/mcp_servers.json`, not here.
+
+### `scheduler` — reminders (on by default)
+
+| Key | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `enabled` | bool | `true` | The off switch: no reminder is created, fired or delivered. |
+| `max_active` | int | `50` (1–500) | Hard cap on reminders waiting. |
+| `missed_age_minutes` | int | `720` (0–10080) | A reminder that came due while the stack was off is delivered at start-up when it is younger than this; older ones are dropped and listed as missed. |
+| `max_creates_per_hour` | int | `20` (1–200) | Creation rate limit, so a model that transcribes too eagerly cannot fill the file. |
+
+The document is read with the same mtime gate as the other sections: a save on the page applies without a restart,
+and a torn file keeps the last good version. Reminders themselves live in `data/scheduler/reminders.json`
+(atomic writes, git-ignored with `data/`), not here.
+
+### `knowledge` — her documents (off by default)
+
+| Key | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `enabled` | bool | `false` | Master switch: indexing, retrieval and the prompt block. |
+| `send_to_remote_llm` | bool | `false` | Allow retrieved excerpts to go to a non-loopback model server. Ignored with a local one. |
+| `folder` | string | `""` | The knowledge base folder; `""` means `<root>/data/knowledge`. |
+| `ocr` | bool | `true` | Read PDF pages that have no text layer with poppler + tesseract, when both are installed. |
+| `ocr_languages` | string | `""` | `tesseract -l`, e.g. `"fra+eng"`; `""` uses tesseract's own default. |
+| `collections` | object | `{}` | `{"recipes": {"enabled": false}}`: a collection switched off is still indexed but never retrieved from. |
+| `scan_minutes` | int | `10` (0–1440) | Background inbox scan interval; `0` means only on demand (Reindex now, an upload). |
+| `top_k` | int | `5` (1–20) | Chunks offered to the prompt. |
+| `min_score` | float | `0.35` (0–1) | Score a chunk must reach (70% cosine + 30% normalised BM25; the cosine alone when the query shares no word with the corpus). |
+| `budget_chars` | int | `1800` (200–8000) | Character budget of the deep/reflection reference block (about 450 tokens). |
+| `surface_budget_chars` | int | `700` (0–4000) | Character budget of the smaller block the surface pass gets. |
+| `max_documents` | int | `500` (1–5000) | Documents indexed. |
+| `max_document_bytes` | int | `4000000` (1024–50000000) | Largest accepted document. |
+| `max_chunks_per_document` | int | `400` (1–5000) | Chunks per document. |
+| `max_chunks` | int | `8000` (1–100000) | Chunks in the whole index. |
+
+Numeric values outside their range are refused, not silently clamped. Vectors are 768-dimensional (bge-m3), stored
+under `data/knowledge/`, separate from the conversation memory: clearing one does not touch the other.
 
 ### `voice_map` — the old-voice emotion remap
 
@@ -220,10 +261,42 @@ Saving from the page validates the document; a bad port or quiet-hours string is
 | `headers` | Headers for a remote server. |
 | `enabled` | Per-server switch. A disabled server is never connected. |
 | `kind` | `"agent"` marks the one personal task agent (only the name `hermes` is treated as an agent). |
+| `scrub` | `true` starts the server with a minimal environment: only a short allowlist (`PATH`, `HOME`, `TEMP`, locale, …) plus the entry's own `env`, and never a variable that looks like a credential. Written by "My tools" for every server it registers. |
 | `autostart` | `{command, args, cwd, env}` (or one command line) the launcher runs when the agent is not up. `%VARIABLES%` and `$VARIABLES` are expanded; a bare command name is looked up on `PATH`; a relative path is taken from the Hearthside folder. |
 
 There is no per-tool policy and no approval step: every tool of an enabled server is callable. See
 [SECURITY.md](SECURITY.md).
+
+### The files "My tools" writes
+
+Each server the builder creates lives in `servers/<name>/` (the name matches `^[a-z][a-z0-9-]{1,39}$`):
+
+| File | Content |
+| --- | --- |
+| `server.py` | The FastMCP server, launched by file path over stdio. Shown verbatim in the page for review. |
+| `README.md` | What the user asked for, and the review warning. |
+| `requirements.txt` | Optional; written from the model's answer, never installed automatically. |
+| `manifest.json` | `name`, `description`, `tools`, `created_at`, `created_by`, `status` (`draft` / `approved` / `disabled`), and the sha256 of every file. Any edit changes a hash and drops the server back to `draft`. |
+
+Approval writes one entry into `config/mcp_servers.json`, with absolute paths and the server switched off:
+
+```json
+{
+  "mcpServers": {
+    "unit-converter": {
+      "command": "/path/to/Hearthside/envs/app/bin/python",
+      "args": ["/path/to/Hearthside/servers/unit-converter/server.py"],
+      "cwd": "servers/unit-converter",
+      "enabled": false,
+      "kind": "mcp",
+      "scrub": true
+    }
+  }
+}
+```
+
+Re-approving a new version of an already-registered server sets its entry back to `"enabled": false`; switching it
+on again stays the user's gesture. Disabling or deleting the server from the page also cleans the entry.
 
 ## Ports
 

@@ -12,6 +12,10 @@ Start with the [README](../README.md) ([version française](../README.fr.md)) fo
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | match an error message or a `hearthside check` row to its cause and fix |
 | [SECURITY.md](SECURITY.md) | know what leaves the machine, what the tools and Telegram can do, and how to harden it |
 | [MESSENGERS.md](MESSENGERS.md) | set up, use and fix Text her (Telegram) |
+| [SCHEDULER.md](SCHEDULER.md) | set, list, cancel and snooze reminders, and understand when they fire |
+| [RAG.md](RAG.md) | give her documents (notes, PDFs, pages) and ask her questions about them |
+| [MCP_BUILDER.md](MCP_BUILDER.md) | describe a small tool, review the MCP server she writes, approve it |
+| [LANGUAGES.md](LANGUAGES.md) | see which languages exist, what a legacy `zh` setting does, add one |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | run the checks, add a language, a persona, a tool server or a channel |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | send a change that fits the project's rules |
 | [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | check the license of every dependency and downloaded model |
@@ -26,16 +30,10 @@ Start with the [README](../README.md) ([version française](../README.fr.md)) fo
 - **Connect a model server** → [CONFIGURATION.md](CONFIGURATION.md#llm--the-model-server-one-openai-compatible-address)
   and the welcome form.
 - **Text her from your phone** → [MESSENGERS.md](MESSENGERS.md).
+- **Be reminded of something** → [SCHEDULER.md](SCHEDULER.md) (or just say “in twenty minutes, remind me…”).
+- **Make her answer from your own documents** → [RAG.md](RAG.md), and read the privacy switch first.
+- **Have her write a small tool for you** → [MCP_BUILDER.md](MCP_BUILDER.md) (and its threat model).
 - **Let her use tools or delegate to Hermes** → [CONFIGURATION.md](CONFIGURATION.md#configmcp_serversjson) and
   [SECURITY.md](SECURITY.md) first.
+- **Change or add a language** → [LANGUAGES.md](LANGUAGES.md).
 - **Write code** → [DEVELOPMENT.md](DEVELOPMENT.md).
-
-## Coming with the next features
-
-These guides describe work that is not on this branch yet. They are listed so the index stays the single entry point;
-the files may be missing until their feature lands.
-
-- [SCHEDULER.md](SCHEDULER.md) — scheduled and recurring tasks.
-- [RAG.md](RAG.md) — retrieval over your own documents.
-- [MCP_BUILDER.md](MCP_BUILDER.md) — building MCP servers from the page.
-- [LANGUAGES.md](LANGUAGES.md) — adding and maintaining an interface language.

@@ -30,10 +30,23 @@ Studio, llama.cpp, vLLM, LocalAI, ou une API hébergée si vous acceptez ce qu'e
   `data/memory/`.
 - **Outils.** Un client MCP (stdio ou HTTP streamable). Après qu'elle a parlé, un petit appel « clerk » transforme ce
   qu'elle a accepté en appels d'outils, en vérifiant les mots de l'utilisateur. Hermes, agent personnel facultatif,
-  se branche comme un serveur MCP.
+  se branche comme un serveur MCP. Le cerveau offre aussi ses propres outils intégrés (aujourd'hui : les rappels),
+  sans second processus.
+- **Rappels.** « Dans vingt minutes, rappelle-moi de boire de l'eau », ponctuels ou récurrents, listés et annulables
+  dans les Réglages. Ils sont livrés avec sa voix sur la scène, sinon sur Telegram, sinon à la prochaine connexion ;
+  ils survivent à un redémarrage et la période d'arrêt est traitée au démarrage.
+- **Ses propres documents.** Déposez notes, Markdown, PDF, pages web ou code source dans une boîte de dépôt (ou
+  envoyez-les depuis les Réglages) et elle répond à partir d'eux en citant le fichier, à travers collections et
+  langues. Recherche hybride BM25 + bge-m3, locale par défaut, avec un interrupteur avant qu'un extrait ne parte vers
+  un modèle distant.
+- **Mes outils.** Décrivez un petit outil dans les Réglages et Hearthside écrit un serveur FastMCP sous
+  `servers/<nom>/`, affiche chaque ligne pour relecture, le vérifie et l'enregistre — éteint — seulement après votre
+  approbation. Ce n'est pas un bac à sable ; lire le code est la vraie vérification. Voir
+  [docs/MCP_BUILDER.md](docs/MCP_BUILDER.md).
 - **Écrire à elle sur Telegram.** Un service séparé facultatif, en long polling uniquement, refus par défaut, texte
   seulement, même personnage, même mémoire et même historique que la page.
-- **Interface en anglais, français, japonais et coréen**.
+- **Interface et langues parlées en anglais, français, japonais et coréen**, dérivées des dictionnaires ; voir
+  [docs/LANGUAGES.md](docs/LANGUAGES.md).
 
 ## Prérequis
 
@@ -110,6 +123,10 @@ serveur vocal → audio → page et Live2D. La séquence complète, la couche de
 | [docs/SECURITY.md](docs/SECURITY.md) | Modèle de menace, ce qui quitte la machine, injection de prompt, durcissement |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Arborescence, tests, ajouter une langue, un persona, un serveur d'outils, un canal |
 | [docs/MESSENGERS.md](docs/MESSENGERS.md) | Configurer le canal Telegram |
+| [docs/SCHEDULER.md](docs/SCHEDULER.md) | Rappels : heures, répétitions, livraison, la page, les limites |
+| [docs/RAG.md](docs/RAG.md) | Documents : formats, collections, recherche, l'interrupteur du modèle distant |
+| [docs/MCP_BUILDER.md](docs/MCP_BUILDER.md) | « Mes outils » : générer, vérifier et approuver un serveur MCP |
+| [docs/LANGUAGES.md](docs/LANGUAGES.md) | Les quatre langues, un ancien réglage `zh`, en ajouter une |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Ce qui est cassé, limité ou non vérifié aujourd'hui |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Comment contribuer |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Dépendances, modèles et leurs licences |
@@ -135,6 +152,11 @@ serveur vocal → audio → page et Live2D. La séquence complète, la couche de
 - **Les outils n'ont pas de politique par outil.** Chaque outil d'un serveur MCP activé est appelable, et les demandes
   d'approbation de l'agent sont accordées automatiquement par le cerveau. N'activez que des serveurs que vous laisseriez
   à un agent sans surveillance.
+- **Un outil généré n'est pas isolé.** « Mes outils » réduit la surface (syntaxe, avertissements AST, environnement
+  nettoyé), mais le code approuvé tourne avec vos propres permissions. Il ne peut être créé que par une action
+  explicite de l'utilisateur, et l'approbation n'existe que dans la page.
+- **Les documents sont éteints par défaut.** Avec un serveur de modèle local, rien ne quitte la machine ; avec un
+  serveur distant, les extraits récupérés ne partent que si `knowledge.send_to_remote_llm` est activé.
 - **Pas encore de licence.** Le code est livré sans fichier de licence ; les licences tierces imposent de vraies
   contraintes (les poids Fish Speech sont non commerciaux, Live2D Cubism Core est propriétaire). Lisez
   [LICENSE.TODO](LICENSE.TODO).
