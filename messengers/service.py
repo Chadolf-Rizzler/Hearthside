@@ -110,6 +110,14 @@ class MessengerService:
         channel = self.channel
         return bool(channel is not None and channel.notify_proactive(text))
 
+    def notify(self, text, reason=""):
+        """A line the person asked to be told (a reminder), past the channel's quiet hours and caps."""
+        channel = self.channel
+        line = str(text or "").strip()
+        if channel is None or not line:
+            return False
+        return bool(channel.notify(line))
+
     def send_test(self, chat_id=None):
         channel = self.channel
         if channel is None:
@@ -202,6 +210,11 @@ class _Handler(BaseHTTPRequestHandler):
             if not text:
                 return self._answer({"ok": False, "error": "text is required"}, 400)
             return self._answer({"ok": True, "sent": self.service.notify_proactive(text)})
+        if self.path.startswith("/notify"):
+            text = str(value.get("text") or "").strip()
+            if not text:
+                return self._answer({"ok": False, "error": "text is required"}, 400)
+            return self._answer({"ok": True, "sent": self.service.notify(text, value.get("reason"))})
         self._answer({"ok": False, "error": "not found"}, 404)
 
 

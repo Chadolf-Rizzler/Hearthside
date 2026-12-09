@@ -68,10 +68,23 @@ def _notify_proactive(turn_id, deep_parsed):
     return True
 
 
+def _notify(text, reason=""):
+    """One line he asked to be told (a reminder): on the channel whenever it is enabled, past the proactive switch,
+    quiet hours and the daily cap — those govern her own remarks, not what he asked for. False when it did not go.
+    """
+    doc = messenger_config.current()
+    line = str(text or "").strip()
+    if not messenger_config.channel_enabled(doc) or not line:
+        return False
+    answer, _error = _call("POST", "/notify", {"text": line[:4000], "reason": str(reason or "")[:40]})
+    return bool(isinstance(answer, dict) and answer.get("sent"))
+
+
 def register_messengers(ctx):
-    """Register /api/messengers* on the brain app and the proactive hook on the context."""
+    """Register /api/messengers* on the brain app, the proactive hook and the explicit notify path."""
     app, request, jsonify = ctx.app, ctx.request, ctx.jsonify
     ctx.notify_proactive = _notify_proactive
+    ctx.notify = _notify
 
     @app.route("/api/messengers", methods=["GET"])
     def messengers_status():

@@ -97,8 +97,10 @@ class AppContext:
         # Tool layer (tools.register).
         self.tools_after_turn = None
         self.tools_capabilities = None
-        # Chat channels (brain.messengers): a reflection-initiated turn may forward its remark (off by default).
+        # Chat channels (brain.messengers): a reflection-initiated turn may forward its remark (off by default),
+        # and anything he explicitly asked to be told (a reminder) goes out past those limits.
         self.notify_proactive = None
+        self.notify = None
 
     def _init_state(self, history, history_lock, think_lock, active, active_lock):
         # Conversation state: the very objects the brain server mutates.

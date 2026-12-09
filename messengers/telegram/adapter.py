@@ -257,6 +257,17 @@ class TelegramChannel(Channel):
         self._proactive_count += 1
         return True
 
+    def notify(self, text):
+        """A reminder he asked for: sent to the owner whenever a chat is allowed, past the proactive switch, quiet
+        hours and the daily cap (those govern her own remarks, not what he asked to be told)."""
+        line = str(text or "").strip()
+        if not line:
+            return False
+        ids = (self._settings().get("telegram") or {}).get("allowed_user_ids") or []
+        if not ids:
+            return False
+        return self.send_text(ids[0], line)
+
     def send_test(self, chat_id=None):
         """Send one test message to the owner (or to a given id) — the page's button."""
         ids = (self._settings().get("telegram") or {}).get("allowed_user_ids") or []

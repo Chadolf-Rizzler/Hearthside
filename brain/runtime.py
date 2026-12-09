@@ -440,6 +440,12 @@ def _install_layers(wiring):
         # Text her is optional: a failure here must never keep the brain from starting.
         print(f"[messengers] not installed: {messenger_error}")
     try:
+        from scheduler.routes import register_scheduler
+        register_scheduler(ctx)
+    except Exception as scheduler_error:
+        # Reminders are optional too: a failure here must never keep the brain from starting.
+        print(f"[scheduler] not installed: {scheduler_error}")
+    try:
         from brain.persona import register_persona
         register_persona(ctx)
     except Exception as persona_error:

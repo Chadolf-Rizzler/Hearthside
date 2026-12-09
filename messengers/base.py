@@ -24,3 +24,8 @@ class Channel:
     def notify_proactive(self, text):
         """Forward one of her own quiet remarks, when the channel's config allows it. False when it did not."""
         return False
+
+    def notify(self, text):
+        """A line he explicitly asked to be told (a reminder): past the channel's own quiet hours and caps.
+        False when it did not go out."""
+        return False
