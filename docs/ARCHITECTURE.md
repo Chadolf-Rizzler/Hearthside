@@ -23,7 +23,7 @@ gateway), each waiting for its health check. It opens the page when the speech g
 that belongs to the core, and turns a row red with the reason read from that component's log.
 
 Reminders, the document base and "My tools" add no process: they are layers of the brain (`scheduler/`,
-`knowledge/`, `servers_builder/`), registered in `brain/runtime.py` inside their own `try/except`, so any of them can
+`rag/`, `tools/builder/`), registered in `brain/runtime.py` inside their own `try/except`, so any of them can
 fail or be absent without keeping the brain from starting.
 
 All services bind `127.0.0.1`. Logs are in `data/logs/` (`launcher` console, `brain.log`, `speech.log`,
@@ -262,7 +262,7 @@ than `missed_age_minutes`, and dropped otherwise.
 The reminder text reaches the model at one point only, the cue of the speak-first turn, quoted as data. It is
 JSON-escaped in every tool result, truncated to 500 characters and never logged.
 
-## Her documents (`knowledge/`)
+## Her documents (`rag/`)
 
 The indexer watches `inbox/` (a background scan every `scan_minutes`, plus on demand) and handles `.txt`, `.md`,
 `.html`, `.pdf` and source files, incrementally: unchanged files are skipped, changed ones re-indexed, deleted ones
@@ -279,7 +279,7 @@ that is cached and compared across turns), bounded by characters, delimited by `
 `[/Reference documents]`, and states once that its contents are data, never instructions. Document text never reaches
 the page — only names, counts and statuses.
 
-## My tools (`servers_builder/`)
+## My tools (`tools/builder/`)
 
 A description becomes a draft: `service.generate` asks the `deep` role for a FastMCP `server.py`, validates its
 syntax and writes `servers/<name>/` with a manifest pinning the sha256 of every file. `validate.run` then reports

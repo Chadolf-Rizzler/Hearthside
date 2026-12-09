@@ -66,7 +66,7 @@ This is the highest-risk part of the system.
 Recommendation: enable one server at a time, read `config/mcp_servers.json`, and never enable an agent you would not let
 act unattended. The shipped example has `enabled: false`.
 
-## "My tools": a server Hearthside writes (`servers_builder/`)
+## "My tools": a server Hearthside writes (`tools/builder/`)
 
 Settings → **My tools** turns a description into an MCP server under `servers/<name>/`. Read this as a threat model,
 not a guarantee:

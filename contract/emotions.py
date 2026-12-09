@@ -190,7 +190,7 @@ _LATIN_WORD = re.compile(r"[a-zà-ÿ’']+")
 LANG_NAMES = dict(LANGUAGE_NAMES)
 LANG_TO_TTS = dict(LANGUAGE_NAMES)
 
-# Two function words in one language name it (the same idea as knowledge/retrieve.py's gate). A short message
+# Two function words in one language name it (the same idea as rag/retrieve.py's gate). A short message
 # with no such word is "unknown" and keeps the configured language: never guess from one word.
 _FR_WORDS = frozenset("le la les un une des du de et mais est sont ete etre je tu il elle nous vous ils elles ce "
                       "cet cette ces que qui quoi comment pourquoi quand ou pas ne plus sur dans pour avec mon ma "

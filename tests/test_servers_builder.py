@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import pytest
 from flask import Flask, jsonify, request
 
-from brain.servers_builder import register_builder
-from servers_builder import service, store, validate
+from brain.builder import register_builder
+from tools.builder import service, store, validate
 from tests._context_support import fake_context
 
 GOOD_SRC = '''"""A tiny demo server."""

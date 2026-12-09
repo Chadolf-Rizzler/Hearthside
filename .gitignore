@@ -43,3 +43,6 @@ Hearthside.zip
 certs/
 *.pem
 *.key
+
+# ── QA locale : scripts et sorties, jamais suivis ─────────────────────
+qa/

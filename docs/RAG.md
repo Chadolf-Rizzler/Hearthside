@@ -17,7 +17,7 @@ Wiping `data/memory/` never touches documents; deleting `data/knowledge/` never 
 
 ## Turning it on
 
-Settings → **Her documents** (the same page as Text her), or `config/settings.json` → `knowledge`:
+Settings → **Her documents** (the same page as Text her), or `config/settings.json` → `rag`:
 
 ```json
 "knowledge": {
@@ -92,7 +92,7 @@ inside the background indexer, so a slow scan delays only itself, never a turn.
 
 - `ocr` (default **on**) turns it off entirely; a scan then stays unread, with a clear error.
 - `ocr_languages` is Tesseract's `-l` value (`fra+eng` for a French scan); empty uses Tesseract's default.
-- At most 200 pages are rendered per PDF (`knowledge/ocr.py: MAX_PAGES`); a longer scan is read up to that page,
+- At most 200 pages are rendered per PDF (`rag/ocr.py: MAX_PAGES`); a longer scan is read up to that page,
   so split very long scans.
 
 ## Collections
@@ -139,7 +139,7 @@ A sync reads the inbox and compares each file with its record:
 | deleted from the inbox | its document, chunks and vectors are removed |
 | failed embedding (embedder down) | the document stays indexed for lexical search and retries next sync |
 
-Indexing runs on a background worker (`knowledge/service.py`), never on a turn's thread. A retrieval always
+Indexing runs on a background worker (`rag/service.py`), never on a turn's thread. A retrieval always
 reads the last complete snapshot, so a re-index never stalls or half-breaks a reply.
 
 ## How she uses it
@@ -191,7 +191,7 @@ is no separate post-check of her reply.
 
 With a **remote** model server (OpenRouter, NVIDIA, a hosted OpenAI-compatible endpoint), the retrieved excerpts
 are part of the prompt, so they are sent to that provider. Detection is host-based: a provider on `127.0.0.1`,
-`localhost`, `::1` or `0.0.0.0` is local; anything else is remote (`knowledge/config.py: remote_llm`).
+`localhost`, `::1` or `0.0.0.0` is local; anything else is remote (`rag/config.py: remote_llm`).
 
 `send_to_remote_llm` decides whether that is allowed, and it ships **off**: with a remote server she answers
 without any document excerpt. The page states the current mode under the switches. She is not left thinking the
@@ -205,7 +205,7 @@ per-collection switches decide which folders may be quoted at all (see *Collecti
 Retrieval is prompt-side only. The tool layer's clerk is a post-speech interpreter of what she *said* she would
 do, not a place for her to query a knowledge base mid-turn: a document lookup is not a side effect he asked for,
 and putting it there would mean a second retrieval path with its own privacy switch. If a document tool is ever
-wanted, `knowledge/service.py`'s `search()` is the one function to wrap.
+wanted, `rag/service.py`'s `search()` is the one function to wrap.
 
 ## Routes
 

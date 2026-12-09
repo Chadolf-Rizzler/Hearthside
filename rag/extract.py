@@ -1,7 +1,7 @@
 """Reading a document and cutting it into chunks: text, Markdown, HTML, PDF (text layer, else OCR) and source code.
 
 The parsers are standard library only, except PDF: pypdf reads its text layer, and its absence is a clear
-one-line error instead of a crash. A page without a usable text layer is handed to `knowledge/ocr.py` when OCR
+one-line error instead of a crash. A page without a usable text layer is handed to `rag/ocr.py` when OCR
 is on, so a scan is read instead of refused. Chunks follow the document's own structure (headings, then
 paragraphs) and carry their section, page (PDF), collection, character offsets and a hash, so an unchanged
 file can be skipped.
@@ -183,7 +183,7 @@ def _pdf_text(data: bytes, ocr=None, ocr_languages: str = "") -> str:
     if not text.strip():
         if ocr:
             raise ParseError("this PDF has no text layer (a scan) and OCR found nothing in it")
-        raise ParseError("this PDF has no text layer (a scan): turn OCR on (knowledge.ocr), or save the text as .txt")
+        raise ParseError("this PDF has no text layer (a scan): turn OCR on (rag.ocr), or save the text as .txt")
     return text
 
 

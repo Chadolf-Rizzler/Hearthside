@@ -14,11 +14,11 @@ import threading
 import time
 
 from hearthside import config as app_config
-from knowledge import config as kb_config
-from knowledge import ocr as knowledge_ocr
-from knowledge.extract import ParseError
-from knowledge.service import KnowledgeService
-from knowledge.retrieve import BLOCK_CLOSE, BLOCK_OPEN
+from rag import config as kb_config
+from rag import ocr as knowledge_ocr
+from rag.extract import ParseError
+from rag.service import KnowledgeService
+from rag.retrieve import BLOCK_CLOSE, BLOCK_OPEN
 
 _state = threading.local()
 _EMBED_HEALTH = {"at": 0.0, "url": None, "value": None}
