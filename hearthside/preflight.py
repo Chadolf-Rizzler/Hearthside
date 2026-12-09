@@ -199,7 +199,7 @@ def preflight(cfg, emb, tools, tools_error, services, hermes_services, procs, de
     report = Report(printer)
     python = app_python(cfg)
     host_checks(report, cfg, python, emb)
-    port_checks(report, cfg, emb, procs)
+    port_checks(report, cfg, emb, procs, services)
     media_checks(report, cfg, services)
     service_checks(report, services)
     messenger_rows(report, services)
@@ -229,38 +229,69 @@ def host_checks(report, cfg, python, emb):
     report.add(level, 'her clock', detail)
 
 
-def port_checks(report, cfg, emb, procs):
-    """One row per port of hers: free, hers or taken."""
+def service_module(svc):
+    """The module a service runs (`-m X`), or '': what its own command line carries."""
+    cmd = list(getattr(svc, 'cmd', None) or [])
+    for i, part in enumerate(cmd[:-1]):
+        if part == '-m':
+            return cmd[i + 1]
+    return ''
+
+
+def service_pids(services, procs):
+    """pids running one of this folder's own services, read from the module on its command line. A service the
+    launcher adopts as already running (`external`) is in no instance file, and her voice server runs on its own
+    interpreter, so `processes.own_pids` cannot see either: the module name is what says the port is hers."""
+    modules = {m for m in (service_module(s) for s in services or []) if m}
+    if not modules:
+        return set()
+    out = set()
+    for p in procs:
+        command = f" {p.get('cmd') or ''} "
+        if p.get('pid') and any(f' -m {module} ' in command for module in modules):
+            out.add(p['pid'])
+    return out
+
+
+def port_checks(report, cfg, emb, procs, services=()):
+    """One row per port of hers: free, hers, or someone else's."""
     taken = processes.listeners()
     names = {p['pid']: p['name'] for p in procs}
     unreadable = {p['pid'] for p in procs if not p['cmd']}      # another user's process
-    ours = processes.own_pids(procs)
-    for label, port in (('brain port', cfg.get('brain_port')), ('web/speech port', cfg.get('chat_port')),
-                        ('embedder port', (emb or {}).get('port')), ('tts port', tts_port(cfg)),
-                        ('text her port', messenger_port())):
+    ours = processes.own_pids(procs) | service_pids(services, procs)
+    # core ports are the ones her stack cannot start without; the others belong to services that can be pointed
+    # elsewhere (or be another program's on purpose, which is how her voice server is used when it already answers)
+    for label, port, core in (('brain port', cfg.get('brain_port'), True),
+                              ('web/speech port', cfg.get('chat_port'), True),
+                              ('embedder port', (emb or {}).get('port'), False), ('tts port', tts_port(cfg), False),
+                              ('text her port', messenger_port(), False)):
         if port is None:
             continue
-        report.add(*port_row(label, int(port), taken, names, unreadable, ours))
+        report.add(*port_row(label, int(port), taken, names, unreadable, ours, core=core))
 
 
-def port_row(label, port, taken, names, unreadable, ours):
-    """(level, label, detail) for one port: held by her, by another program, or free."""
+def port_row(label, port, taken, names, unreadable, ours, core=True):
+    """(level, label, detail) for one port: held by this Hearthside, by another program, or free. A foreign process
+    on a core port stops her stack (an error); on a service port it is a warning naming it (the service can be moved,
+    or is another program's on purpose)."""
     pid = taken.get(port)
     if pid and pid in ours:
         return 'ok', label, f'{port} held by this Hearthside (running)'
     if pid and names.get(pid, '').lower().startswith('python') and pid in unreadable:
-        return 'err', label, (f'{port} is held by pid {pid} ({names.get(pid, "?")}), whose command line cannot be '
-                              f'read (another user) — stop it from that account, then start again')
+        return ('err' if core else 'warn'), label, (
+            f'{port} is held by pid {pid} ({names.get(pid, "?")}), whose command line cannot be read (another '
+            f'user) — stop it from that account, then start again')
     if pid:
-        return 'err', label, (f'{port} is in use by pid {pid} ({names.get(pid, "?")}) — that component cannot start; '
-                              f'change settings.json or stop it')
+        return ('err' if core else 'warn'), label, (
+            f'{port} is in use by pid {pid} ({names.get(pid, "?")}), which is not one of her services — change '
+            f'settings.json or stop it')
     # a bind, not a connect: it tells a free port from one another program holds
     bind = probes.bind_state(port)
     if not bind:
         return 'ok', label, f'{port} free'
     if bind == 'in use':
-        return 'err', label, (f'{port} is in use by another program — that component cannot start; change '
-                              f'settings.json or stop it')
+        return ('err' if core else 'warn'), label, (f'{port} is in use by another program — that component cannot '
+                                                    f'start; change settings.json or stop it')
     return 'warn', label, f'{port}: {bind}'
 
 
