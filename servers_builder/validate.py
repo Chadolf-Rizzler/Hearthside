@@ -10,10 +10,14 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import logging
+import tempfile
 import threading
 import time
 
 from servers_builder import store
+
+logger = logging.getLogger(__name__)
 
 # Imports and calls worth putting in front of the user. They are warnings, never a block: a calendar reader may
 # legitimately need pathlib, and a tool that shells out may be exactly what the user asked for.
@@ -121,23 +125,31 @@ def _literals(node) -> list:
     return out
 
 
-def _list_tools(python, script, cwd, timeout) -> list:
-    """Start the server in a subprocess with a scrubbed environment and list its tools over MCP (blocking)."""
-    async def go():
+def _list_tools(spec, timeout) -> list:
+    """Start the server with the command/cwd/env the hub will use, and list its tools over MCP (blocking).
+
+    The child's stderr goes to a temporary file: when it dies at startup, that output (redacted) is the report."""
+    async def go(errlog):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
-        kwargs = dict(command=python, args=[script], env=store.scrubbed_env())
+        kwargs = dict(command=spec["command"], args=list(spec.get("args") or []), env=spec.get("env"))
         try:
-            params = StdioServerParameters(cwd=cwd, **kwargs)
+            params = StdioServerParameters(cwd=spec.get("cwd"), **kwargs)
         except TypeError:                 # an SDK without a cwd field
             params = StdioServerParameters(**kwargs)
-        async with stdio_client(params) as (read, write):
+        async with stdio_client(params, errlog=errlog) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 listing = await session.list_tools()
                 return [{"name": tool.name, "description": (getattr(tool, "description", "") or "")[:300]}
                         for tool in (listing.tools or [])]
-    return asyncio.run(asyncio.wait_for(go(), timeout))
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errlog:
+        try:
+            return asyncio.run(asyncio.wait_for(go(errlog), timeout))
+        except BaseException as error:
+            tail = store.child_output(errlog)
+            message = f"{error}"
+            raise RuntimeError(f"{message} — stderr: {tail}" if tail else message) from None
 
 
 def run(name, root=None, connector=None, timeout=20.0) -> dict:
@@ -156,14 +168,14 @@ def run(name, root=None, connector=None, timeout=20.0) -> dict:
     if problem:
         return {"ok": False, "syntax": problem, "warnings": warnings, "tools": [],
                 "error": f"syntax: {problem}", "checked_at": time.time()}
-    call = connector or (lambda path, cwd, seconds: _list_tools(store.interpreter(root), str(path), str(cwd), seconds))
+    call = connector or (lambda path, cwd, seconds: _list_tools(store.launch_spec(name, root), seconds))
     box = {}
 
     def worker():
         try:
             box["tools"] = call(script, folder, timeout)
         except BaseException as error:      # the server crashed, hung, or refused to speak MCP
-            box["error"] = f"{type(error).__name__}: {str(error)[:300]}"
+            box["error"] = f"{type(error).__name__}: {store.redact(str(error))[:1200]}"
 
     thread = threading.Thread(target=worker, daemon=True, name=f"hearthside-check-{name}")
     thread.start()
@@ -172,6 +184,8 @@ def run(name, root=None, connector=None, timeout=20.0) -> dict:
         box["error"] = f"it did not answer within {int(timeout)} s"
     tools = box.get("tools") or []
     error = box.get("error")
+    if error:
+        logger.warning("My tools: %s did not pass its check: %s", name, store.redact(error)[:1200])
     return {"ok": not error and bool(tools), "syntax": None, "warnings": warnings, "tools": tools,
             "error": error or (None if tools else "the server started but listed no tools"),
             "checked_at": time.time()}

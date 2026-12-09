@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 from hearthside import config, paths
+from hearthside import platform_compat as compat
 
 ROOT = paths.ROOT
 
@@ -264,15 +265,57 @@ def list_servers(root=None) -> list:
 
 
 # ── registration: the entry in config/mcp_servers.json, after approval, switched off ──
+# ── how a command is run: one resolution rule, shared by the check and the tool layer ──
+def is_absolute_path(value) -> bool:
+    """A path as Windows or POSIX writes it (a drive letter and a UNC share count on every platform)."""
+    text = str(value or "")
+    return (Path(text).is_absolute() or bool(re.match(r"^[A-Za-z]:[\\/]", text))
+            or text.startswith(("\\\\", "//")))
+
+
+def resolve_path(value, root=None) -> str:
+    """A command or folder as it is run: variables expanded, a relative path taken from the Hearthside folder.
+
+    `normpath`, never `resolve`: resolving a virtualenv's `bin/python` symlink would lose its `pyvenv.cfg`."""
+    text = compat.expand_vars(str(value or "")).strip()
+    if not text:
+        return ""
+    text = compat.local_path(text)          # a path written on Windows reads the same here
+    if is_absolute_path(text):
+        return os.path.normpath(text)
+    return os.path.normpath(os.path.join(str(root or ROOT), text))
+
+
+def looks_like_path(value) -> bool:
+    """A relative argument that names a file (`servers/x/server.py`), not a flag or a bare word."""
+    text = str(value or "")
+    return ("/" in text or "\\" in text) and not is_absolute_path(text)
+
+
+def launch_fields(entry, root=None) -> dict:
+    """command, args and cwd of an entry, the relative ones taken from the Hearthside folder.
+
+    This is the one rule the check and the tool layer share: a server approved after a passing check is started
+    with exactly these fields."""
+    entry = entry if isinstance(entry, dict) else {}
+    args = [resolve_path(a, root) if looks_like_path(a) else str(a) for a in (entry.get("args") or [])]
+    return {"command": resolve_path(entry.get("command"), root) or str(sys.executable),
+            "args": args, "cwd": resolve_path(entry.get("cwd"), root) or None}
+
+
 def interpreter(root=None) -> str:
     """The app interpreter from settings.json (hearthside/config.app_python), else this process's own.
 
-    A directory name may hold hyphens, so the server is launched by file path — never `python -m`."""
+    Always an absolute path: the check and the hub run it with the server's own folder as the child's cwd, so a
+    relative `envs/app/bin/python` would be looked for inside `servers/<name>/`. A directory name may hold
+    hyphens, so the server is launched by file path — never `python -m`."""
     try:
         configured = config.app_python(config.load_settings(root))
     except (OSError, ValueError):
         configured = None
-    return str(configured or sys.executable)
+    if not configured:
+        return str(sys.executable)
+    return str(compat.venv_python_for_platform(resolve_path(configured, root)))
 
 
 def registration_entry(name, root=None) -> dict:
@@ -295,11 +338,11 @@ def register(name, root=None) -> dict:
         raise ValueError(f"{name!r} is not approved: only an approved server may be registered.")
     registered = config.load_mcp_servers(root) or {}
     if name in registered:
-        # A new approved version is a new thing to run: the entry goes back to off, and switching it on again is
-        # the user's own gesture (the page never enables a server on its own).
-        entry = dict(registered[name]) if isinstance(registered[name], dict) else registration_entry(name, root)
-        if entry.get("enabled"):
-            entry["enabled"] = False
+        # A new approved version is a new thing to run: the entry is rewritten (fresh interpreter and paths) and
+        # goes back to off; switching it on again is the user's own gesture (the page never enables a server).
+        old = registered[name] if isinstance(registered[name], dict) else {}
+        entry = {**old, **registration_entry(name, root), "enabled": False}
+        if entry != registered[name]:
             registered[name] = entry
             config.write_mcp_servers(registered, root)
             _invalidate_tools_config()
@@ -331,6 +374,35 @@ def registered_entry(name, root=None):
 _ENV_KEEP = ("PATH", "PYTHONPATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "HOME", "USERPROFILE",
              "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE")
 _ENV_SECRET = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH|API", re.I)
+
+
+def launch_spec(name, root=None) -> dict:
+    """Exactly how servers/<name>/server.py is started by the check: the fields the hub resolves, scrubbed env."""
+    spec = launch_fields(registration_entry(name, root), root)
+    spec["env"] = scrubbed_env()
+    return spec
+
+
+_SECRET_TEXT = re.compile(r"\b(?:sk|ghp|hf|xox[baprs])[-_][A-Za-z0-9_-]{8,}\b")
+
+
+def redact(text) -> str:
+    """Child output with the values of secret-looking variables and obvious API keys replaced."""
+    out = str(text or "")
+    for key, value in os.environ.items():
+        if len(value) >= 8 and _ENV_SECRET.search(key):
+            out = out.replace(value, "***")
+    return _SECRET_TEXT.sub("***", out)
+
+
+def child_output(handle, limit=1200) -> str:
+    """The last `limit` characters a child wrote to `handle`, secrets redacted (for the page and the logs)."""
+    try:
+        handle.seek(0)
+        text = handle.read() or ""
+    except (OSError, ValueError):
+        return ""
+    return redact(str(text).strip())[-limit:]
 
 
 def scrubbed_env() -> dict:

@@ -11,6 +11,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -38,6 +39,7 @@ class _Hub:
         self.loop = None
         self.thread = None
         self._sessions = {}   # name -> (AsyncExitStack, ClientSession)
+        self._errlogs = {}    # name -> TemporaryFile receiving the child's stderr (builder servers only)
         self.tools = {}       # name -> [{name, description, schema}]
         self.status = {}      # name -> {"connected": bool, "error": str|None, "at": ts}
         self._lock = threading.Lock()
@@ -87,10 +89,40 @@ class _Hub:
         cwd = cfg.get("cwd")
         if not cwd:
             return None
-        path = Path(cwd)
-        if not path.is_absolute():
-            path = (_HEARTHSIDE / path).resolve()
-        return str(path)
+        from servers_builder import store
+        return store.resolve_path(cwd, _HEARTHSIDE) or None
+
+    @staticmethod
+    def _launch(cfg):
+        """(command, args, cwd) as the server is started. A builder entry ("scrub") has every relative path
+        taken from the Hearthside folder, through the same helper the check used — never from the child's cwd."""
+        if cfg.get("scrub"):
+            from servers_builder import store
+            fields = store.launch_fields(cfg, _HEARTHSIDE)
+            return fields["command"], fields["args"], fields["cwd"]
+        return _Hub._command(cfg), [str(a) for a in (cfg.get("args") or [])], _Hub._cwd(cfg)
+
+    def _child_log(self, name):
+        """A file the child's stderr is written to, kept while the session lives (and read if it dies)."""
+        handle = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
+        self._errlogs[name] = handle
+        return handle
+
+    def _child_stderr(self, name, limit=800):
+        """The tail of what the child wrote to stderr, secrets redacted; closes and forgets the file."""
+        handle = self._errlogs.pop(name, None)
+        if handle is None:
+            return ""
+        try:
+            from servers_builder import store
+            return store.child_output(handle, limit)
+        finally:
+            handle.close()
+
+    def _drop_child_log(self, name):
+        handle = self._errlogs.pop(name, None)
+        if handle is not None:
+            handle.close()
 
     async def _connect_async(self, name, cfg):
         from contextlib import AsyncExitStack
@@ -107,8 +139,8 @@ class _Hub:
                 if not cfg.get("command"):
                     raise RuntimeError("server needs a command (stdio) or url (http)")
                 env = _server_env(name, cfg)
-                kwargs = dict(command=self._command(cfg), args=list(cfg.get("args") or []), env=env)
-                cwd = self._cwd(cfg)
+                command, args, cwd = self._launch(cfg)
+                kwargs = dict(command=command, args=args, env=env)
                 if cwd:
                     try:
                         params = StdioServerParameters(cwd=cwd, **kwargs)
@@ -116,7 +148,12 @@ class _Hub:
                         params = StdioServerParameters(**kwargs)
                 else:
                     params = StdioServerParameters(**kwargs)
-                transport = await stack.enter_async_context(stdio_client(params))
+                if cfg.get("scrub"):
+                    # keep the child's own words: a builder server that dies at startup says why on stderr
+                    transport = await stack.enter_async_context(
+                        stdio_client(params, errlog=self._child_log(name)))
+                else:
+                    transport = await stack.enter_async_context(stdio_client(params))
             read, write = transport[0], transport[1]
             session = await stack.enter_async_context(ClientSession(read, write))
             await session.initialize()
@@ -125,11 +162,14 @@ class _Hub:
                       "description": (getattr(t, "description", "") or "")[:600],
                       "schema": getattr(t, "inputSchema", None) or {}}
                      for t in (listing.tools or [])]
-        except BaseException:
+        except BaseException as error:
+            stderr = self._child_stderr(name)
             try:
                 await stack.aclose()
             except Exception:
                 logging.getLogger(__name__).debug("could not close the failed MCP session for %s", name, exc_info=True)
+            if stderr:
+                raise RuntimeError(f"{error} — stderr: {stderr}") from None
             raise
         self._sessions[name] = (stack, session)
         self.tools[name] = tools
@@ -143,6 +183,7 @@ class _Hub:
                 await entry[0].aclose()
             except Exception:
                 logging.getLogger(__name__).debug("could not close the MCP session for %s", name, exc_info=True)
+        self._drop_child_log(name)
         self.status[name] = {"connected": False, "error": self.status.get(name, {}).get("error"), "at": time.time()}
 
     async def _call_async(self, name, tool, arguments, timeout):
@@ -199,7 +240,8 @@ def _server_env(name: str, cfg: dict) -> dict:
     process needs, because the brain's environment holds her API keys and Hermes's."""
     own = {str(k): str(v) for k, v in (cfg.get("env") or {}).items()}
     if cfg.get("scrub"):
-        return {"PYTHONIOENCODING": "utf-8", **own}
+        from servers_builder import store
+        return {**store.scrubbed_env(), **own}   # the minimum an interpreter needs, none of her secrets
     return {**os.environ, "PYTHONIOENCODING": "utf-8", **own}
 
 

@@ -69,10 +69,11 @@ class FakeResponse:
 
 
 class FakeSession:
-    """The brain's side of the proxy: records every call and answers with the payload the test set."""
+    """The brain's side of the proxy: records every call and answers with the payload and status the test set."""
 
     calls = []
     reply = {"ok": True}
+    status = 200
 
     def __init__(self, timeout=None):
         self.timeout = timeout
@@ -85,11 +86,11 @@ class FakeSession:
 
     def get(self, url, **kwargs):
         FakeSession.calls.append(("GET", url, dict(kwargs)))
-        return FakeResponse(FakeSession.reply)
+        return FakeResponse(FakeSession.reply, FakeSession.status)
 
     def post(self, url, **kwargs):
         FakeSession.calls.append(("POST", url, dict(kwargs)))
-        return FakeResponse(FakeSession.reply)
+        return FakeResponse(FakeSession.reply, FakeSession.status)
 
 
 class FakeRequest:
@@ -110,6 +111,7 @@ def page_headers(action):
 def fake_brain(monkeypatch):
     FakeSession.calls = []
     FakeSession.reply = {"ok": True}
+    FakeSession.status = 200
     monkeypatch.setattr(aiohttp, "ClientSession", FakeSession)
     GATEWAY["_gate"].control_in_progress = False
     yield
@@ -151,6 +153,40 @@ def test_check_keeps_its_own_route_and_returns_the_report():
     body = asyncio.run(GATEWAY["mcp_builder_check"](FakeRequest({"name": "demo"}, page_headers("mcp-builder-check"))))
     assert body["tools"] == [{"name": "add"}] and body["warnings"][0]["line"] == 3
     assert route_of("mcp_builder_check") == ("POST", "/api/mcp-builder/check")
+
+
+def test_a_failed_check_is_answered_as_its_report_not_hidden_behind_a_503():
+    """ok:false with a reason is a real answer: the page must see the check's own error (QA finding c)."""
+    FakeSession.reply = {"ok": False, "syntax": None, "warnings": [], "tools": [],
+                         "error": "FileNotFoundError: 'envs/app/bin/python'", "checked_at": 1.0}
+    body = asyncio.run(GATEWAY["mcp_builder_check"](FakeRequest({"name": "demo"}, page_headers("mcp-builder-check"))))
+    assert body["ok"] is False and "FileNotFoundError" in body["error"]
+
+
+def test_a_brain_refusal_keeps_its_own_message_and_status():
+    FakeSession.reply = {"ok": False, "error": "The check did not pass: it did not answer within 20 s."}
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(GATEWAY["mcp_builder_approve"](FakeRequest({"name": "demo"},
+                                                             page_headers("mcp-builder-approve"))))
+    assert refused.value.status_code == 502
+    assert "did not answer within 20 s" in refused.value.detail
+
+
+def test_a_brain_status_is_passed_through_with_its_message():
+    FakeSession.status = 503
+    FakeSession.reply = {"ok": False, "error": "the tool layer is not running"}
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(GATEWAY["mcp_builder_approve"](FakeRequest({"name": "demo"},
+                                                             page_headers("mcp-builder-approve"))))
+    assert refused.value.status_code == 503 and refused.value.detail == "the tool layer is not running"
+
+
+def test_an_unconfirmed_answer_stays_a_503():
+    FakeSession.reply = {"something": "else"}
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(GATEWAY["mcp_builder_approve"](FakeRequest({"name": "demo"},
+                                                             page_headers("mcp-builder-approve"))))
+    assert refused.value.status_code == 503
 
 
 def test_generate_forwards_only_the_whitelisted_fields():
