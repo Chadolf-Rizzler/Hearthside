@@ -111,7 +111,7 @@ async def brain_messengers():
 # Her document knowledge base (settings.json → knowledge): the config, whether the model server is remote, the
 # indexed documents and the indexer's own status. Document text never travels to the page, only names and counts.
 _KNOWLEDGE_FIELDS = ("ok", "config", "enabled", "remote_llm", "excerpts_allowed", "status", "documents",
-                     "embedder")
+                     "ocr", "embedder")
 
 
 @router.get("/api/knowledge")

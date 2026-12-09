@@ -15,6 +15,7 @@ import time
 
 from hearthside import config as app_config
 from knowledge import config as kb_config
+from knowledge import ocr as knowledge_ocr
 from knowledge.extract import ParseError
 from knowledge.service import KnowledgeService
 from knowledge.retrieve import BLOCK_CLOSE, BLOCK_OPEN
@@ -222,6 +223,7 @@ def _status(ctx, service):
             "remote_llm": kb_config.remote_llm(ctx.root),
             "excerpts_allowed": bool(doc.get("send_to_remote_llm")) or not kb_config.remote_llm(ctx.root),
             "status": service.status(), "documents": service.documents(),
+            "ocr": {"available": knowledge_ocr.available(), "missing": knowledge_ocr.missing()},
             "embedder": embedder_health(ctx)}
 
 
@@ -239,7 +241,8 @@ def _install_routes(ctx, service):
             doc = value.get("config")
             if not isinstance(doc, dict):
                 raise ValueError("Send {config: {...}} with the knowledge document.")
-            saved = kb_config.save(doc, ctx.root)
+            # the page never learns the whole document: start from what is saved, so a save keeps collections
+            saved = kb_config.save({**kb_config.current(ctx.root), **doc}, ctx.root)
             if saved.get("enabled"):
                 service.start()
                 service.request_sync()
@@ -256,6 +259,23 @@ def _install_routes(ctx, service):
             service.start()
             service.request_sync()
             return jsonify({**_status(ctx, service), "queued": True})
+        except PermissionError as error:
+            return jsonify({"ok": False, "error": str(error)}), 403
+        except ValueError as error:
+            return jsonify({"ok": False, "error": str(error)}), 400
+
+    @app.route("/api/knowledge/collection", methods=["POST"])
+    def knowledge_collection():
+        try:
+            value = _action_request(request, "knowledge-collection")
+            name = str(value.get("name") or "").strip()
+            if not name:
+                raise ValueError('Send {name: "recipes", enabled: true} for the collection to switch.')
+            doc = kb_config.current(ctx.root)
+            collections = dict(doc.get("collections") or {})
+            collections[name] = {"enabled": bool(value.get("enabled"))}
+            kb_config.save({**doc, "collections": collections}, ctx.root)
+            return jsonify(_status(ctx, service))
         except PermissionError as error:
             return jsonify({"ok": False, "error": str(error)}), 403
         except ValueError as error:
@@ -288,7 +308,10 @@ def _install_routes(ctx, service):
                 data = base64.b64decode(content, validate=True)
             except (ValueError, TypeError):
                 raise ValueError("content must be base64-encoded file bytes.") from None
-            path = service.add_upload(name, data)
+            collection = value.get("collection")
+            if collection is not None and not isinstance(collection, str):
+                raise ValueError("collection must be a collection name.")
+            path = service.add_upload(name, data, collection)
             service.request_sync()
             return jsonify({**_status(ctx, service), "path": path})
         except PermissionError as error:

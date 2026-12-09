@@ -130,6 +130,13 @@ async def knowledge_reindex(request: Request):
                                   (*_KNOWLEDGE_FIELDS, "queued"), check_busy=False, timeout=20)
 
 
+@router.post("/api/knowledge/collection")
+async def knowledge_collection(request: Request):
+    """Switch one collection on or off — {name: "recipes", enabled: false}; it stays indexed either way."""
+    return await _forward_control(request, "/api/knowledge/collection", "knowledge-collection",
+                                  _KNOWLEDGE_FIELDS, max_body=4096, check_busy=False)
+
+
 @router.post("/api/knowledge/delete")
 async def knowledge_delete(request: Request):
     """Delete one document and its chunks — {document: "<id>"}."""

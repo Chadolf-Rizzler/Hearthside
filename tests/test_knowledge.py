@@ -6,6 +6,7 @@ import json
 import math
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import flask
@@ -14,6 +15,7 @@ import pytest
 from brain.knowledge import BLOCK_OPEN as BRAIN_BLOCK_OPEN, _insert, register_knowledge
 from knowledge import config as kb_config
 from knowledge import extract
+from knowledge import ocr as kb_ocr
 from knowledge.retrieve import BLOCK_CLOSE, BLOCK_OPEN, GUIDANCE, Searcher, render_block, sanitize
 from knowledge.service import KnowledgeService
 from knowledge.store import KnowledgeStore
@@ -46,6 +48,7 @@ def write_doc(root, name, text, folder=None):
     inbox = (folder or kb_config.folder_path(root)) / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
     path = inbox / name
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
 
@@ -151,6 +154,88 @@ def test_a_pdf_that_cannot_be_read_says_so_instead_of_crashing():
         extract.parse("note.pdf", b"%PDF-1.4 not really a pdf")
 
 
+# ── OCR for scans
+SCAN = b"%PDF-1.4 a scan"
+
+
+def test_ocr_reads_the_pages_with_no_text_layer_and_keeps_the_typed_ones(monkeypatch):
+    monkeypatch.setattr(extract, "_text_layer", lambda data: ["", "a typed page with plenty of words on it"])
+    pages = extract._pdf_text(
+        SCAN, ocr=lambda data, languages="": ["scanned first page", "OCR says something else"]).split("\f")
+    assert pages[0].strip() == "scanned first page"
+    assert pages[1].startswith("a typed page")
+
+
+def test_ocr_is_not_paid_for_when_every_page_reads_fine(monkeypatch):
+    calls = []
+    monkeypatch.setattr(extract, "_text_layer", lambda data: ["a page with enough text on it to be trusted without OCR"])
+    text = extract._pdf_text(SCAN, ocr=lambda data, languages="": calls.append(1) or ["unused"])
+    assert text.startswith("a page with") and calls == []
+
+
+def test_a_scan_without_ocr_or_without_the_programs_is_refused_with_a_hint(monkeypatch):
+    monkeypatch.setattr(extract, "_text_layer", lambda data: [""])
+    with pytest.raises(extract.ParseError) as error:
+        extract._pdf_text(SCAN, ocr=False)
+    assert "knowledge.ocr" in str(error.value)
+
+    def down(data, languages=""):
+        raise kb_ocr.OcrError("OCR needs poppler (pdftoppm) and tesseract on PATH")
+
+    monkeypatch.setattr(kb_ocr, "pdf_pages_text", down)
+    with pytest.raises(extract.ParseError) as error:
+        extract._pdf_text(SCAN, ocr=True)
+    assert "tesseract" in str(error.value)
+
+
+def test_the_ocr_language_setting_reaches_tesseract(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(extract, "_text_layer", lambda data: [""])
+    monkeypatch.setattr(kb_ocr, "pdf_pages_text",
+                        lambda data, languages="": seen.update(languages=languages) or ["bonjour tout le monde"])
+    kind, text = extract.parse("scan.pdf", SCAN, ocr=True, ocr_languages="fra")
+    assert (kind, text) == ("pdf", "bonjour tout le monde")
+    assert seen["languages"] == "fra"
+
+
+def test_ocr_says_which_program_is_missing(monkeypatch):
+    monkeypatch.setattr(kb_ocr, "binaries", lambda: {"render": None, "engine": "/usr/bin/tesseract"})
+    with pytest.raises(kb_ocr.OcrError) as error:
+        kb_ocr.pdf_pages_text(SCAN)
+    assert "poppler" in str(error.value)
+    assert kb_ocr.missing() == ["poppler (pdftoppm)"]
+
+
+def test_rendered_pages_keep_their_order(tmp_path, monkeypatch):
+    def fake_run(command, timeout):
+        prefix = Path(command[-1])
+        (prefix.parent / "page-10.png").write_bytes(b"\x89PNG")
+        (prefix.parent / "page-2.png").write_bytes(b"\x89PNG")
+        return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(kb_ocr, "_run", fake_run)
+    pages = kb_ocr._render(SCAN, tmp_path, "/usr/bin/pdftoppm", 5)
+    assert [page.name for page in pages] == ["page-2.png", "page-10.png"]
+
+
+# ── collections
+def test_a_subfolder_is_a_collection():
+    assert extract.collection_of("inbox/recipes/bread.md") == "recipes"
+    assert extract.collection_of("inbox/notes.md") == "general"
+    assert extract.collection_of("inbox/My Notes/bread.md") == "My Notes"
+    assert extract.collection_name("../..") == "general"
+
+
+def test_ocr_and_collection_settings_are_normalised():
+    doc = kb_config.normalize({})
+    assert doc["ocr"] is True and doc["collections"] == {}
+    with pytest.raises(ValueError):
+        kb_config.normalize({"ocr_languages": "fra; rm -rf /"})
+    doc = kb_config.normalize({"collections": {"recipes": {"enabled": False}, "../etc": True, "ok": True}})
+    assert doc["collections"] == {"recipes": {"enabled": False}, "ok": {"enabled": True}}
+    assert kb_config.disabled_collections(doc) == frozenset({"recipes"})
+
+
 # ── incremental indexing, limits, deletion
 def test_sync_indexes_skips_changed_and_deleted_files(tmp_path):
     configure(tmp_path)
@@ -190,6 +275,15 @@ def test_size_and_count_limits_are_reported_not_crashed(tmp_path):
     assert "big.txt" in errors and "limit" in errors["big.txt"]
     assert any("limit" in message for message in errors.values())
     assert len(state["documents"]) == 1
+
+
+def test_an_upload_goes_into_the_chosen_collection(corpus):
+    _root, service = corpus
+    path = service.add_upload("bread.md", RECIPES.encode(), "recipes")
+    assert path == "inbox/recipes/bread.md"
+    service.sync_now()
+    row = next(document for document in service.documents() if document["name"] == "bread.md")
+    assert row["collection"] == "recipes"
 
 
 def test_an_upload_never_overwrites_a_file(tmp_path):
@@ -239,6 +333,28 @@ def test_threshold_and_top_k(corpus):
     assert service.search(query, vector=vector, min_score=0.99) is None
     one = service.search(query, vector=vector, top_k=1)
     assert one is not None and len(one["hits"]) == 1
+
+
+def test_a_collection_switched_off_is_indexed_but_never_retrieved(tmp_path):
+    configure(tmp_path)
+    write_doc(tmp_path, "notes.md", NOTES)
+    write_doc(tmp_path, "recipes/bread.md", "# Bread\n\n" + RECIPES)
+    service = KnowledgeService(tmp_path, embed_fn=fake_embed)
+    service.sync_now()
+    query = "sourdough starter ferment"
+    found = service.search(query, vector=fake_embed([query])[0])
+    assert found and found["hits"][0]["path"] == "inbox/recipes/bread.md"
+
+    configure(tmp_path, collections={"recipes": {"enabled": False}})
+    bump(tmp_path / "config" / "settings.json")
+    assert service.gate("sourdough starter") is False
+    assert service.search(query, vector=fake_embed([query])[0]) is None
+    # the document is still indexed, and the page says which collections are off
+    assert service.status()["documents"] == 2
+    rows = {row["name"]: row for row in service.status()["collections"]}
+    assert rows["recipes"] == {"name": "recipes", "enabled": False, "documents": 1}
+    assert rows["general"]["enabled"] is True
+    assert service.gate("temples in Kyoto") is True
 
 
 def test_lexical_only_retrieval_still_works_when_the_embedder_is_down(corpus):
@@ -424,6 +540,29 @@ def test_register_knowledge_wires_the_prompt_and_the_guarded_routes(tmp_path):
         unknown = client.post("/api/knowledge/delete", headers={"X-Hearthside-Action": "knowledge-delete"},
                               json={"document": "doc-missing"})
         assert unknown.status_code == 400
+    finally:
+        service.stop()
+
+
+def test_the_collection_route_switches_one_collection_and_a_save_keeps_it(tmp_path):
+    _seed(tmp_path)
+    ctx = _context(tmp_path, {})
+    service = register_knowledge(ctx)
+    try:
+        client = ctx.app.test_client()
+        refused = client.post("/api/knowledge/collection", json={"name": "recipes", "enabled": False})
+        assert refused.status_code == 403
+        switched = client.post("/api/knowledge/collection",
+                               headers={"X-Hearthside-Action": "knowledge-collection"},
+                               json={"name": "recipes", "enabled": False})
+        assert switched.status_code == 200
+        assert "ocr" in switched.get_json()
+        assert kb_config.current(tmp_path)["collections"]["recipes"]["enabled"] is False
+        # the page's save sends only the switches it shows: the collection switch must survive it
+        saved = client.post("/api/knowledge/config", headers={"X-Hearthside-Action": "knowledge-config"},
+                            json={"config": {"enabled": True}})
+        assert saved.status_code == 200
+        assert saved.get_json()["config"]["collections"]["recipes"]["enabled"] is False
     finally:
         service.stop()
 
