@@ -29,7 +29,8 @@ configures ruff (line length 130, target Python 3.11, pyflakes rules `F`, exclud
 
 ## Running the checks
 
-From a shell where `pytest` and `ruff` are installed (they are development tools, not in `requirements.txt`):
+From a shell where the development tools are installed (`python -m pip install -r requirements-dev.txt`; they are not
+in `requirements.txt`):
 
 ```bash
 python -m pytest tests -q --ignore=tests/browser
@@ -37,10 +38,34 @@ ruff check .
 python tests/check_i18n.py
 python -m contract --check-templates brain/persona
 python tests/smoke.py
+python scripts/check_repo_hygiene.py
 ```
 
-All five are green on this branch. They need no GPU, no model, no network and no `config/settings.json`; the suite
-mocks model calls and uses temp folders.
+All six are green on this branch, and `.github/workflows/ci.yml` runs them on Linux with Python 3.11 and 3.12 for every
+push and pull request. They need no GPU, no model, no network and no `config/settings.json`; the suite mocks model
+calls and uses temp folders. `requirements-dev.txt` lists the few runtime packages the suite imports (Flask, FastAPI,
+requests, …) and no torch: her speech and embedding stacks are never loaded.
+
+`scripts/check_repo_hygiene.py` reads the files git tracks and fails on anything that must not be committed: a real
+`config/*.json`, a `data/` or `qa/` artifact or a log, a secret-shaped string (bot token, API key, private key), an
+absolute home path or a personal address, and a Markdown relative link to a file that is not in the repository. It is
+what `tests/test_repo_hygiene.py` and `tests/test_docs_links.py` keep honest.
+
+### Exit codes
+
+Her launcher's commands are meant to be scriptable (the CI and the QA pipeline read both the output and the code):
+
+| Command | 0 | 1 | 3 |
+| --- | --- | --- | --- |
+| `./hearthside.sh` / `start` | she is running until Ctrl+C, or stopped cleanly | a failure (settings unreadable, a port of hers refused, …); the log's path is printed | — |
+| `./hearthside.sh check` | **ready**: no `!!` row (warnings alone are fine) | at least one `!!` row: a real problem that stops her | — |
+| `./hearthside.sh stop` | stopped what this folder started | — | nothing was running from this folder |
+
+A `!!` row is a real problem (missing interpreter or files, a model server that does not answer, no voice pack, another
+program on a **core** port). A port of an optional service (`tts`, the embedder, Text her) held by a foreign process
+is a `--` warning naming the pid: that program can be another one on purpose, and her own services are recognized as
+hers (pidfile and command line, so `check` never reports her running voice server as a stranger). Piping `check` into
+`head`/`tail` hides its exit code: use `${PIPESTATUS[0]}` or drop the pipe in a pipeline that must fail the build.
 
 `tests/smoke.py` now terminates: every `__main__` module is imported with the `main()` it calls at import time
 stubbed for the duration of the import, so an entry point's own imports are checked and no port is opened. It exits
@@ -50,6 +75,8 @@ Additional tools:
 
 - `python -m contract --vocab` prints the emotion vocabulary; `python -m contract` prints the contract version, the
   number of emotions and the sound-effect names.
+- `tests/test_docs_links.py` checks every relative link of every Markdown file (and that the three documents deleted in
+  the QA run stay unlinked); `tests/test_repo_hygiene.py` checks the hygiene script itself.
 - Test files for the newer layers: `tests/test_scheduler.py`, `tests/test_knowledge.py`, `tests/test_servers_builder.py`,
   `tests/test_gateway_builder.py` (the gateway proxies, lifted by AST so torch is not imported).
 - `tests/browser/` holds the Playwright checks for the page. They need Node.js 24 and pnpm:

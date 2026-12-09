@@ -1,0 +1,24 @@
+# What the checks need (tests and linters). Her own runtime is requirements.txt; torch, the speech stack and the
+# embeddings model are NOT needed here: the suite fakes every model call, and the browser suite (tests/browser) has its
+# own package.json.
+#
+#   python -m pip install -r requirements-dev.txt
+#   python -m pytest tests -q --ignore=tests/browser
+pytest>=8,<9
+pytest-subtests>=0.12,<1
+ruff>=0.17,<1
+
+# Imported by the modules the offline suite collects (the brain, the gateway, the tools, the messenger service).
+flask==3.0.0
+flask-cors==4.0.0
+flask-socketio==5.3.6
+simple-websocket==1.0.0
+requests==2.31.0
+python-socketio[client]==5.11.0
+fastapi>=0.111.1
+starlette
+httpx
+aiohttp>=3.9
+mcp>=1.2,<2
+numpy>=1.26
+pypdf>=4,<7
