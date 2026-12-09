@@ -454,6 +454,12 @@ def _install_layers(wiring):
     except Exception as knowledge_error:
         # Her documents are optional: a failure here must never keep the brain from starting.
         print(f"[knowledge] not installed: {knowledge_error}")
+    try:
+        from brain.servers_builder import register_builder
+        register_builder(ctx)
+    except Exception as builder_error:
+        # My tools is optional: the builder needs a model to write with, and must never block the brain.
+        print(f"[mcp-builder] not installed: {builder_error}")
 
 
 def _install_roles(wiring):

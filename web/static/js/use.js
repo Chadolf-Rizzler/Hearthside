@@ -1,6 +1,7 @@
 /* Hearthside — her page (dialog socket, mic, avatar feed): entry point the page loads, and the order of its parts. */
 import "./use/avatar.js";
 import "./use/bubbles.js";
+import "./use/builder.js";
 import "./use/chat.js";
 import "./use/devices.js";
 import "./use/dialog.js";

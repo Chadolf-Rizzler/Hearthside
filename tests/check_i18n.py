@@ -38,6 +38,7 @@ SCRIPTS = (
     "js/use/sfx.js",
     "js/use/stage.js",
     "js/use/avatar.js",
+    "js/use/builder.js",
     "js/use/devices.js",
     "js/use/knowledge.js",
 )

@@ -193,8 +193,14 @@ HUB = _Hub()
 
 
 def _server_env(name: str, cfg: dict) -> dict:
-    """The environment a stdio server starts with: the brain's, then the entry's own `env`."""
-    return {**os.environ, "PYTHONIOENCODING": "utf-8", **{str(k): str(v) for k, v in (cfg.get("env") or {}).items()}}
+    """The environment a stdio server starts with: the brain's, then the entry's own `env`.
+
+    A server Hearthside wrote for herself carries "scrub": true: it gets only its own env and the minimum a Python
+    process needs, because the brain's environment holds her API keys and Hermes's."""
+    own = {str(k): str(v) for k, v in (cfg.get("env") or {}).items()}
+    if cfg.get("scrub"):
+        return {"PYTHONIOENCODING": "utf-8", **own}
+    return {**os.environ, "PYTHONIOENCODING": "utf-8", **own}
 
 
 def _active_tools(cfg):
