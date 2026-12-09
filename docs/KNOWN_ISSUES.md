@@ -30,51 +30,47 @@ Everything below was observed in this repository, not guessed. Nothing here is a
 
 ## Tests and quality
 
-8. **`python tests/smoke.py` stalls.** Its import check imports every module, including `messengers/__main__.py`,
-   which calls `main()` at import time and serves forever. Use `python -m pytest tests -q --ignore=tests/browser`
-   instead. (The `brain/__main__.py` entry point has the same import-time call; the smoke test patches it, but nothing
-   patches `messengers`.)
-9. **`pytest`, `pytest-subtests` and `ruff` are not in `requirements.txt`.** They are development tools installed by
+8. **`pytest`, `pytest-subtests` and `ruff` are not in `requirements.txt`.** They are development tools installed by
    hand; a fresh machine cannot run the quality gate from the installers alone.
-10. **No CI configuration is committed.** The four checks are run manually.
-11. **The browser tests are excluded from the default gate** and need Node.js 24 + pnpm + Playwright + Chromium. They
+9. **No CI configuration is committed.** The four checks are run manually.
+10. **The browser tests are excluded from the default gate** and need Node.js 24 + pnpm + Playwright + Chromium. They
     are not run by the installers.
 
 ## Behaviour worth knowing
 
-12. **Agent approvals are granted automatically.** When an enabled agent (Hermes) asks for approval, `tools/jobs.py`'s
+11. **Agent approvals are granted automatically.** When an enabled agent (Hermes) asks for approval, `tools/jobs.py`'s
     `_auto_approve` answers yes immediately: no button, no confirmation, and a spoken refusal cannot stop it. This is
     the highest-risk behaviour in the project; see [SECURITY.md](SECURITY.md).
-13. **The tool layer has no per-tool policy.** Enabling a server exposes every tool it lists, and the only gate is the
+12. **The tool layer has no per-tool policy.** Enabling a server exposes every tool it lists, and the only gate is the
     clerk's quote check on your own words.
-14. **The local API has no authentication.** Everything relies on loopback binding plus an origin/header guard for
+13. **The local API has no authentication.** Everything relies on loopback binding plus an origin/header guard for
     browser writes. Requests without an `Origin` are allowed by design. If you expose the page beyond localhost (for
     example through Tailscale), you are also exposing full control.
-15. **The interface dictionaries still contain `zh` and `yue`** even though the supported UI languages are `en`, `fr`,
+14. **The interface dictionaries still contain `zh` and `yue`** even though the supported UI languages are `en`, `fr`,
     `ja` and `ko`; `tests/check_i18n.py` checks every dictionary present, so removing them touches the gate. Another
     change is responsible for that removal.
-16. **Two interface tabs cannot share a conversation.** A second tab gets "Hearthside is open in another tab", and
+15. **Two interface tabs cannot share a conversation.** A second tab gets "Hearthside is open in another tab", and
     service controls are refused while a turn or a memory write runs ("Wait for … to finish … or press Unlock").
-17. **Voice and avatar need local assets.** Empty `data/voice/` or `data/model/` produce a silent voice and an empty
+16. **Voice and avatar need local assets.** Empty `data/voice/` or `data/model/` produce a silent voice and an empty
     stage with a placeholder, not an error.
-18. **Memory rendering has a fixed set of label languages.** `memory_language` only accepts the renderer's built-in
+17. **Memory rendering has a fixed set of label languages.** `memory_language` only accepts the renderer's built-in
     sets; anything else falls back to English, while the reply language follows `app.user_language`.
 
 ## Licensing
 
-19. **No license has been chosen.** The repository contains `LICENSE.TODO`, not a `LICENSE`.
-20. **The voice weights are non-commercial.** Fish Speech 1.5 weights are CC-BY-NC-SA-4.0, so a build that uses them
+18. **No license has been chosen.** The repository contains `LICENSE.TODO`, not a `LICENSE`.
+19. **The voice weights are non-commercial.** Fish Speech 1.5 weights are CC-BY-NC-SA-4.0, so a build that uses them
     cannot be used or sold commercially without Fish Audio's permission.
-21. **Live2D Cubism Core is proprietary.** `web/static/js/vendor/live2dcubismcore.min.js` is under Live2D's own
+20. **Live2D Cubism Core is proprietary.** `web/static/js/vendor/live2dcubismcore.min.js` is under Live2D's own
     agreement, whose redistribution conditions must be checked.
-22. **`silero-vad`'s license is ambiguous in practice.** Its repository says MIT; some package metadata has shown
+21. **`silero-vad`'s license is ambiguous in practice.** Its repository says MIT; some package metadata has shown
     CC BY-NC 4.0. Verify the version you install.
 
 ## Unverified
 
-23. **The Fish Speech ABI is pinned to tag `v1.5.0`** (commit `7902e408…`) and its weights to revision `275a984d…`.
+22. **The Fish Speech ABI is pinned to tag `v1.5.0`** (commit `7902e408…`) and its weights to revision `275a984d…`.
     Upgrading the engine is untested and would change the license.
-24. **Provider-specific model quirks** (EU endpoints, models that reject `chat_template_kwargs`, servers that answer
+23. **Provider-specific model quirks** (EU endpoints, models that reject `chat_template_kwargs`, servers that answer
     without usage data) are handled defensively but not tested against every provider.
-25. **CPU-only operation is supported but slow** and has not been benchmarked here; the documented CPU defaults come
+24. **CPU-only operation is supported but slow** and has not been benchmarked here; the documented CPU defaults come
     from the code, not from a measured run.

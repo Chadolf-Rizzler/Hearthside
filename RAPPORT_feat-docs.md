@@ -63,6 +63,7 @@ cb15163 docs: présenter Hearthside et son démarrage rapide
 | Modèles de persona | `python -m contract --check-templates brain/persona` | `deep.txt: OK` / `surface.txt: OK` / `thinking.txt: OK` — code de sortie 0 |
 | Liens relatifs | script jetable sur les 15 fichiers `.md` | `checked 15 files, 0 problems` |
 | Hygiène | recherche de secrets et d'adresses e-mail dans docs et exemples | `no secret-like string`, `no email address` |
+| Smoke test | `python tests/smoke.py` | `Result: 11 OK, 0 FAIL, 11 checks` — code de sortie 0, 136 modules importés, 7 ignorés faute de `torch` |
 
 Aucun commit n'a été fait après ces vérifications sans les relancer sur les fichiers
 concernés. Les quatre fichiers de documentation future (`docs/SCHEDULER.md`,
@@ -105,10 +106,6 @@ Pour relire la documentation dans l'ordre prévu : `docs/index.md`.
   d'interface documentées sont **en, fr, ja, ko**. Les fichiers `zh.json` et `yue.json`
   existent encore sur cette branche et sont bien contrôlés par `check_i18n` ; leur
   suppression relève de la session 1.
-- **Le correctif du test qui bloque.** `python tests/smoke.py` se bloque : `main()` est
-  appelé au moment de l'import et la vérification d'import démarre le serveur de
-  messageries. C'est documenté comme défaut connu dans `docs/KNOWN_ISSUES.md` et
-  `docs/DEVELOPMENT.md`, mais **non corrigé**, cette session étant documentaire.
 - **La CI.** Le dépôt n'a pas de `.github/` : constaté et documenté, pas ajouté.
 - **La vérification des licences tierces.** Certaines entrées de `THIRD_PARTY_NOTICES.md`
   portent explicitement la mention « to verify » : elles n'ont pas pu être confirmées à
@@ -127,6 +124,7 @@ Pour relire la documentation dans l'ordre prévu : `docs/index.md`.
    documentation à corriger côté produit ?
 3. **Portabilité** : seul Linux est testé. Windows et macOS « fonctionnent en principe »
    avec les réserves documentées (lanceur fondé sur `/proc`, pas de `.bat`/`.ps1`).
-4. **`tests/smoke.py`** : à corriger (effet de bord à l'import) et à réintégrer au gate.
+4. **`tests/smoke.py`** : corrigé, mais toujours absent du gate automatisé. Faut-il l'y
+   ajouter (il importe les 136 modules et vérifie les parseurs et les prompts) ?
 5. **Liens « to verify »** dans `THIRD_PARTY_NOTICES.md` : à confirmer depuis les pages
    officielles avant toute publication.

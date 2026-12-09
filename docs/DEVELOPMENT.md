@@ -42,9 +42,8 @@ Additional tools:
 
 - `python -m contract --vocab` prints the emotion vocabulary; `python -m contract` prints the contract version, the
   number of emotions and the sound-effect names.
-- `python tests/smoke.py` is a manual import/parser/prompt smoke run. **It currently stalls** while checking imports:
-  importing `messengers.__main__` starts the messenger status server (see `docs/KNOWN_ISSUES.md`). Use the pytest
-  suite instead.
+- `python tests/smoke.py` is a manual import/parser/prompt smoke run (no model, no GPU, no network). It imports
+  every module of the repository, so an import-time side effect in any of them is reported as a failure.
 - `tests/browser/` holds the Playwright checks for the page. They need Node.js 24 and pnpm:
   `pnpm --dir tests/browser install --frozen-lockfile`, then `pnpm --dir tests/browser exec playwright install chromium`,
   then `pnpm --dir tests/browser test`. They start no server; APIs and sockets are fixtures.
