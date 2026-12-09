@@ -58,7 +58,7 @@ def _idle_deep_request(seconds) -> str:
 
 def _voice_started(turn_id):
     """A stage turn begins (her text, then her voice): the silence clock waits for its speech_done."""
-    if turn_id and not live._CURRENT_CHANNEL:      # a text channel's reply is delivered when its text ends
+    if turn_id and not live.turn_channel():      # a text channel's reply is delivered when its text ends
         with live._idle_state_lock:
             live._voice_pending[turn_id] = _time.monotonic()
 

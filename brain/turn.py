@@ -247,6 +247,9 @@ class _TurnRun:
 
     def run(self):
         """Run the whole pipeline; every exit completes, discards or interrupts the turn."""
+        # this turn's own channel and voice for everything below (the prompt's spoken note, the silence clock): a page
+        # turn and a Telegram turn can generate at the same time, and the newest message's globals are not ours
+        live.set_turn_context(self.entry.get("channel", ""), self.entry.get("voice", True))
         # the silence clock waits for this turn's voice to stop (its speech_done), not for its text to end
         _voice_started(self.turn_id)
         self.entry["_spoke"] = False
@@ -266,6 +269,7 @@ class _TurnRun:
         except Exception as error:
             self.failed(error)
         finally:
+            live.clear_turn_context()
             with live._ws_active_lock:
                 live._ws_active.pop(self.turn_id, None)
             if not self.entry.get("_spoke"):
@@ -493,9 +497,13 @@ def _await_commit(entry: dict, cancel, poll: float = 0.05) -> bool:
 
 def _start_message_gen(sid: str, text: str, my_partial: str,
                        model_key: str, deep_model_key: str,
-                       turn_id: str | None = None, context: str = "", speculative: bool = False):
+                       turn_id: str | None = None, context: str = "", speculative: bool = False,
+                       channel: str = None, voice: bool = None):
     """Handle my_partial, drop unprotected turns, build the User turn and start generating. A client-supplied
-    turn_id is reused; otherwise a UUID is made."""
+    turn_id is reused; otherwise a UUID is made. channel and voice are this message's own (the page sends none): they
+    go into the turn's entry, never read back from the newest message once the generation runs."""
+    channel = live._CURRENT_CHANNEL if channel is None else str(channel or "")
+    voice = live._CURRENT_VOICE if voice is None else bool(voice)
     if my_partial:
         _handle_first_interrupt_if_needed()
         user_field = live.INTERRUPT_MARKER + f'When I was saying "{my_partial}", they cut in: "{text}"'
@@ -518,7 +526,7 @@ def _start_message_gen(sid: str, text: str, my_partial: str,
     # a text channel's turn is delivered when its text ends: nothing of it plays, and it must still reach memory
     entry = {"cancel": threading.Event(), "reason": None, "sid": sid, "context": context,
              "speculative": bool(speculative), "committed": threading.Event(),
-             "text_only": bool(live._CURRENT_CHANNEL)}
+             "channel": channel, "voice": voice, "text_only": bool(channel)}
     if not speculative:
         entry["committed"].set()
     with live._ws_active_lock:

@@ -7,11 +7,22 @@ every request URL, so an exception message is never built from the underlying er
 
 from __future__ import annotations
 
+import os
+
 import requests
 
 from messengers import config
 
 BASE = "https://api.telegram.org"
+# Where the Bot API lives: the real one, or a local server for a test (`HEARTHSIDE_TELEGRAM_API_BASE`, a documented
+# environment variable, default unchanged). It carries the token in every URL, so it is never part of a page, a status
+# answer or a diagnostic.
+BASE_ENV = "HEARTHSIDE_TELEGRAM_API_BASE"
+
+
+def base_url():
+    """The Bot API root, read per call: a test's fake server and the real one need no other change."""
+    return (os.environ.get(BASE_ENV) or BASE).rstrip("/")
 
 
 class TelegramError(RuntimeError):
@@ -32,7 +43,7 @@ class TelegramAPI:
         self._timeout = timeout
 
     def call(self, method, params=None, timeout=None):
-        url = f"{BASE}/bot{self._token}/{method}"
+        url = f"{base_url()}/bot{self._token}/{method}"
         try:
             response = self._http.post(url, json=params or {}, timeout=timeout or self._timeout)
         except Exception as error:                       # never str(error): the URL holds the token

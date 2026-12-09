@@ -11,9 +11,10 @@ from hearthside import config as her_config
 from messengers import config, text
 from messengers.brain import BrainError
 from messengers.service import MessengerService
+from messengers.telegram import api as telegram_api
 from messengers.telegram.adapter import MESSAGES, TelegramChannel, backoff_delay
 from messengers.telegram.api import TelegramAPI, TelegramError
-from tests._telegram_fake import FakeBrain, FakeTelegram
+from tests._telegram_fake import FakeBrain, FakeTelegram, serve_bot_api
 
 TOKEN = "123456789:AAHfake-token-value-for-tests-01"
 
@@ -338,6 +339,25 @@ def test_a_text_turn_marks_itself_spoken_so_memory_archives_it(monkeypatch):
     assert turn.get("protected") is None
     assert brain_turn._finish_text_turn("t1", {"text_only": True}) is True
     assert turn["protected"] is True and turn["f_speech_done"] is True
+
+
+def test_the_bot_api_root_is_the_real_one_unless_the_environment_says_otherwise(monkeypatch):
+    """HEARTHSIDE_TELEGRAM_API_BASE points the channel at a local Bot API (a test's fake server); unset, nothing
+    changes. It never reaches the page, a status answer or a health row."""
+    monkeypatch.delenv(telegram_api.BASE_ENV, raising=False)
+    assert telegram_api.base_url() == "https://api.telegram.org"
+    with serve_bot_api() as (base, calls):
+        monkeypatch.setenv(telegram_api.BASE_ENV, base + "/")          # a trailing slash is tolerated
+        api = TelegramAPI(TOKEN, timeout=5)
+        assert api.me() == {"username": "fake_bot"}
+        api.send_message(7, "Hello")
+        assert telegram_api.base_url() == base
+    assert [call["method"] for call in calls] == ["getMe", "sendMessage"]
+    assert calls[0]["path"] == f"/bot{TOKEN}/getMe"                   # the real API's own path, on the fake host
+    assert calls[1]["params"]["text"] == "Hello"
+    assert base not in json.dumps(config.public(settings()))            # never shown in the UI
+    channel_, _api = channel()
+    assert not any("api_base" in key or "base_url" in key for key in json.dumps(channel_.status()))
 
 
 def test_the_messenger_config_files_are_the_same_shape_as_the_shipped_example():

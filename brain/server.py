@@ -139,6 +139,8 @@ def ws_message(data):
         ctx.default_surface_model, ctx.default_deep_model,
         turn_id=turn_id, context=str(data.get("context") or ""),
         speculative=bool(data.get("speculative")),
+        # this message's own channel and voice: the turn keeps them (another channel may write before it generates)
+        channel=channel, voice=data.get("voice") is not False,
     )
 
 

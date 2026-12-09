@@ -71,7 +71,7 @@ def _tidy_dynamic(text: str) -> str:
 
 def _voice_reply_note() -> str:
     """VOICE_REPLY_NOTE when this turn's reply will be spoken (the stage with her voice on), else ""."""
-    return live.VOICE_REPLY_NOTE if not live._CURRENT_CHANNEL and live._CURRENT_VOICE else ""
+    return live.VOICE_REPLY_NOTE if not live.turn_channel() and live.turn_voice() else ""
 
 
 def _deep_instruction(is_interrupt: bool, has_blurt: bool) -> tuple:

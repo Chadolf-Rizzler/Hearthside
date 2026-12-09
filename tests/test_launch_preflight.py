@@ -15,8 +15,10 @@ from pathlib import Path
 import pytest
 
 from hearthside import console as probes
+from hearthside import console as hearthside_console
 from hearthside import processes
 from hearthside import config
+from hearthside import launcher as hearthside_launcher
 from hearthside import preflight as hearthside_preflight
 from hearthside import service as hearthside_service
 
@@ -206,7 +208,24 @@ def test_ports_held_by_this_hearthside_are_fine_and_others_are_named(fresh, monk
     got = checks(hearthside_preflight.preflight(cfg, None, None, None, [], [], procs))
     assert got["brain port"] == ("ok", f"{cfg['brain_port']} held by this Hearthside (running)")
     assert got["web/speech port"][0] == "err" and "in use by pid 202" in got["web/speech port"][1]
-    assert got["tts port"][0] == "err" and "pid 303" in got["tts port"][1]
+    # a service port (her voice) held by a process that is not hers: a warning naming it, never a silent OK
+    assert got["tts port"][0] == "warn" and "pid 303" in got["tts port"][1]
+
+
+def test_check_exits_non_zero_on_a_real_problem_and_zero_on_warnings_only(monkeypatch, tmp_path):
+    """hearthside check's exit code: a real problem (an !! row) is 1, warnings alone are 0. The QA pipeline's
+    masking hid this, so it is pinned here."""
+    monkeypatch.setattr(config, "LOGS", tmp_path)
+    monkeypatch.setattr(config, "PREFLIGHT", tmp_path / "preflight.json")
+    stack = hearthside_launcher.Stack({}, None, None, None, [], [], "http://localhost:53000")
+    for level, expected in (("err", 1), ("warn", 0), (("warn", "ok"), 0)):
+        report = hearthside_console.Report()
+        for one in (level if isinstance(level, tuple) else (level,)):
+            report.add(one, "a row", "a detail")
+        monkeypatch.setattr(hearthside_launcher, "preflight", lambda *a, **k: report)
+        with pytest.raises(SystemExit) as stop:
+            hearthside_launcher.run_check(stack)
+        assert stop.value.code == expected, level
 
 
 def test_her_clock_without_a_time_zone_database_is_a_problem(fresh, monkeypatch):

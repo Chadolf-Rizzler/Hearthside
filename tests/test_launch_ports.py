@@ -56,7 +56,11 @@ def test_a_port_row_tells_free_hers_taken_unreadable_and_other(monkeypatch):
     assert unreadable[0] == "err" and "whose command line cannot be read" in unreadable[2]
     taken = hearthside_preflight.port_row("web/speech port", 53000, {53000: 8}, {8: "node"}, set(), set())
     assert taken == ("err", "web/speech port",
-                     "53000 is in use by pid 8 (node) — that component cannot start; change settings.json or stop it")
+                     "53000 is in use by pid 8 (node), which is not one of her services — change settings.json or "
+                     "stop it")
+    # a service port (her voice, the embedder, Text her) is a warning: that program can be another one on purpose
+    service = hearthside_preflight.port_row("tts port", 4230, {4230: 8}, {8: "node"}, set(), set(), core=False)
+    assert service[0] == "warn" and "not one of her services" in service[2]
     monkeypatch.setattr(probes, "bind_state", lambda port, host="127.0.0.1": "PermissionError: forbidden")
     assert hearthside_preflight.port_row("web/speech port", 53000, {}, {}, set(), set()) == \
         ("warn", "web/speech port", "53000: PermissionError: forbidden")
@@ -80,9 +84,31 @@ def test_the_preflight_binds_and_names_who_holds_a_port(quiet, monkeypatch):
     monkeypatch.setattr(processes, "listeners", lambda: {53000: 99})
     procs = [{"pid": 99, "name": "node", "cmd": "node server.js", "exe": "/usr/bin/node"}]
     got = rows(hearthside_preflight.preflight(example_config(), None, None, None, [], [], procs))
-    assert got["web/speech port"] == ("err", "53000 is in use by pid 99 (node) — that component cannot start; "
+    assert got["web/speech port"] == ("err", "53000 is in use by pid 99 (node), which is not one of her services — "
                                               "change settings.json or stop it")
     assert got["brain port"] == ("ok", "5202 free")
+
+
+def test_the_voice_server_this_folder_already_runs_is_hers_even_with_no_instance_file(quiet, monkeypatch):
+    """The QA run's own defect: a voice server the launcher adopted as "already running" is in no instance file, and
+    it runs on its own interpreter, so only its module name says the port is hers."""
+    engine = quiet / "vendor" / "tts-engine"
+    venv = engine.parents[1] / "envs" / "tts" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python").write_bytes(b"")
+    monkeypatch.setattr(state, "TTS_PYTHON", venv / "python")
+    cfg = example_config()
+    cfg["tts"]["port"] = 4230
+    tts = hearthside_preflight.voice_service(cfg)
+    procs = [{"pid": 404, "ppid": 1, "name": "python", "exe": "/usr/bin/python3.11",
+              "cmd": f"{venv / 'python'} -m voice.voice_server --port 4230 --host 127.0.0.1"}]
+    monkeypatch.setattr(processes, "listeners", lambda: {4230: 404})
+    got = rows(hearthside_preflight.preflight(cfg, None, None, None, [tts], [], procs))
+    assert got["tts port"] == ("ok", "4230 held by this Hearthside (running)")
+    # another program's voice server on her port stays a warning naming it, never a silent OK
+    foreign = [dict(procs[0], cmd="/usr/bin/python3.11 -m other_voice --port 4230")]
+    assert hearthside_preflight.service_pids([tts], foreign) == set()
+    assert rows(hearthside_preflight.preflight(cfg, None, None, None, [tts], [], foreign))["tts port"][0] == "warn"
 
 
 def test_a_bind_error_is_a_warning_row(quiet, monkeypatch):

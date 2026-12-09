@@ -81,6 +81,29 @@ CITY = ""
 _CURRENT_CHANNEL = ""
 # False when the stage has her voice off (the speech server sends "voice": false): her reply is read, not heard.
 _CURRENT_VOICE = True
+# The channel and voice of the turn a generation thread is running. The two values above only keep the newest message's,
+# and a page turn and a Telegram turn can overlap: each generation reads its own turn's copy here (brain/turn.py's
+# _TurnRun sets it in its thread), so one turn's reply form never depends on what the other client sent meanwhile.
+_turn_local = threading.local()
+
+
+def set_turn_context(channel, voice):
+    """This generation thread's turn: its own channel and voice, not the newest message's."""
+    _turn_local.channel, _turn_local.voice = str(channel or ""), bool(voice)
+
+
+def clear_turn_context():
+    _turn_local.channel, _turn_local.voice = None, None
+
+
+def turn_channel():
+    channel = getattr(_turn_local, "channel", None)
+    return _CURRENT_CHANNEL if channel is None else channel
+
+
+def turn_voice():
+    voice = getattr(_turn_local, "voice", None)
+    return _CURRENT_VOICE if voice is None else voice
 # A spoken reply stays short: about four sentences unless he asks for a story or for more. Text (Telegram,
 # or the page with her voice off) keeps the long form. Prompt only: no code cuts her reply.
 VOICE_REPLY_NOTE = "This turn is spoken out loud to him: about four sentences in total is enough, unless he asks for a story or clearly wants to hear you say more;"
