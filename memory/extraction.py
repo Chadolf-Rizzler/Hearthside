@@ -54,6 +54,9 @@ earlier value for the SAME subject and predicate; adding another relation is fal
 fact_type: user_fact|assistant_commitment|shared_event|speculation|operator_cue|persona.
 Extract atomic useful facts without duplicate paraphrases. Keep uncertainty in
 the text and value. A user's question does not establish its presupposition.
+When he explicitly asks to forget or take back an earlier claim, output one fact
+for that topic with status retracted (same subject/predicate and supersedes the
+claim when it is in this chunk); never restate the forgotten value as active.
 Do not invent global fact IDs or infer cross-chunk supersession. Prefer concise
 records, avoid storing greetings or empty filler. No more than 20 facts per chunk.
 """

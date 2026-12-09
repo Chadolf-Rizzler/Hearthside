@@ -66,7 +66,8 @@ The launcher rejects a configuration where two of the four ports are equal or an
 | --- | --- | --- | --- |
 | `user_name` | string | `User` | The name she calls you; used in prompts, memory rendering and the tool dialogue. |
 | `persona_name` | string | `Companion` | The character's display name, everywhere (brain, contract, memory, pages). Changing it hot-applies for prompts; memory rendering picks it up fully after a restart. |
-| `user_language` | string | `en` | The language you speak: one of the dictionary codes whose `_meta.speech` is true (the supported set is `en`, `fr`, `ja`, `ko`). It is both her reply language and the recogniser's language. An unknown value reads as `en`. |
+| `user_language` | string | `en` | The language you speak: one of the dictionary codes whose `_meta.speech` is true (the supported set is `en`, `fr`, `ja`, `ko`). It is the recogniser's language and her default reply language (she follows the language of your message; see `reply_language`). An unknown value reads as `en`. |
+| `reply_language` | string | `follow` | `follow`: she answers in the language of your message (the setting stays the default when the message does not say). `fixed`: she always answers in `user_language` (the old behaviour). An explicit request (*"réponds en japonais"*) wins in both modes and is remembered until the next one. Read at startup. |
 | `timezone` | IANA name | `Asia/Tokyo` when missing or invalid | Her clock: prompt times, memory dates, idle rhythm. `Europe/Paris` in the example. |
 | `city` | string | `""` | The `{city}` of her prompts. Empty is allowed. |
 | `onboarded` | bool | `false` | Set true by the welcome form; false shows it again. |

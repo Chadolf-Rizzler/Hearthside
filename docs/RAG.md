@@ -194,7 +194,10 @@ are part of the prompt, so they are sent to that provider. Detection is host-bas
 `localhost`, `::1` or `0.0.0.0` is local; anything else is remote (`knowledge/config.py: remote_llm`).
 
 `send_to_remote_llm` decides whether that is allowed, and it ships **off**: with a remote server she answers
-without any document excerpt. The page states the current mode under the switches. That switch is global; the
+without any document excerpt. The page states the current mode under the switches. She is not left thinking the
+base is empty: when documents are indexed and the turn's question matches them, the prompt gets a short
+`[Documents]` note saying they exist but are not shared, so she says she cannot read them instead of guessing.
+The note never contains an excerpt, only the document count. That switch is global; the
 per-collection switches decide which folders may be quoted at all (see *Collections*).
 
 ## Tool layer

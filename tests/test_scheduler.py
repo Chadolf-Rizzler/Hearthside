@@ -207,6 +207,37 @@ def test_cancel_takes_an_id_or_the_words_of_the_reminder(tmp_path):
         scheduler.cancel("water")
 
 
+def test_cancel_reads_accents_apostrophes_and_typos(tmp_path):
+    clock = Clock(utc(2026, 12, 9, 9, 0))
+    scheduler = make(tmp_path, clock)
+    stretch = scheduler.add("Penser à s'étirer après la séance", when="in 1 hour")
+    for words in ("étirer", "etirer", "m'étirer", "s'etirer", "ETIRER", "etirement"):
+        assert scheduler.find(words)["id"] == stretch["id"], words
+    english = scheduler.add("stretch every hour", recurrence={"kind": "interval", "every_minutes": 60})
+    assert scheduler.find("strech")["id"] == english["id"]          # a near miss still finds it
+    assert scheduler.find("water") is None
+
+
+def test_cancel_asks_which_one_when_several_match(tmp_path):
+    clock = Clock(utc(2026, 12, 9, 9, 0))
+    scheduler = make(tmp_path, clock)
+    first = scheduler.add("Penser à s'étirer", when="in 1 hour")
+    second = scheduler.add("S'étirer dix minutes", when="in 2 hours")
+    with pytest.raises(ValueError, match="which one"):
+        scheduler.cancel("étirer")
+    assert {row["id"] for row in scheduler.reminders()} == {first["id"], second["id"]}
+    assert scheduler.cancel(second["id"])["id"] == second["id"]
+
+
+def test_the_clerk_sees_the_active_reminders(tmp_path):
+    clock = Clock(utc(2026, 12, 9, 9, 0))
+    scheduler = make(tmp_path, clock)
+    reminder = scheduler.add("Penser à s'étirer", when="in 2 hours")
+    text = provider.ReminderTools(scheduler).clerk_context()
+    assert reminder["id"] in text and "s'étirer" in text
+    assert "2026-12-09 12:00" in text                    # local due time, so a cancel can be timed too
+
+
 def test_snooze_moves_a_waiting_one_and_re_arms_the_last_one_that_fired(tmp_path):
     clock = Clock(utc(2026, 12, 9, 9, 0))
     scheduler = make(tmp_path, clock)

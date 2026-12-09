@@ -70,6 +70,16 @@ class ReminderTools:
              "description": "Snooze a reminder: the most recent one unless an id is given."},
         ]
 
+    def clerk_context(self) -> str:
+        """The compact reminder list the clerk gets in its prompt: the id and words a cancel needs."""
+        rows = self.scheduler.public()
+        if not rows:
+            return "reminders set right now: none"
+        lines = ["reminders set right now (id — text — due):"]
+        for row in rows[:20]:
+            lines.append(f"- {row['id']} — {row['text'][:120]} — {row['due_local']}")
+        return "\n".join(lines)
+
     def describe(self, third: bool = False) -> str:
         """The line in her capability block (third: the reflection tier's third-person voice)."""
         if third:

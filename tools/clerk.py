@@ -64,6 +64,22 @@ def _clerk_content(turn_id, user_text, spoken, thought, reply_lang, source_turn_
 
 
 
+def _provider_notes() -> list:
+    """What a built-in provider wants the clerk to see beside its tools (the scheduler's active reminders)."""
+    notes = []
+    for provider in builtin.providers():
+        note = getattr(provider, "clerk_context", None)
+        if not callable(note):
+            continue
+        try:
+            text = note()
+        except Exception:
+            continue          # a provider's prompt note must never cost a turn
+        if text:
+            notes.append(str(text))
+    return notes
+
+
 def _clerk_prompt(tools, user: str, proactive: bool = False) -> str:
     lines = [f'You are the "clerk" of a dialogue system (not the character who speaks). She has just finished a turn with {user}.',
              f"Task: compare [what {user} said this turn] with [what she said out loud this turn], decide whether she agreed to do something for {user} that needs a tool, "
@@ -91,6 +107,10 @@ def _clerk_prompt(tools, user: str, proactive: bool = False) -> str:
         for job in recent_done[-3:]:
             lines.append(f"- job {job['job']} ({job['server']}): {job['task'][:120]}, finished (result: {str(job.get('result') or '')[:160]})"
                          " — if the user follows up or adds a requirement, keep the same conversation with answers.text")
+    notes = _provider_notes()
+    if notes:
+        lines.append("")
+        lines.extend(notes)
     lines += [
         "",
         "Strict rules:",

@@ -641,6 +641,13 @@ def test_a_remote_model_without_permission_gets_no_excerpts(tmp_path):
     try:
         parts = ctx.run_generation("sid", "t1", "what did I say about the temples in Kyoto?", None, None, {})
         assert BRAIN_BLOCK_OPEN not in parts["system"]
+        # ... but she is told the documents exist and are not shared, without a word of their content
+        assert "[Documents] I keep" in parts["system_dynamic"]
+        assert "not shared with this remote" in parts["system_dynamic"]
+        assert "temples" not in parts["system"]
+        # ordinary chit-chat gets neither the excerpts nor the hint
+        plain = ctx.run_generation("sid", "t2", "hey, how are you?", None, None, {})
+        assert "[Documents] I keep" not in plain["system"]
         assert kb_config.remote_llm(tmp_path) is True
     finally:
         service.stop()

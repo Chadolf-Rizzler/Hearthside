@@ -114,6 +114,18 @@ class PromptAssemblyTests(unittest.TestCase):
             return {"lang_line": emotions.language_line(lang, reason)}
         return {}
 
+    def test_the_language_line_follows_his_message(self):
+        """The assembled prompt's [Language] line names the language of his message, with the setting as fallback."""
+        cases = (("fr", "Tu es là ?", "French"), ("fr", "こんにちは", "Japanese"),
+                 ("fr", "안녕하세요", "Korean"), ("fr", "Are you there?", "English"),
+                 ("fr", "Salut", "French"))
+        for setting, text, name in cases:
+            lang, reason = emotions.reply_lang(setting, message=text)
+            parts = self.ns["build_messages"](text, **self._lang_kwargs(lang, reason))
+            lines = [ln.strip() for ln in parts["system"].splitlines() if ln.strip().startswith("[Language]")]
+            self.assertTrue(lines, text)
+            self.assertIn(f"He speaks {name}", lines[-1], text)
+
     def deep(self, memory=MEM_A, blurt=None, interrupt=False, done=5, pending=None):
         self._set(memory, done, interrupt, pending)
         user = self.interrupt_marker + INTERRUPT_BODY if interrupt else CURRENT_USER

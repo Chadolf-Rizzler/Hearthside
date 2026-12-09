@@ -3,7 +3,14 @@ import copy
 import json
 import unittest
 
-from memory.extraction import _parse_strict_records, parse_isolated_facts
+from memory.extraction import _parse_strict_records, parse_isolated_facts, writer_prompt
+
+
+def test_the_writer_prompt_says_how_a_forget_request_is_recorded():
+    """"Forget what I said about X" must land as a retracted fact, not a fresh active one."""
+    text = writer_prompt()
+    assert "status retracted" in text
+    assert "never restate the forgotten value" in text
 
 
 class IsolatedFactTests(unittest.TestCase):

@@ -15,7 +15,10 @@ She keeps reminders for you, in her own words, out loud or on Telegram.
   `at 18:00`). The model turns what you said into an ISO 8601 local time using the clock her prompt already carries;
   the scheduler also accepts the plain words, which is what the Reminders panel sends.
 * **Repeating** — `daily` at `HH:MM`, `weekly` on given days at `HH:MM`, or `interval` every N minutes.
-* **list / cancel / snooze** — by id or by words from the reminder (`cancel the water one`).
+* **list / cancel / snooze** — by id or by words from the reminder (`cancel the water one`). Words are matched
+  without case, accents, apostrophes or punctuation (`m'étirer` finds `s'étirer`), a shared stem counts
+  (`etirement` / `etirer`), and a near miss is tolerated. If several reminders match, `cancel` asks which one
+  instead of guessing.
 * **A hard cap** on active reminders, and a rate limit on creation, so a model that keeps agreeing cannot fill the
   file.
 
