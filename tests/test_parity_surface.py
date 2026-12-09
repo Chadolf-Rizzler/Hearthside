@@ -58,14 +58,14 @@ class SurfaceParityTests(unittest.TestCase):
     @pending_on("speech")
     def test_think_mode_filler_is_spoken(self):
         """A think-mode reply line is spoken, not suppressed."""
-        raw = "status: ok\ntone: casual_neutral\nmode: think\nreply: 我想想……\n"
+        raw = "status: ok\ntone: casual_neutral\nmode: think\nreply: ちょっと考えるね……\n"
         self.assertEqual(norm_speech(run_extractor(raw, 3)), norm_speech(parsing.parse_surface(raw)["reply"]))
-        self.assertEqual(norm_speech(run_extractor(raw, "whole")), "我想想……")
+        self.assertEqual(norm_speech(run_extractor(raw, "whole")), "ちょっと考えるね……")
 
     @pending_on("speech")
     def test_placeholder_sfx_not_spoken(self):
         """Copied placeholders never reach TTS as text or as a sound."""
-        raw = "status: ok\ntone: casual_happy\nmode: say\nreply: 哈哈【声效名】好啊【register_emotion】。\n"
+        raw = "status: ok\ntone: casual_happy\nmode: say\nreply: わあ【効果音名】いいね【register_emotion】。\n"
         ex = voice_parser.SurfaceSpeechExtractor()
         events = []
         for chunk in random_chunks(raw, 5):
@@ -73,7 +73,7 @@ class SurfaceParityTests(unittest.TestCase):
         events.extend(ex.flush())
         spoken = "".join(d for _, d in events if tts_sfx.parse_sfx_delta(d) is None)
         sounds = [tts_sfx.parse_sfx_delta(d) for _, d in events if tts_sfx.parse_sfx_delta(d) is not None]
-        self.assertNotIn("声效名", spoken)
+        self.assertNotIn("効果音名", spoken)
         self.assertNotIn("register_emotion", spoken)
         self.assertEqual(sounds, [])
         self.assertEqual(norm_speech(spoken), norm_speech(parsing.parse_surface(raw)["reply"]))

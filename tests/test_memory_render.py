@@ -27,10 +27,10 @@ MACHINE_SYNTAX = ("id=", "sources=", "speaker=", "Extracted claim", "Evidence so
                   "[original_event", "[quoted_fact_evidence", "Recorded speech", "type=", "source_kind=",
                   "Corrected/replaced by", "Possible replacement candidates", "User:", "Assistant:")
 RAW_DATE_RE = re.compile(r"\b20\d\d-\d\d(?:-\d\d)?|\b\d\d:\d\d(?::\d\d)?\b")
-SUPERSEDED_MARK = "（这条后来被更正了，现在的说法见下）"
-HISTORICAL_MARK = "（当时的情况，现在可能已经变了）"
-UNRESOLVED_MARK = "（有一条可能是更正，还没确认）"
-ASSISTANT_MARK = "（这是我说的，不代表他的事实）"
+SUPERSEDED_MARK = " (later corrected; the current version follows)"
+HISTORICAL_MARK = " (how it was then; it may have changed)"
+UNRESOLVED_MARK = " (one of these may be a correction; not confirmed)"
+ASSISTANT_MARK = " (my own words, not a fact about him)"
 
 
 def _event(ident, time, user, assistant):
@@ -148,7 +148,7 @@ class MemoryRenderingTests(unittest.TestCase):
 
     def setUp(self):
         self.model = build_new()
-        self.new, self.missing = call_retrieve(self.model, QUERY, BIG, now=NOW, user_name="Alex", lang="zh")
+        self.new, self.missing = call_retrieve(self.model, QUERY, BIG, now=NOW, user_name="Alex", lang="en")
 
     def test_fixture_is_accepted_and_complete(self):
         self.assertEqual(self.excluded_ref, [], "fixture facts rejected by Hearthside provenance rules")
@@ -202,11 +202,11 @@ class MemoryRenderingTests(unittest.TestCase):
 
     def test_speaker_labels(self):
         text = self.new["text"]
-        self.assertTrue("Alex说" in text, "user speaker label (user_name) missing")
-        self.assertTrue("我回他" in text, "assistant speaker label 我 missing")
-        other, missing = call_retrieve(build_new(), QUERY, BIG, now=NOW, user_name="Rin", lang="zh")
+        self.assertTrue("Alex said" in text, "user speaker label (user_name) missing")
+        self.assertTrue("I replied" in text, "assistant speaker label missing")
+        other, missing = call_retrieve(build_new(), QUERY, BIG, now=NOW, user_name="Rin", lang="en")
         if "user_name" not in missing:
-            self.assertTrue("Rin说" in other["text"], "user name not taken from the caller/config")
+            self.assertTrue("Rin said" in other["text"], "user name not taken from the caller/config")
             self.assertFalse("Alex" in other["text"], "user name not taken from the caller/config")
 
     def test_at_least_40_percent_shorter_than_the_reference(self):
@@ -215,7 +215,7 @@ class MemoryRenderingTests(unittest.TestCase):
                              f"new {new_len} chars vs Hearthside {old_len} chars ({1 - new_len / old_len:.0%} shorter)")
 
     def test_surface_budget(self):
-        surface, _ = call_retrieve(build_new(), QUERY, 3500, now=NOW, user_name="Alex", lang="zh")
+        surface, _ = call_retrieve(build_new(), QUERY, 3500, now=NOW, user_name="Alex", lang="en")
         self.assertLessEqual(len(surface["text"]), 3500)
         self.assertTrue(surface["text"].strip(), "surface rendering empty")
 
@@ -225,7 +225,7 @@ class MemoryRenderingTests(unittest.TestCase):
         if not any("exclude" in p for p in params):
             self.skipTest("EvidenceMemory.retrieve has no exclude parameter; exclusion is checked at bridge level "
                           "(BridgeMemoryTests.test_in_window_events_are_not_retrieved)")
-        bundle, _ = call_retrieve(model, QUERY, BIG, now=NOW, user_name="Alex", lang="zh", exclude={"live-e6"})
+        bundle, _ = call_retrieve(model, QUERY, BIG, now=NOW, user_name="Alex", lang="en", exclude={"live-e6"})
         self.assertNotIn("live-e6", bundle["diagnostics"]["selected_record_ids"])
         self.assertFalse(E["live-e6"]["user"] in bundle["text"], "excluded event still rendered")
         self.assertIn("live-e5", bundle["diagnostics"]["selected_record_ids"])
@@ -262,7 +262,7 @@ class BridgeMemoryTests(unittest.TestCase):
         (self.root / "config").mkdir()
         (self.root / "brain").mkdir()
         config = {"memory_budget_chars": 5600, "surface_memory_chars": 3500, "recent_turns": 15,
-                  "recent_chars": 20000, "user_name": "Alex", "memory_language": "zh"}
+                  "recent_chars": 20000, "user_name": "Alex", "memory_language": "en"}
         app_config.write_section("app", config, self.root)
         events = EVENTS + FILLER_EVENTS + IN_WINDOW
         memory_method.EvidenceMemory(copy.deepcopy(events), {"facts": copy.deepcopy(FACTS)},
@@ -338,9 +338,9 @@ class BridgeMemoryTests(unittest.TestCase):
         for block in (surface, deep):
             self.assertEqual([m for m in MACHINE_SYNTAX if m in block], [])
             self.assertIsNone(RAW_DATE_RE.search(block), "raw date in a prompt memory block")
-            # every fixture event has a valid time: "之前" (when_phrase without a clock) means the
-            # bridge did not pass its `now` to the renderer
-            self.assertFalse("之前，" in block, "memory rendered without the brain's clock (now not passed)")
+            # every fixture event has a valid time: "a while back" (when_phrase without a clock) means
+            # the bridge did not pass its `now` to the renderer
+            self.assertFalse("a while back," in block, "memory rendered without the brain's clock (now not passed)")
 
     def test_in_window_events_are_not_retrieved(self):
         turn, blocks = self._run_turn()

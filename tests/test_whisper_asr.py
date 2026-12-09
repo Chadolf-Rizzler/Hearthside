@@ -51,7 +51,7 @@ class AsrTests(unittest.TestCase):
         self.assertEqual(text, "こんにちは。 元気ですか。")
         self.assertEqual(raw, text)                        # no tags: clean and raw are the same string
         call = model.calls[0]
-        self.assertIsNone(call["language"])                # auto-detect (Japanese, Chinese, English, French, ...)
+        self.assertIsNone(call["language"])                # auto-detect (Japanese, English, French, ...)
         self.assertEqual(call["beam_size"], 1)
         self.assertIs(call["vad_filter"], False)           # Silero VAD upstream already cut the utterance
         self.assertIs(call["condition_on_previous_text"], False)

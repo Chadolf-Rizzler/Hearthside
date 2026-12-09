@@ -28,8 +28,8 @@ class CapitalsTests(unittest.TestCase):
         self.assertEqual(voice_text("GPT4 and CODE27 and RTX5090"), "GPT4 and CODE27 and RTX5090")
         self.assertEqual(voice_text("USB-C"), "USB-C")
 
-    def test_capitals_next_to_chinese_text(self):
-        self.assertEqual(voice_text("我用WINDOWS和GPU"), "我用windows和GPU")
+    def test_capitals_next_to_japanese_text(self):
+        self.assertEqual(voice_text("私はWINDOWSとGPUを使う"), "私はwindowsとGPUを使う")
 
     def test_keep_list_stays_capitalized(self):
         self.assertEqual(voice_text("NASA and FBI"), "nasa and fbi")
@@ -53,13 +53,13 @@ class PunctuationTests(unittest.TestCase):
         self.assertEqual(voice_text("…and then"), "and then")
         self.assertNotIn("...", voice_text("so.... yes"))
 
-    def test_chinese_and_japanese_get_full_width_marks(self):
-        self.assertEqual(voice_text("你……不知道"), "你。不知道")
-        self.assertEqual(voice_text("我——没事"), "我，没事")
+    def test_japanese_gets_full_width_marks(self):
+        self.assertEqual(voice_text("私……知らない"), "私。知らない")
+        self.assertEqual(voice_text("私——平気"), "私，平気")
         self.assertEqual(voice_text("私は…大丈夫"), "私は。大丈夫")
 
     def test_plain_text_is_untouched(self):
-        for line in ("Hello there, how are you?", "今天天气不错。", "", "A B C"):
+        for line in ("Hello there, how are you?", "今日はいい天気ですね。", "", "A B C"):
             self.assertEqual(voice_text(line), line)
 
 

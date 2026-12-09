@@ -311,7 +311,7 @@ def check_deep_prompt() -> str:
 
     from brain.prompts import build_messages
 
-    parts = build_messages("Smoke User：Tu as passé une bonne journée ?", reply_lang="en")
+    parts = build_messages("Smoke User: Tu as passé une bonne journée ?", reply_lang="en")
     system = parts.get("system") or ""
     _expect(system, "the deep prompt is empty")
     leftovers = templates.leftover_placeholders(system)
@@ -343,7 +343,7 @@ def check_user_language_prompt() -> str:
         for setting, text, expected, surface_name in cases:
             live.ctx.user_language = setting
             lang, reason = emotions.reply_lang(forced=setting)
-            system = build_messages(f"Smoke User：{text}", reply_lang=lang,
+            system = build_messages(f"Smoke User: {text}", reply_lang=lang,
                                     reply_lang_reason=reason).get("system") or ""
             _expect(not templates.leftover_placeholders(system), f"{setting}: unresolved placeholder")
             language_lines = [line.strip() for line in system.splitlines() if line.startswith("[Language]")]
@@ -353,7 +353,7 @@ def check_user_language_prompt() -> str:
             name = emotions.LANG_NAMES[setting]
             _expect(f"in {name}" in line, f"{setting}: the spoken language is not enforced {line!r}")
             _expect(reason == "setting", f"{setting}: unexpected reason {reason!r}")
-            surface = build_surface_messages(f"Smoke User：{text}").get("system") or ""
+            surface = build_surface_messages(f"Smoke User: {text}").get("system") or ""
             _expect(f"language is {surface_name}" in surface,
                     f"{setting}: {{detected_lang}} should be {surface_name}")
             lines.append(f"{setting} -> {line}")
