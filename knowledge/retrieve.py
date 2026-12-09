@@ -17,6 +17,8 @@ from collections import Counter
 
 from memory.base import tokenize
 
+from .extract import collection_of
+
 BLOCK_OPEN = "[Reference documents]"
 BLOCK_CLOSE = "[/Reference documents]"
 
@@ -35,11 +37,17 @@ def _search_text(chunk) -> str:
 
 
 class Searcher:
-    """One immutable snapshot of the index: BM25 counters and the chunk list, swapped whole after a sync."""
+    """One immutable snapshot of the index: BM25 counters and the chunk list, swapped whole after a sync.
 
-    def __init__(self, chunks, vectors=None):
+    `disabled` names collections that stay indexed but are never retrieved from, so switching one off needs no
+    re-index: the service builds a filtered searcher from the same chunks.
+    """
+
+    def __init__(self, chunks, vectors=None, disabled=()):
+        self.disabled = frozenset(str(name) for name in disabled or ())
         self.chunks = [chunk for chunk in chunks or []
-                       if isinstance(chunk, dict) and chunk.get("id") and chunk.get("text")]
+                       if isinstance(chunk, dict) and chunk.get("id") and chunk.get("text")
+                       and collection_of(chunk.get("path")) not in self.disabled]
         self.vectors = vectors if vectors is not None and len(vectors) else None
         self.by_id = {chunk["id"]: chunk for chunk in self.chunks}
         self.counts = []

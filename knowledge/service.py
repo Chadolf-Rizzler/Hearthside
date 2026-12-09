@@ -43,6 +43,7 @@ class KnowledgeService:
         self.state = {"documents": [], "chunks": []}
         self.vectors = None
         self.searcher = Searcher([])
+        self._searchers = {}      # disabled-collections set → filtered searcher, built on demand
         self._store = None
         self._reload()
 
@@ -76,6 +77,19 @@ class KnowledgeService:
                           "indexed_at": state.get("indexed_at")}
             self.vectors = vectors
             self.searcher = Searcher(self.state["chunks"], vectors)
+            self._searchers = {}
+
+    def _searcher(self, settings) -> Searcher:
+        """The snapshot retrieval must use now: the whole index, or one without the collections switched off."""
+        disabled = kb_config.disabled_collections(settings)
+        with self.lock:
+            if not disabled:
+                return self.searcher
+            cached = self._searchers.get(disabled)
+            if cached is None:
+                cached = Searcher(self.state["chunks"], self.vectors, disabled=disabled)
+                self._searchers = {disabled: cached}
+            return cached
 
     # ── the indexer
     def request_sync(self) -> None:
@@ -141,17 +155,15 @@ class KnowledgeService:
 
     # ── retrieval
     def gate(self, query) -> bool:
-        """Cheap relevance gate before any embedding: does the corpus even know one of the query's words?"""
-        with self.lock:
-            searcher = self.searcher
+        """Cheap relevance gate before any embedding: does the enabled corpus even know one of its words?"""
+        searcher = self._searcher(self.settings())
         return bool(searcher) and searcher.gate(query)
 
     def search(self, query, vector=None, top_k=None, min_score=None, budget_chars=None,
                surface_budget_chars=None):
         """{deep, surface, hits, scores} or None: two renderings of one retrieval at the two prompt budgets."""
         settings = self.settings()
-        with self.lock:
-            searcher = self.searcher
+        searcher = self._searcher(settings)
         if not len(searcher) or not searcher.gate(query):
             return None
         hits = searcher.search(query, vector,
@@ -175,12 +187,13 @@ class KnowledgeService:
         with self.lock:
             documents = list(self.state["documents"])
         return sorted(({"id": row.get("id"), "name": row.get("name"), "path": row.get("path"),
+                        "collection": extract.collection_of(row.get("path")),
                         "kind": row.get("kind"), "size": row.get("size"), "chunks": row.get("chunks"),
                         "indexed_at": row.get("indexed_at"), "warnings": row.get("warnings") or []}
                        for row in documents), key=lambda row: str(row.get("path") or ""))
 
-    def add_upload(self, name, data: bytes) -> str:
-        """Write an uploaded file into the inbox; the caller asks for a re-index afterwards."""
+    def add_upload(self, name, data: bytes, collection=None) -> str:
+        """Write an uploaded file into the inbox (in its collection); the caller asks for a re-index afterwards."""
         settings = self.settings()
         if len(data) > int(settings["max_document_bytes"]):
             raise extract.ParseError(f"the file is larger than the {settings['max_document_bytes']} byte limit")
@@ -188,7 +201,7 @@ class KnowledgeService:
             if self._store is None:
                 self._reload()
             store = self._store
-        return store.add_upload(name, data)
+        return store.add_upload(name, data, collection)
 
     def delete(self, document_id) -> bool:
         """Delete one document's file and drop its chunks now, without waiting for the next scan."""
@@ -210,6 +223,7 @@ class KnowledgeService:
     # ── the page's view
     def status(self) -> dict:
         settings = self.settings()
+        disabled = kb_config.disabled_collections(settings)
         with self.lock:
             documents, chunks = len(self.state["documents"]), len(self.state["chunks"])
             indexed_at = self.state.get("indexed_at")
@@ -217,10 +231,20 @@ class KnowledgeService:
             last_error = self.last_error
             last_summary = dict(self.last_summary) if self.last_summary else None
             embed_error = self.last_embed_error
-        failed = [row for row in self.state["documents"] if row.get("warnings")]
+            rows = list(self.state["documents"])
+        failed = [row for row in rows if row.get("warnings")]
+        counts = {}
+        for row in rows:
+            name = extract.collection_of(row.get("path"))
+            counts[name] = counts.get(name, 0) + 1
+        for name in disabled:
+            counts.setdefault(name, 0)
+        collections = [{"name": name, "enabled": name not in disabled, "documents": counts[name]}
+                       for name in sorted(counts, key=lambda item: (item != extract.GENERAL, item.lower()))]
         return {"documents": documents, "chunks": chunks, "indexed_at": indexed_at,
                 "indexing": indexing, "last_error": last_error, "last_summary": last_summary,
                 "embedding_errors": len(failed), "last_embed_error": embed_error,
+                "collections": collections,
                 "folder": str(kb_config.folder_path(self.root, settings)),
                 "top_k": settings["top_k"], "min_score": settings["min_score"],
                 "budget_chars": settings["budget_chars"],

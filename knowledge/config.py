@@ -3,17 +3,25 @@
 Two switches matter and both ship off: `enabled` (index documents and let her answer from them) and
 `send_to_remote_llm` (retrieved excerpts may go to a non-local model server). The folder defaults to
 `data/knowledge/` and is git-ignored with the rest of data/.
+
+A document's top folder under `inbox/` is its *collection* (`inbox/recipes/x.md` → `recipes`, a file at the root →
+`general`), and `collections` holds a switch per collection: a collection switched off is still indexed but never
+retrieved from. OCR ships on: it only runs on PDF pages without a text layer, and stays a no-op when the system's
+poppler/tesseract are not installed.
 """
 
 
 from __future__ import annotations
 
 import json
+import re
 import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from hearthside import config, paths
+
+from . import ocr as ocr_module
 
 ROOT = paths.ROOT
 SECTION = "knowledge"          # settings.json → knowledge
@@ -25,6 +33,9 @@ DEFAULTS = {
     "enabled": False,
     "send_to_remote_llm": False,
     "folder": "",              # "" = <root>/data/knowledge
+    "ocr": True,               # read scanned PDF pages with poppler + tesseract when they are installed
+    "ocr_languages": "",       # tesseract -l, e.g. "fra+eng"; "" = tesseract's own default
+    "collections": {},         # {"recipes": {"enabled": false}} — a collection off is indexed but not retrieved
     "scan_minutes": 10,        # 0 = only on demand (Reindex now / an upload)
     "top_k": 5,
     "min_score": 0.35,         # combined score (70% cosine + 30% lexical) a chunk must reach
@@ -35,6 +46,9 @@ DEFAULTS = {
     "max_chunks_per_document": 400,
     "max_chunks": 8000,
 }
+
+COLLECTION_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$")
+LANGUAGES = re.compile(r"^[A-Za-z0-9_+-]{0,80}$")
 
 # (name, minimum, maximum) for every numeric field: a value outside its range is refused, not silently clamped
 _RANGES = {
@@ -68,14 +82,47 @@ def normalize(doc) -> dict:
     """A submitted document as it is saved and used (ValueError says what is wrong)."""
     if not isinstance(doc, dict):
         raise ValueError("Send {config: {...}} with the knowledge document.")
+    languages = str(doc.get("ocr_languages", DEFAULTS["ocr_languages"]) or "").strip()
+    if not LANGUAGES.match(languages):
+        raise ValueError("knowledge.ocr_languages takes language codes separated by + (for example fra+eng)")
     out = {
         "enabled": bool(doc.get("enabled")),
         "send_to_remote_llm": bool(doc.get("send_to_remote_llm")),
         "folder": str(doc.get("folder") or "").strip(),
+        "ocr": bool(doc.get("ocr", DEFAULTS["ocr"])),
+        "ocr_languages": languages,
+        "collections": _collections(doc.get("collections")),
     }
     for name in _RANGES:
         out[name] = _number(doc, name)
     return out
+
+
+def _collections(value) -> dict:
+    """Validated {"name": {"enabled": bool}}; a malformed entry is dropped, never a reason to refuse a save."""
+    out = {}
+    if not isinstance(value, dict):
+        return out
+    for name, entry in value.items():
+        clean = str(name or "").strip()
+        if not COLLECTION_NAME.match(clean):
+            continue
+        enabled = entry.get("enabled", True) if isinstance(entry, dict) else bool(entry)
+        out[clean] = {"enabled": bool(enabled)}
+    return out
+
+
+def disabled_collections(doc) -> frozenset:
+    """The collections retrieval must skip; an unlisted collection counts as enabled."""
+    entries = doc.get("collections") if isinstance(doc, dict) else None
+    if not isinstance(entries, dict):
+        return frozenset()
+    return frozenset(str(name) for name, entry in entries.items()
+                     if isinstance(entry, dict) and entry.get("enabled") is False)
+
+
+def collection_enabled(doc, name) -> bool:
+    return str(name) not in disabled_collections(doc)
 
 
 def current(root=None) -> dict:
@@ -162,6 +209,8 @@ def checks(root=None):
                                        "or upload them from Settings, then press Reindex now")]
     level = "ok" if documents else "warn"
     detail = f"{documents} document(s), {chunks} chunk(s) in {folder}"
+    if doc.get("ocr") and not ocr_module.available():
+        detail += "; OCR not installed, scanned PDFs stay unread"
     if remote_llm(root) and not doc.get("send_to_remote_llm"):
         detail += "; excerpts are not sent to the remote model server (off)"
     return [(level, "documents", detail if documents else detail + " — nothing indexed yet")]

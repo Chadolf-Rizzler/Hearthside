@@ -1,8 +1,10 @@
-"""Reading a document and cutting it into chunks: text, Markdown, HTML, PDF (text layer only) and source code.
+"""Reading a document and cutting it into chunks: text, Markdown, HTML, PDF (text layer, else OCR) and source code.
 
 The parsers are standard library only, except PDF: pypdf reads its text layer, and its absence is a clear
-one-line error instead of a crash. Chunks follow the document's own structure (headings, then paragraphs) and
-carry their section, page (PDF), character offsets and a hash, so an unchanged file can be skipped.
+one-line error instead of a crash. A page without a usable text layer is handed to `knowledge/ocr.py` when OCR
+is on, so a scan is read instead of refused. Chunks follow the document's own structure (headings, then
+paragraphs) and carry their section, page (PDF), collection, character offsets and a hash, so an unchanged
+file can be skipped.
 """
 
 
@@ -34,6 +36,12 @@ EXTENSIONS = frozenset(TEXT_EXT | MARKDOWN_EXT | HTML_EXT | PDF_EXT | CODE_EXT)
 
 CHUNK_CHARS = 900       # a chunk is about 225 tokens of the local bge-m3 (its limit is 1024 tokens)
 OVERLAP_CHARS = 150
+
+# a PDF page shorter than this is treated as a scan and OCR'd when OCR is on (a real cover page is often 0 chars)
+OCR_MIN_PAGE_CHARS = 40
+
+GENERAL = "general"     # the collection of files dropped straight into inbox/
+_UNSAFE = re.compile(r"[^A-Za-z0-9 ._-]+")
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _CODE_SECTION = re.compile(r"^\s*(?:class|def|function|func|fn|struct|interface|enum|module)\s+([A-Za-z_$][\w$]*)")
@@ -112,31 +120,81 @@ def html_to_text(markup: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "".join(parser.parts))
 
 
-def _pdf_text(data: bytes) -> str:
-    """The PDF's text layer, pages joined by a form feed so chunk metadata can name the page."""
+def collection_name(value) -> str:
+    """A folder-safe collection name ("general" when nothing usable is left)."""
+    clean = _UNSAFE.sub(" ", str(value or "")).strip(" ._-")
+    clean = re.sub(r"\s+", " ", clean)[:60].strip(" ._-")
+    return clean or GENERAL
+
+
+def collection_of(path) -> str:
+    """The collection a file belongs to: its top folder under inbox/ (a file at the root is "general")."""
+    parts = [part for part in str(path or "").replace("\\", "/").split("/") if part]
+    if parts and parts[0] == "inbox":
+        parts = parts[1:]
+    return collection_name(parts[0]) if len(parts) > 1 else GENERAL
+
+
+def _text_layer(data: bytes) -> list:
+    """The PDF's text layer, one string per page (pypdf, or a clear install hint)."""
     try:
         from pypdf import PdfReader
     except ImportError:
         raise ParseError("PDF needs the pypdf package (requirements.txt): install it, or save the document as .txt") from None
     try:
         reader = PdfReader(io.BytesIO(data))
-        pages = [(page.extract_text() or "") for page in reader.pages]
+        return [(page.extract_text() or "") for page in reader.pages]
     except Exception as error:
         raise ParseError(f"this PDF could not be read ({type(error).__name__})") from None
+
+
+def _ocr_pages(pages, data: bytes, ocr, languages: str = ""):
+    """The pages with each scanned one replaced by its OCR text; pages that already read fine are kept."""
+    weak = [index for index, page in enumerate(pages) if len(str(page).strip()) < OCR_MIN_PAGE_CHARS]
+    if not weak:
+        return pages
+    from . import ocr as ocr_module
+
+    try:
+        scanned = ocr(data, languages) if callable(ocr) else ocr_module.pdf_pages_text(data, languages)
+    except ParseError:
+        raise
+    except ocr_module.OcrError as error:
+        raise ParseError(str(error)) from None
+    except Exception as error:
+        raise ParseError(f"OCR failed ({type(error).__name__})") from None
+    if not isinstance(scanned, (list, tuple)):
+        raise ParseError("OCR returned no page text")
+    merged = list(pages)
+    for index in weak:
+        if index < len(scanned):
+            body = str(scanned[index] or "")
+            if len(body.strip()) > len(str(merged[index]).strip()):
+                merged[index] = body
+    return merged
+
+
+def _pdf_text(data: bytes, ocr=None, ocr_languages: str = "") -> str:
+    """The PDF's text, pages joined by a form feed so chunk metadata can name the page (OCR fills a scan)."""
+    pages = _text_layer(data)
+    if ocr and pages:
+        pages = _ocr_pages(pages, data, ocr, ocr_languages)
     text = "\f".join(pages)
     if not text.strip():
-        raise ParseError("this PDF has no text layer (a scan): OCR it first, or save the text as .txt")
+        if ocr:
+            raise ParseError("this PDF has no text layer (a scan) and OCR found nothing in it")
+        raise ParseError("this PDF has no text layer (a scan): turn OCR on (knowledge.ocr), or save the text as .txt")
     return text
 
 
-def parse(name, data: bytes) -> tuple[str, str]:
-    """(kind, text) of one document (ParseError says why it cannot be read)."""
+def parse(name, data: bytes, ocr=None, ocr_languages: str = "") -> tuple[str, str]:
+    """(kind, text) of one document (ParseError says why it cannot be read). `ocr` is off, on, or a reader."""
     kind = kind_for(name)
     if kind is None:
         raise ParseError(f"{Path(str(name)).suffix or 'this file type'} is not a document type the knowledge base reads")
     data = bytes(data)
     if kind == "pdf":
-        text = _pdf_text(data)
+        text = _pdf_text(data, ocr, ocr_languages)
     else:
         text = decode(data)
         if kind == "html":

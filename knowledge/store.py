@@ -196,17 +196,22 @@ class KnowledgeStore:
                 found.append((path.relative_to(self.folder).as_posix(), path))
         return found
 
-    def add_upload(self, name, data: bytes) -> str:
-        """Write one uploaded file into inbox/ (a duplicate name gets -2, -3…), returning its relative path."""
+    def add_upload(self, name, data: bytes, collection=None) -> str:
+        """Write one uploaded file into inbox/[collection]/ (a duplicate name gets -2, -3…), returning its path."""
         clean = Path(str(name or "").replace("\\", "/")).name.strip()
         if not clean or clean.startswith(".") or not extract.supported(clean):
             raise extract.ParseError("name the file with a supported extension (.txt, .md, .pdf, .html, source code)")
         self.ensure()
-        target = self.inbox / clean
+        directory = self.inbox
+        wanted = extract.collection_name(collection) if collection else extract.GENERAL
+        if wanted != extract.GENERAL:
+            directory = self.inbox / wanted
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / clean
         stem, suffix = target.stem, target.suffix
         counter = 2
         while target.exists():
-            target = self.inbox / f"{stem}-{counter}{suffix}"
+            target = directory / f"{stem}-{counter}{suffix}"
             counter += 1
         _write_atomic(target, bytes(data))
         return target.relative_to(self.folder).as_posix()
@@ -269,7 +274,8 @@ class KnowledgeStore:
                             summary["truncated"] = True
                     summary["skipped"] += 1
                     continue
-                kind, text = extract.parse(relative, data)
+                kind, text = extract.parse(relative, data, ocr=settings.get("ocr"),
+                                           ocr_languages=settings.get("ocr_languages") or "")
                 pieces = extract.chunk_text(text, kind)[:int(settings["max_chunks_per_document"])]
                 document_id = "doc-" + hashlib.sha1(relative.encode("utf-8")).hexdigest()[:12]
                 document_chunks = []
