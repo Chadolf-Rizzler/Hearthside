@@ -34,6 +34,7 @@ SCRIPTS = (
     "js/use/mic.js",
     "js/use/onboard.js",
     "js/use/outgoing.js",
+    "js/use/reminders.js",
     "js/use/sfx.js",
     "js/use/stage.js",
     "js/use/avatar.js",
