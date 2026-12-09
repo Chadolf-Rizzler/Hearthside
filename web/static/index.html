@@ -124,6 +124,21 @@
         <!-- one provider per role: address, key and model, built by js/use/onboard.js -->
         <div id="llmRoles"></div>
         <p class="card-hint" id="llmStatus" role="status"></p>
+        <div class="u-section-h" data-i18n="use.tg.section">Text her</div>
+        <p class="card-hint" data-i18n="use.tg.hint">Text her from Telegram: the same character, memory and history as here. Text only for now.</p>
+        <div class="u-toggle-row"><span><span data-i18n="use.tg.enable">Telegram</span><small data-i18n="use.tg.enable_sub">Answer messages from your allowed account</small></span>
+          <span class="u-switch"><input type="checkbox" id="tgEnabled" data-i18n-aria-label="use.tg.enable" aria-label="Telegram"><i></i></span></div>
+        <label class="u-field"><span data-i18n="use.tg.token">Bot token</span>
+          <input type="password" id="tgToken" autocomplete="off" maxlength="200"></label>
+        <p class="card-hint" id="tgTokenHint"></p>
+        <label class="u-field"><span data-i18n="use.tg.ids">Allowed user ids</span>
+          <input type="text" id="tgIds" autocomplete="off" maxlength="400"></label>
+        <p class="card-hint" data-i18n="use.tg.ids_hint">Numeric ids, comma separated. Empty means nobody.</p>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="tgSave" data-i18n="use.tg.save">Save</button>
+          <button type="button" class="u-btn" id="tgTest" data-i18n="use.tg.test">Send test message</button>
+        </div>
+        <p class="card-hint" id="tgStatus" role="status"></p>
         <details class="u-details">
           <summary data-i18n="use.set.advanced">Advanced: cue &amp; context injection</summary>
           <label class="u-field"><span data-i18n="use.set.cue_label">Deep cue (she reacts without you speaking)</span>

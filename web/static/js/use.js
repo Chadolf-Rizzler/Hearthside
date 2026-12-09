@@ -5,6 +5,7 @@ import "./use/chat.js";
 import "./use/devices.js";
 import "./use/dialog.js";
 import "./use/jobs.js";
+import "./use/messengers.js";
 import "./use/mic.js";
 import "./use/onboard.js";
 import "./use/outgoing.js";

@@ -30,6 +30,7 @@ SCRIPTS = (
     "js/use/socket.js",
     "js/use/dialog.js",
     "js/use/bubbles.js",
+    "js/use/messengers.js",
     "js/use/mic.js",
     "js/use/onboard.js",
     "js/use/outgoing.js",
