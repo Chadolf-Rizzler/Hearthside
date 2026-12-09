@@ -29,9 +29,10 @@ Everything below was observed in this repository, not guessed. Nothing here is a
 
 ## Tests and quality
 
-8. **`pytest`, `pytest-subtests` and `ruff` are not in `requirements.txt`.** They are development tools installed by
-   hand; a fresh machine cannot run the quality gate from the installers alone.
-9. **No CI configuration is committed.** The five checks (`pytest`, `ruff`, `check_i18n`, the template check, `tests/smoke.py`) are run manually.
+8. **`pytest`, `pytest-subtests` and `ruff` are not in `requirements.txt`.** They live in `requirements-dev.txt`, with
+   the dependencies the offline suite imports; a fresh machine can run the gate only after installing that file.
+9. **The six checks run in CI, but not on the installers' behalf.** `.github/workflows/ci.yml` runs them on Linux with
+   Python 3.11 and 3.12 for every push; locally they are still started by hand.
 10. **The browser tests are excluded from the default gate** and need Node.js 24 + pnpm + Playwright + Chromium. They
     are not run by the installers.
 
@@ -80,11 +81,22 @@ Everything below was observed in this repository, not guessed. Nothing here is a
     from the code, not from a measured run.
 27. **bge-m3 latency on the CPU is unmeasured.** The retrieval numbers in [RAG.md](RAG.md) come from a deterministic
     fake embedder; the real 768-dimension model was not available in the integration environment.
-28. **"My tools" has no pre-flight row.** `hearthside check` does not enumerate the servers the builder registered;
-    their state is in Settings → My tools and in `config/mcp_servers.json`.
+28. **The `builder servers` pre-flight row is deliberately shallow.** It counts the written servers, checks that an
+    enabled one still has its `servers/<name>/server.py`, and repeats the last start failure the brain recorded; a draft
+    is not checked, and a server's tool list is only validated when it is approved.
 29. **A generated server is not sandboxed.** See [MCP_BUILDER.md](MCP_BUILDER.md) and [SECURITY.md](SECURITY.md):
     approving code is running code, with your own permissions.
-30. **The `alert()` the QA run saw at load in headless Chromium is not in any shipped file.** `grep alert(` finds
+30. **Several behaviour verdicts are the substitute model's, not the code's.** The QA run measured chat with models
+    other than the configured (silent) one; the repetition and self-reference it saw there, and the reply language on
+    short or ambiguous messages, are model weaknesses the code can only lower, not remove. `reply_language: follow`
+    still falls back to `user_language` when a message carries no usable signal.
+31. **Voice, speech recognition and barge-in were not exercised by ear.** The integration environment has no
+    microphone; the parsers and the events are covered by the suite, but latency, echo, interruption and the
+    ducking of her voice need a human run with the real engine.
+32. **Hermes and the real Telegram Bot API were never reached end to end here.** The Telegram channel is tested
+    against a local fake (`tests/_telegram_fake.py`), and Hermes only through its pre-flight rows and the tool
+    layer's offline tests.
+33. **The `alert()` the QA run saw at load in headless Chromium is not in any shipped file.** `grep alert(` finds
     nothing in `web/static/js/` (including the three vendored bundles `live2dcubismcore.min.js`, `pixi-legacy.min.js`
     and `cubism4.min.js`), and loading the page in headless Chromium with a static server and stubbed APIs opened no
     dialog. It most likely comes from a Cubism bundle installed outside the repository (a Live2D download, or a

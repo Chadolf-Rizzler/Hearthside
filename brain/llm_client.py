@@ -137,12 +137,17 @@ class LLMClient:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = "Bearer " + self.api_key
+        timeout = self.timeout
+        if not stream and self.total_timeout and isinstance(timeout, tuple):
+            # a non-streaming answer (memory extraction, the memory writer) has no first byte to wait for on its own:
+            # its single wait IS the whole answer, so it gets total_s, not the shorter per-stream-read budget
+            timeout = (timeout[0], max(float(timeout[1]), float(self.total_timeout)))
         addresses = addresses_for(self.base_url)
         for _ in range(3):
             self._adapt(body, url)
             try:
                 response = _send(self.http, "post", url, addresses, headers=headers, json=body, stream=stream,
-                                 timeout=self.timeout, allow_redirects=False)
+                                 timeout=timeout, allow_redirects=False)
             except Exception as error:
                 kinds = {cls.__name__ for cls in type(error).__mro__}
                 if "ReadTimeout" in kinds:

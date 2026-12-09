@@ -12,9 +12,13 @@ import time
 
 import pytest
 
+import requests
+
+from brain import llm_client
 from brain import state as live
 from brain import turn as brain_turn
 from brain.inflight import InflightMeter
+from brain.llm_client import LLMClient
 from contract import emotions
 from hearthside import config as her_config
 from hearthside import console
@@ -245,3 +249,23 @@ def test_the_avatar_registry_reads_a_relative_model_folder_from_any_cwd(tmp_path
     models = asyncio.run(avatar.avatar_models())
     assert models["ok"] is True
     assert models["models"][0]["model3_url"] == "/avatar_models/model/Monika.model3.json"
+
+
+# ── Step 2.1: a slow non-streaming job (memory extraction, the memory writer) is not cut at first_byte_s ──
+def test_a_non_streaming_answer_gets_the_whole_answer_budget(monkeypatch):
+    calls = []
+
+    def fake_send(http, method, url, addresses, **kwargs):
+        calls.append(kwargs.get("timeout"))
+        raise requests.exceptions.ConnectionError("stop before the network")
+
+    monkeypatch.setattr(llm_client, "_send", fake_send)
+    client = LLMClient(requests, lambda request: "handle", lambda *args: None,
+                       base_url="http://127.0.0.1:9/v1", timeout=(1, 60), total_timeout=300)
+    with pytest.raises(Exception):
+        client._post("http://127.0.0.1:9/v1/chat/completions", {}, False)
+    assert calls[0] == (1, 300), "a non-streaming call kept the 60 s stream budget"
+    calls.clear()
+    with pytest.raises(Exception):
+        client._post("http://127.0.0.1:9/v1/chat/completions", {}, True)
+    assert calls[0] == (1, 60), "a streamed call lost its first-byte guard"

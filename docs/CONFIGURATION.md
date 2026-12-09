@@ -110,7 +110,7 @@ Created by the welcome form or by **Settings → Models by role**.
 | `models` | list of `{name, chat_template_kwargs?, thinking_tokens?}` | `[]` | The models offered. `chat_template_kwargs` is passed through; `thinking_tokens` is a whole number ≥ 0. |
 | `providers` | object `{role: {base_url, api_key, models, detected_at}}` | absent | One provider per role, when the four roles run on different servers. |
 | `selections` | `{surface, deep, reflection, memory_write}` | `{}` | The model serving each role. All four roles are selected together. |
-| `timeouts` | object `{connect_s, first_byte_s, total_s}` | `{10, 60, 300}` | How long one model call may wait: to connect (1–120 s), for the first byte (1–600 s) and for a streamed answer as a whole (5–3600 s; a non-streaming completion, such as the memory writer's, is bounded by the first-byte timeout alone). Each value is clamped to its range, so no setting disables the guard; a call that misses one ends the turn with a translated error instead of hanging. |
+| `timeouts` | object `{connect_s, first_byte_s, total_s}` | `{10, 60, 300}` | How long one model call may wait: to connect (1–120 s), for the first byte (1–600 s) and for an answer as a whole (5–3600 s; a non-streaming completion, such as the memory writer's, waits up to `total_s` for that one answer). Each value is clamped to its range, so no setting disables the guard; a call that misses one ends the turn with a translated error instead of hanging. |
 | `detected_at` | ISO timestamp | — | Written by a detect; informational. |
 
 The four roles are `surface` (cheap triage), `deep` (her actual reply), `reflection` (the slow thinking tier) and
