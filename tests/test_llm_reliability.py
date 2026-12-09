@@ -265,7 +265,7 @@ class LlmReliabilityTests(unittest.TestCase):
                          'the in-flight counter was never released')
 
     # ── a slow but alive answer is not killed: a builder generation (~40 s) or a deep answer must get through ──
-    def test_a_slow_but_alive_stream_is_never_cut_short(self):
+    def test_a_slow_but_answering_stream_is_never_cut_short(self):
         server = SlowServer(chunks=5, interval=0.3)          # ~1.5 s in total, well inside the budget
         self.addCleanup(server.close)
         self.write_llm(server.url, {'connect_s': 1, 'first_byte_s': 2, 'total_s': 5})
