@@ -35,9 +35,11 @@ SERVER_VERSION = "2.0.0"
 
 LOG = logging.getLogger("voice")
 
-# language names the client sends -> whether Fish Speech normalizes as Chinese. Its only normalizer is Chinese
-# (numbers and dates into characters), so an English or Japanese line would say its digits in Chinese.
-CHINESE_NAMES = ("chinese", "mandarin", "zh", "zh_cn", "zh_hans", "zh_hant", "cmn", "yue", "cantonese", "中文", "汉语", "漢語")
+# Fish Speech's only normalizer is Chinese (numbers and dates into characters), so it is used for a run
+# written in Han characters without kana. Hearthside speaks English, French, Japanese and Korean; the
+# language name a client sends no longer selects the normalizer.
+HAN_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
+KANA_RE = re.compile(r"[\u3041-\u3096\u30a1-\u30fa]")
 
 SPEAKABLE_RE = re.compile(r"[^\W_]")   # a letter or digit in any script; a text that has none is skipped
 
@@ -176,7 +178,7 @@ class Speaker:
     def load(cls, d: Path) -> "Speaker":
         # character.json also carries free-text fields, but only the fields below are read and ever served over HTTP.
         meta = json.loads((d / "character.json").read_text(encoding="utf-8-sig"))
-        sp = cls(dir=d, name=str(meta.get("name") or d.name), language=str(meta.get("language") or "Chinese"))
+        sp = cls(dir=d, name=str(meta.get("name") or d.name), language=str(meta.get("language") or "English"))
         ref_dir = d / "references"
         emo_file = ref_dir / "emotions.json"
         if emo_file.is_file():
@@ -301,10 +303,6 @@ def split_sentences(text: str) -> list[str]:
 
 
 def chinese_text(language: Optional[str], text: str) -> bool:
-    """Whether Fish Speech should normalize ``text`` as Chinese: the run is Chinese (its only normalizer)."""
-    key = (language or "").strip().lower().replace("-", "_")
-    if key in CHINESE_NAMES or key.startswith("zh"):
-        return True
-    # the client may send no language (or "MIXED"): a run written in Chinese characters is Chinese
-    return bool(re.search(r"[\u3400-\u4dbf\u4e00-\u9fff]", text)) and not re.search(r"[\u3041-\u3096\u30a1-\u30fa]",
-                                                                                 text)
+    """Whether Fish Speech should normalize ``text`` as Chinese (its only normalizer): a run of Han
+    characters with no kana. ``language`` is accepted for the caller's signature and is not used."""
+    return bool(HAN_RE.search(text or "")) and not KANA_RE.search(text or "")

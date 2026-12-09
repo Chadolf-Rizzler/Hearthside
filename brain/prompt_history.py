@@ -385,11 +385,11 @@ def build_thinking_history() -> str:
     return "\n\n".join(blocks)
 
 
-_HINT_PLACEHOLDERS = {"", "（无）", "(无)", "无", "none", "n/a", "-", "—", "……", "省略"}
+_HINT_PLACEHOLDERS = {"", "none", "n/a", "-", "—", "……"}
 
 
 def _clean_hint_piece(s: str) -> str:
-    """The reflection tier's placeholders in hint/plan (the zh "none" forms, "-"…) become empty: non-empty text
-    with no content would overwrite a real hint on the turn."""
+    """The reflection tier's placeholders in hint/plan ("none", "-", an ellipsis…) become empty: non-empty
+    text with no content would overwrite a real hint on the turn."""
     s = (s or "").strip()
     return "" if s.lower() in _HINT_PLACEHOLDERS else s

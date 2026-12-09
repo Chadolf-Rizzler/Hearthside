@@ -40,7 +40,7 @@ ANY_SFX_LIKE_RE = re.compile(r"\[\[\s*SFX\s*:\s*([^\]\n]{1,24}?)\s*\]\]")
 
 
 # ── The language label at the very start of a stream: `(English)`.
-LANG_LABEL_WORDS = ("Chinese", "Japanese", "English")
+LANG_LABEL_WORDS = ("Japanese", "English")
 LANG_TAG_RE = re.compile(
     r"^\s*[（(]\s*(?:" + "|".join(LANG_LABEL_WORDS) + r")\s*[）)]\s*", re.IGNORECASE)
 

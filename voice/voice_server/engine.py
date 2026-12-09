@@ -316,10 +316,9 @@ class VoiceEngine:
 
     def warmup(self) -> None:
         t0 = time.perf_counter()
-        # Hearthside asks for English, Chinese and Japanese; each front-end (and the Chinese normalizer) is
-        # loaded now rather than in the first such request.
+        # Hearthside speaks English, French, Japanese and Korean; every front-end (and the Han
+        # normalizer) is loaded now rather than in the first such request.
         lines = [("Hello! I'm awake now. It's so nice to see you.", "English"),
-                 ("你好呀，我准备好了。", "Chinese"),
                  ("おかえりなさい。今日もおつかれさま。", "Japanese"),
                  ("Welcome home! It's good to see you.", "English")]
         for text, language in lines:

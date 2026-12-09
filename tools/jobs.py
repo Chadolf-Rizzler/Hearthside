@@ -12,6 +12,7 @@ import time
 from tools import config
 from tools import hub
 from tools.config import TERMINAL, _DELIVERIES, _JOBS, _RELAY_QUEUE, _LOG
+from contract.emotions import LANG_NAMES
 
 
 _DELIVERY_MAX_ATTEMPTS = 6
@@ -214,7 +215,7 @@ def _register_job(server: str, task: str, turn_id: str, doc: dict, reply_lang=No
               "relayed": set(), "started": time.time(), "updated": time.time(),
               "result": doc.get("result"), "error": doc.get("error"), "turn_id": turn_id,
               "source_turn": source_turn or turn_id,       # the user turn whose words authorised it
-              "reply_lang": reply_lang if reply_lang in ("zh", "en", "ja") else None}
+              "reply_lang": reply_lang if reply_lang in LANG_NAMES else None}
     _JOBS[record["key"]] = record
     if asked is not None:
         asked["job"] = job_id
