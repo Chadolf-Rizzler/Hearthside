@@ -72,8 +72,22 @@ capped (4000 characters by default) and there is a per-user rate limit (10 messa
 Telegram messages are handled one at a time — the service waits for the reply before fetching the next update — so two
 Telegram messages never race each other. A Telegram message that arrives while a voice or page turn is still running
 follows the existing rule: the newest input wins, and a turn that has not started speaking yet is dropped. If her voice
-is already playing, the turn is kept and the Telegram turn follows it. In that overlap the reply-length note is chosen
-by whichever turn set the channel last; this is the same small race a second browser tab already has.
+is already playing, the turn is kept and the Telegram turn follows it.
+
+In that overlap each turn keeps its own reply form: a turn's channel and voice live in the turn itself
+(`brain/turn.py`'s `_TurnRun`, set from the message that started it), never in the newest message's process-wide values.
+A page turn therefore still gets the spoken `about four sentences` note and a Telegram turn still gets the long text,
+even when the two build their prompt at the same moment; the same holds for the silence clock, which only waits for
+the voice of a spoken turn. `tests/test_turn_channels.py` starts the two turns together, five times, and checks exactly
+that (it fails if the values are read from `brain/state.py`'s `_CURRENT_CHANNEL` / `_CURRENT_VOICE` instead).
+
+## Testing against a fake Bot API
+
+`HEARTHSIDE_TELEGRAM_API_BASE` replaces `https://api.telegram.org` as the Bot API's root (default: unset, the real
+one). It exists so a test can talk to a local stand-in end to end, and so a mirror can be used: the service reads it on
+every call, an operator sets it in the environment that starts `python -m messengers`, and it is never shown on the page,
+in `/status` or in a health row (only the token's presence ever is). `tests/_telegram_fake.py`'s `serve_bot_api()` is
+such a stand-in.
 
 ## Troubleshooting
 

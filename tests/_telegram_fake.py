@@ -1,5 +1,46 @@
 """A fake Telegram Bot API and a fake brain link: the messenger tests never touch the network or a real bot."""
 
+import contextlib
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+@contextlib.contextmanager
+def serve_bot_api(answer=None):
+    """A stand-in for api.telegram.org on 127.0.0.1: POST /bot<token>/<method> with a JSON body, answering
+    {"ok": true, "result": answer(method, params)}. Yields (base url, the calls it received), so a test can point
+    HEARTHSIDE_TELEGRAM_API_BASE at it and check an end-to-end call without the network."""
+    answer = answer or (lambda method, params: {"username": "fake_bot"} if method == "getMe" else True)
+    calls = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                params = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                params = {}
+            method = self.path.rsplit("/", 1)[-1]
+            calls.append({"path": self.path, "method": method, "params": params})
+            data = json.dumps({"ok": True, "result": answer(method, params)}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}", calls
+    finally:
+        server.shutdown()
+        server.server_close()
+
 
 class FakeTelegram:
     """Records what a channel sends and replays scripted updates (one batch per getUpdates call)."""
