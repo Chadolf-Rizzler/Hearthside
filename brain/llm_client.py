@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
+import math
 import os
 import re
 import time
@@ -21,6 +22,37 @@ from hearthside.config import read_section, write_section
 
 _QUIRKS = {}                                   # chat URL -> what its server refused (learned from a 400)
 
+# A call that never answers must end: the connection, the first byte, then the whole answer (settings.json → llm
+# "timeouts", milliseconds of patience a person would give a model server).
+DEFAULT_TIMEOUTS = {"connect_s": 10.0, "first_byte_s": 60.0, "total_s": 300.0}
+TIMEOUT_RANGES = {"connect_s": (1.0, 120.0), "first_byte_s": (1.0, 600.0), "total_s": (5.0, 3600.0)}
+
+
+def call_timeouts(doc) -> dict:
+    """The llm section's "timeouts", each one clamped to a safe range so no setting can disable the guard."""
+    raw = doc.get("timeouts") if isinstance(doc, dict) else None
+    raw = raw if isinstance(raw, dict) else {}
+    out = {}
+    for key, default in DEFAULT_TIMEOUTS.items():
+        low, high = TIMEOUT_RANGES[key]
+        try:
+            value = float(raw.get(key, default))
+        except (TypeError, ValueError):
+            value = default
+        if not math.isfinite(value):
+            value = default
+        out[key] = min(high, max(low, value))
+    return out
+
+
+def _timed_out(error) -> bool:
+    """True when the transport gave up waiting: a connect or read timeout, or a stream that stalled. requests wraps
+    urllib3's ReadTimeoutError as the first argument of a ConnectionError, so that argument is asked too."""
+    inner = error.args[0] if error.args else None
+    reason = getattr(inner, "reason", None)
+    kinds = {cls.__name__ for found in (error, inner, reason) for cls in type(found).__mro__}
+    return bool(kinds & {"ReadTimeout", "ReadTimeoutError", "ConnectTimeout", "ConnectTimeoutError"})
+
 
 class LLMClient:
     """An OpenAI-style chat with one server: `before_call(request)` books the request and returns a handle;
@@ -29,8 +61,8 @@ class LLMClient:
     transport = LLM
     provider_name = "Your model server"
 
-    def __init__(self, http, before_call, after_call, *, base_url, api_key="", timeout=(10, 600),
-                 event_sink=None):
+    def __init__(self, http, before_call, after_call, *, base_url, api_key="", timeout=(10, 60),
+                 total_timeout=None, event_sink=None):
         if not callable(before_call) or not callable(after_call):
             raise ValueError("Both mandatory metering callbacks are required")
         self.http, self.before_call, self.after_call = http, before_call, after_call
@@ -38,6 +70,8 @@ class LLMClient:
         self.base_url = llm_endpoint.base_url(base_url)
         self.chat_url = self.base_url + "/chat/completions"
         self.timeout, self.event_sink = timeout, event_sink
+        # the whole answer's budget: the read timeout above only covers one wait between two bytes
+        self.total_timeout = None if total_timeout is None else max(0.0, float(total_timeout))
 
     def _chat_body(self, config, messages, *, stream, json_schema=None):
         return make_chat_body(config, messages, stream=stream, json_schema=json_schema)
@@ -45,9 +79,8 @@ class LLMClient:
     def _prepare(self, config, body, metadata, url):
         request = {"url": url, "config": copy.deepcopy(config), "body": copy.deepcopy(body),
                    "metadata": copy.deepcopy(metadata or {})}
-        # This is deliberately before HTTP, including DNS/connect: a hook may save request+state provenance
-        # without leaking headers.
-        handle = self.before_call(request)
+        # The receipt is ready before the call is booked: nothing may fail between "in flight" and the finally that
+        # settles it.
         receipt = {"requested_model": config["model_id"], "requested_provider_tag": config["provider_tag"],
                    "option_key": config.get("option_key"), "transport": self.transport,
                    "actual_model": None, "actual_provider": None, "request_id": None,
@@ -56,6 +89,9 @@ class LLMClient:
                    "started_at": datetime.now(timezone.utc).isoformat(),
                    "timing": {"elapsed_s": None, "first_event_s": None,
                               "first_content_s": None, "first_speech_s": None}}
+        # This is deliberately before HTTP, including DNS/connect: a hook may save request+state provenance
+        # without leaking headers.
+        handle = self.before_call(request)
         return handle, receipt
 
     def _raise_for_status(self, response):
@@ -83,6 +119,13 @@ class LLMClient:
         receipt.pop("_think", None)         # the stream's filter, not part of the receipt
         self.after_call(handle, receipt)
 
+    @staticmethod
+    def _tag_timeout(error, kind):
+        """Mark the failure as a timeout under `kind` so the turn can say it in the person's language."""
+        with contextlib.suppress(Exception):
+            error.timeout_kind = kind
+        return error
+
     def _told(self, error, words):
         """`error` with the line for the person on it (her chat log, a Telegram reply). Its type and message stay
         as they are: memory jobs tell a failure that is worth retrying by them."""
@@ -104,8 +147,10 @@ class LLMClient:
                 kinds = {cls.__name__ for cls in type(error).__mro__}
                 if "ReadTimeout" in kinds:
                     self._told(error, f"no answer from {self.base_url} in time; it may be loading the model")
+                    self._tag_timeout(error, "first_byte")
                 elif kinds & {"ConnectionError", "ConnectTimeout"}:
                     self._told(error, f"nothing answers at {self.base_url} — is it running?")
+                    self._tag_timeout(error, "connect")
                 raise
             status = getattr(response, "status_code", 200)
             if status < 300:
@@ -196,6 +241,7 @@ class LLMClient:
         handle, receipt = self._prepare(config, body, metadata, self.chat_url)
         receipt["_think"] = ThinkFilter(config["role"])
         started = time.perf_counter()
+        deadline = started + self.total_timeout if self.total_timeout else None
         response, error, done, cancelled = None, None, False, False
         lines = None
         try:
@@ -206,6 +252,11 @@ class LLMClient:
             response.encoding = "utf-8"
             lines = response.iter_lines(decode_unicode=True)
             for line in lines:
+                if deadline is not None and time.perf_counter() > deadline:
+                    raise self._tag_timeout(
+                        self._told(LLMError(f"The model was still answering after {self.total_timeout:g}s"),
+                                   f"still answering after {self.total_timeout:g}s, so the call was stopped"),
+                        "total")
                 if cancel is not None and cancel.is_set():
                     cancelled = True
                     break
@@ -225,6 +276,12 @@ class LLMClient:
             raise
         except BaseException as exc:
             error = exc
+            # a stall after the headers (the server accepted, then went quiet) is a timeout too: the reader's own
+            # exception carries no words a person could read
+            if _timed_out(exc) and not getattr(exc, "timeout_kind", None):
+                read = self.timeout[1] if isinstance(self.timeout, tuple) else self.timeout
+                self._told(exc, f"it stopped answering mid-stream (nothing for {float(read):g}s)")
+                self._tag_timeout(exc, "first_byte")
             raise
         finally:
             with _STREAMS_LOCK:
@@ -347,18 +404,21 @@ def load_config(root):
         base = DEFAULT_URL
     return {"base_url": base, "api_key": os.getenv(KEY_ENV) or str(doc.get("api_key") or ""),
             "models": [m for m in (_model_row(r) for r in (doc.get("models") or [])) if m],
+            "timeouts": call_timeouts(doc),
             "providers": _providers(doc),
             "selections": doc.get("selections") if isinstance(doc.get("selections"), dict) else {},
             "detected_at": doc.get("detected_at")}
 
 
 def save_config(root, doc):
-    """Replace the address, models and selections; the key saved beside them stays."""
+    """Replace the address, models and selections; the key saved beside them stays. The resolved timeouts are
+    read, never written: settings.json keeps only what a person set."""
     try:
         key = (read_section(SECTION, root) or {}).get("api_key")
     except ValueError:
         key = None
-    write_section(SECTION, {**doc, **({"api_key": key} if key else {})}, root)
+    write_section(SECTION, {**{k: v for k, v in doc.items() if k != "timeouts"},
+                            **({"api_key": key} if key else {})}, root)
 
 
 def saved_key(root=None):

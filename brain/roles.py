@@ -19,6 +19,7 @@ from brain.llm_client import LLMClient, SECTION, load_config, save_config, saved
 from brain.llm_client import (
     KEY_REFUSED,
     _KEY_RE,
+    call_timeouts,
     discover,
     merged_models,
     save_key,
@@ -178,6 +179,14 @@ class RoleManager:
             if callable(retire):
                 with contextlib.suppress(Exception):
                     retire()
+        else:
+            # Unlock: a caller hung on a silent server must not refuse this switch forever.
+            release = getattr(self.meter, "release_all", None)
+            if callable(release):
+                released = release()
+                if released:
+                    print(f"[llm] forced model switch: {len(released)} in-flight entry(ies) released "
+                          f"(work already running keeps its model)")
         with self.lock, self.ctx.active_lock:
             if not force:
                 reasons = [text for busy, text in (
@@ -256,8 +265,12 @@ class _RoleWiring:
 
     def client(self, config=None):
         config = config or self.manager.config
+        # a single role's config carries no timeouts of its own: the section's guards every call
+        timeouts = call_timeouts(config if "timeouts" in config else self.manager.config)
         return LLMClient(self.ctx.http, self.before, self.after, base_url=config["base_url"],
-                          api_key=config.get("api_key") or "", event_sink=self.event_sink)
+                         api_key=config.get("api_key") or "", event_sink=self.event_sink,
+                         timeout=(timeouts["connect_s"], timeouts["first_byte_s"]),
+                         total_timeout=timeouts["total_s"])
 
     def metadata(self, phase, parts=None):
         return {"phase": phase, "turn_id": (parts or {}).get("_f_turn_id", getattr(self.local, "turn_id", ""))}
@@ -446,16 +459,18 @@ def _detect(ctx, value):
     return out
 
 
-def _use(ctx, value):
+def _use(ctx, value, forced=False):
     """Validate a selection (one model for all four roles, or one per role, leaving the other roles as they are),
     then set it."""
     manager = ctx.role_manager
     model = value.get("model")
     roles = value.get("roles") if isinstance(value.get("roles"), dict) else {}
-    # force: after Unlock (model_controls): work in flight keeps its model, new calls take this one
+    # force: after Unlock (model_controls): work in flight keeps its model, new calls take this one. The page sends
+    # it as X-Hearthside-Force: 1 (forced), a client may also put "force": true in the body.
     force = value.get("force", False)
     if not isinstance(force, bool):
         raise ValueError("force must be true or false.")
+    force = force or bool(forced)
     if roles:
         unknown = sorted(set(roles) - ROLES)
         if unknown:
@@ -503,7 +518,8 @@ def _install_use(app, request, jsonify, ctx):
         if manager is None:
             return jsonify({"ok": False, "error": "Model server settings are not installed yet."}), 503
         try:
-            result = _use(ctx, _action_request(request, "llm-use"))
+            result = _use(ctx, _action_request(request, "llm-use"),
+                          forced=request.headers.get("X-Hearthside-Force") == "1")
             return jsonify({"ok": True, "selections": result["selections"], "transport": result["transport"],
                             "in_use": _in_use(manager)})
         except PermissionError as error:

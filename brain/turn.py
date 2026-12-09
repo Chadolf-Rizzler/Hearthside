@@ -41,6 +41,36 @@ def _cancel_turn_gen(turn_id: str, reason: str) -> bool:
     return False
 
 
+def _emit_superseded(turn_id: str) -> None:
+    """A newer message dropped this turn (most recent wins): say so, so its client is not left waiting on a turn
+    that will never answer. Lightweight: no text, no state change."""
+    with live._ws_active_lock:
+        entry = live._ws_active.get(turn_id)
+    if not entry:
+        return              # nothing is running for it any more: no client is waiting on that answer
+    sid = entry.get("sid")
+    payload = {"turn_id": turn_id, "reason": "superseded"}
+    try:
+        if sid:
+            live.socketio.emit("superseded", payload, to=sid)
+        else:
+            live.socketio.emit("superseded", payload)
+    except Exception as error:
+        print(f"[brain] could not report the dropped turn {turn_id}: {error}")
+
+
+def _close_stream(stream) -> None:
+    """Stop reading a model stream the moment its turn stops: the generator's own finally settles the in-flight
+    entry, so a cancelled or disconnected turn never waits for a collection to release it."""
+    close = getattr(stream, "close", None)
+    if not callable(close):
+        return
+    try:
+        close()
+    except Exception as error:
+        print(f"[brain] could not close a model stream: {error}")
+
+
 def _prune_unprotected():
     """Pop from the end of history until a protected=True turn. A dropped turn with a running generation
     is marked discard, which cancels it."""
@@ -55,8 +85,11 @@ def _prune_unprotected():
     if removed_ids:
         _save_history()
     for tid in removed_ids:
-        if tid:
-            _cancel_turn_gen(tid, "discard")
+        if not tid:
+            continue
+        # cancelling stops the generation; the event tells its page the turn was dropped, not broken
+        _cancel_turn_gen(tid, "discard")
+        _emit_superseded(tid)
     if removed_ids:
         print(f"[brain] cleared {len(removed_ids)} unprotected turn(s)")
     return len(removed_ids)
@@ -155,6 +188,11 @@ def _proactive_remark(turn_id: str, deep_parsed: dict | None) -> None:
         hook(turn_id, deep_parsed)
     except Exception as error:
         print(f"[messengers] the proactive remark was not forwarded: {error}")
+
+
+def _error_code(error) -> str | None:
+    """The translation key the page can show for this failure (a timeout), or None when only the server's words fit."""
+    return "use.dialog.model_timeout" if getattr(error, "timeout_kind", None) else None
 
 
 def _describe_provider_error(error):
@@ -275,12 +313,16 @@ class _TurnRun:
         parts = _with_round_context(parts, self.entry.get("context", ""))
         parts = _with_capabilities(parts)
         # the surface takes _pick_stream like the deep: roles gives this tier's model to the one metered transport
-        for chunk in _pick_stream(parts, self.model_config):
-            if self.cancel.is_set():
-                self.handle_cancel()
-                return None
-            self.surface_full += chunk
-            self.emit("surface_chunk", {"text": chunk})
+        stream = _pick_stream(parts, self.model_config)
+        try:
+            for chunk in stream:
+                if self.cancel.is_set():
+                    self.handle_cancel()
+                    return None
+                self.surface_full += chunk
+                self.emit("surface_chunk", {"text": chunk})
+        finally:
+            _close_stream(stream)
         if self.cancel.is_set():
             self.handle_cancel()
             return None
@@ -310,11 +352,15 @@ class _TurnRun:
         # knows what she can do.
         deep_parts = _with_round_context(deep_parts, self.entry.get("context", ""))
         deep_parts = _with_capabilities(deep_parts)
-        for chunk in _pick_stream(deep_parts, self.deep_model_config):
-            if self.cancel.is_set():
-                return False
-            self.deep_full += chunk
-            self.emit("deep_chunk", {"text": chunk})
+        stream = _pick_stream(deep_parts, self.deep_model_config)
+        try:
+            for chunk in stream:
+                if self.cancel.is_set():
+                    return False
+                self.deep_full += chunk
+                self.emit("deep_chunk", {"text": chunk})
+        finally:
+            _close_stream(stream)
         if self.cancel.is_set():
             return False
         deep = parse_response(self.deep_full, blurt=blurt)[0]
@@ -356,9 +402,14 @@ class _TurnRun:
             self.handle_cancel()
             return
         # the server's own first line ("Your model server (HTTP 401): invalid key") when it said one; the
-        # page shows it in the chat log, a Telegram reply carries it as her system line
+        # page shows it in the chat log, a Telegram reply carries it as her system line. A timeout also carries
+        # its translation key, so the page says it in the person's language instead of showing a traceback line.
         detail = _describe_provider_error(error)
-        self.emit("error", {"message": detail or str(error), "provider": bool(detail)})
+        payload = {"message": detail or str(error), "provider": bool(detail)}
+        code = _error_code(error)
+        if code:
+            payload["code"] = code
+        self.emit("error", payload)
         discard_turn(self.turn_id)
         self.emit("end")
 

@@ -72,6 +72,15 @@ class InflightMeter:
                     if not call["thread"].is_alive() and now - call["monotonic"] >= grace]
         return self._retire(dead)
 
+    def release_all(self) -> list:
+        """Stop counting every call, and answer their ids. Unlock's forced switch uses this: a caller hung on a
+        silent server must not keep "a model call is in flight" forever. A call that is really running keeps the
+        model it started with; its own finish() then settles nothing."""
+        with self._lock:
+            ids = list(self._open)
+            self._open.clear()
+        return ids
+
     def summary(self) -> dict:
         """What the status route and the busy checks need: how many calls are in flight."""
         with self._lock:

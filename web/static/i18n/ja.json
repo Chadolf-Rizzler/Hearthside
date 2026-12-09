@@ -114,6 +114,7 @@
   "use.dialog.cue": "きっかけ",
   "use.dialog.error": "エラー",
   "use.dialog.error_generic": "彼女にエラーが出ました。",
+  "use.dialog.model_timeout": "モデルサーバーが応答しなくなりました。このターンは終了しました。もう一度試してください。",
   "use.dialog.provider_refused": "彼女のモデル提供元が返事を断りました — チャットを見てください。",
   "use.dialog.thought": "考え · {text}",
   "use.dialog.tts": "TTS：{error}",

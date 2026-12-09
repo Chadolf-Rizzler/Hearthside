@@ -50,9 +50,13 @@ async def _forward_control(request, route, action, allowed_fields, max_body=8192
             raise HTTPException(status_code=400, detail="Invalid JSON.") from None
         if not isinstance(payload, dict):
             raise HTTPException(status_code=400, detail="A JSON object is required.")
+        headers = {"X-Hearthside-Action": action}
+        if forced:
+            # the brain decides with this header too: the page's model switch after Unlock must really switch
+            headers["X-Hearthside-Force"] = "1"
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout)) as client:
             async with client.post(BRAIN_URL.rstrip("/") + route, json=payload,
-                                   headers={"X-Hearthside-Action": action}, allow_redirects=False) as response:
+                                   headers=headers, allow_redirects=False) as response:
                 result = await response.json()
                 if response.status in (400, 403, 409, 502, 503):
                     message = (result.get("error", "Action was refused.") if isinstance(result, dict)
