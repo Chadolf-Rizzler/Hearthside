@@ -95,29 +95,42 @@ def _missing_dependency(error: Exception, repo_top: set[str]) -> str:
     return ""
 
 
-def _import_server_entrypoint() -> None:
-    """Import brain/__main__.py without starting the server (it calls main() at import time):
-    brain.server.main is replaced for the import, so its own imports are checked with no port opened."""
-    import brain.server as server
-
-    original = server.main
-    server.main = lambda: None
+def _import_entrypoint(name: str) -> bool:
+    """Import a `__main__` module without running it (some call main() at import time, and one of those
+    starts a server that never returns): the function it imports is stubbed for the import, so the module's
+    own imports are still checked and no port is ever opened."""
+    path = ROOT / Path(*name.split(".")).with_suffix(".py")
     try:
-        importlib.import_module("brain.__main__")
+        source = path.read_text(encoding="utf-8")
+    except OSError:
+        importlib.import_module(name)
+        return False
+    stubs = []
+    for owner_name, attribute in re.findall(r"(?m)^\s*from\s+([\w.]+)\s+import\s+(\w+)", source):
+        if not re.search(rf"(?m)^{re.escape(attribute)}\(\)\s*$", source):
+            continue                     # imported but not called by the entry point itself
+        owner = importlib.import_module(owner_name)
+        original = getattr(owner, attribute, None)
+        if callable(original):
+            setattr(owner, attribute, lambda *args, **kwargs: None)
+            stubs.append((owner, attribute, original))
+    try:
+        importlib.import_module(name)
     finally:
-        server.main = original
+        for owner, attribute, original in stubs:
+            setattr(owner, attribute, original)
+    return bool(stubs)
 
 
 def check_imports() -> str:
     modules = _repo_modules()
     repo_top = {name.split(".")[0] for name in modules}
     imported, skips, failures = 0, [], []
-    neutralized = False
+    neutralized = []
     for name in modules:
         try:
-            if name == "brain.__main__":
-                _import_server_entrypoint()
-                neutralized = True
+            if name.rsplit(".", 1)[-1] == "__main__" and _import_entrypoint(name):
+                neutralized.append(name)
             else:
                 importlib.import_module(name)
             imported += 1
@@ -135,7 +148,7 @@ def check_imports() -> str:
         raise CheckFailed(f"{len(failures)} module(s) failed to import")
     deps = sorted({missing for _, missing in skips})
     suffix = f", SKIP {len(skips)} (missing dependencies: {', '.join(deps)})" if skips else ""
-    entrypoint = " (brain.__main__ with main() neutralized)" if neutralized else ""
+    entrypoint = (f" ({', '.join(neutralized)} imported with main() stubbed)" if neutralized else "")
     return f"{imported} module(s) imported{entrypoint}{suffix}"
 
 
