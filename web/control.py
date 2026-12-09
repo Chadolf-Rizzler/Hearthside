@@ -58,14 +58,20 @@ async def _forward_control(request, route, action, allowed_fields, max_body=8192
             async with client.post(BRAIN_URL.rstrip("/") + route, json=payload,
                                    headers=headers, allow_redirects=False) as response:
                 result = await response.json()
-                if response.status in (400, 403, 409, 502, 503):
-                    message = (result.get("error", "Action was refused.") if isinstance(result, dict)
-                               else "Action was refused.")
+                if response.status != 200 or not isinstance(result, dict):
+                    # the brain refused or broke: its own status and sentence, never a generic 503
+                    message = (result.get("error") if isinstance(result, dict) else None) or "Action was refused."
                     code = result.get("code") if isinstance(result, dict) else None
-                    raise HTTPException(status_code=response.status,
+                    raise HTTPException(status_code=response.status if response.status >= 400 else 503,
                                         detail={"code": code, "message": message} if isinstance(code, str) and code else message)
-                if response.status != 200 or not isinstance(result, dict) or result.get("ok") is not True:
-                    raise ValueError("Control result is unconfirmed")
+                if result.get("ok") is not True:
+                    reason = result.get("error")
+                    reason = reason if isinstance(reason, str) and reason.strip() else ""
+                    if result.get("ok") is False and reason:
+                        if "error" not in allowed_fields:      # a report route carries its own error field
+                            raise HTTPException(status_code=502, detail=reason)
+                    else:
+                        raise ValueError("Control result is unconfirmed")
         return {key: result.get(key) for key in allowed_fields}
     except HTTPException:
         raise

@@ -4,6 +4,9 @@ approve a server. Every model call and every server start is faked; nothing here
 from __future__ import annotations
 
 import json
+import os
+import sys
+from types import SimpleNamespace
 
 import pytest
 from flask import Flask, jsonify, request
@@ -161,6 +164,29 @@ def test_clean_code_has_no_warnings():
     assert validate.syntax_error("def broken(:\n") is not None
 
 
+def test_a_relative_app_python_is_resolved_from_the_project_root(root):
+    """settings.json ships "envs/app/bin/python": the check runs it with the server's folder as the child's cwd,
+    so the path must be made absolute first (QA: FileNotFoundError: 'envs/app/bin/python')."""
+    (root / "config" / "settings.json").write_text(json.dumps({"app_python": "envs/app/bin/python"}),
+                                                   encoding="utf-8")
+    resolved = store.interpreter(root)
+    assert os.path.isabs(resolved), resolved
+    assert resolved.replace("\\", "/").endswith("envs/app/bin/python")
+    drafted(root)
+    fields = store.launch_fields(store.registration_entry("demo", root), root)
+    assert fields["command"] == resolved
+    assert fields["cwd"] == os.path.normpath(str(root / "servers" / "demo"))
+
+
+def test_a_draft_that_imports_socket_warns_in_the_check_result(root):
+    source = GOOD_SRC.replace("import json", "import json\nimport socket")
+    service.generate("demo", "add numbers", origin="ui", root=root,
+                     complete=FakeModel({"server_py": source, "readme": "# x", "requirements": []}))
+    report = service.check("demo", root=root, connector=fake_connector())
+    assert report["ok"] is True
+    assert "import:socket" in {item["code"] for item in report["warnings"]}
+
+
 def test_a_warning_does_not_block_approval(root):
     source = GOOD_SRC + "\nimport socket  # noqa: F401\n"
     service.generate("demo", "add numbers", origin="ui", root=root,
@@ -216,6 +242,7 @@ def test_re_approving_a_new_version_switches_the_entry_off_again(root):
     servers = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]
     assert servers["demo"]["enabled"] is False
     assert servers["demo"]["scrub"] is True
+    assert servers["demo"]["command"] == store.interpreter(root)     # the entry is rewritten, not stale
 
 
 def test_disable_and_delete_also_clean_the_config_entry(root):
@@ -259,6 +286,91 @@ def test_the_tool_layer_honours_the_scrub_flag(monkeypatch):
     assert hub._server_env("demo", {"command": "x"}).get("OPENAI_API_KEY") == "sk-secret"
     env = hub._server_env("demo", {"command": "x", "scrub": True, "env": {"A": "1"}})
     assert "OPENAI_API_KEY" not in env and env["A"] == "1"
+    assert env.get("PATH")            # what the interpreter needs, and the check already had
+
+
+def test_the_last_connect_error_is_recorded_cleared_and_redacted(root, monkeypatch):
+    monkeypatch.setenv("HERMES_API_KEY", "hermes-secret-value")
+    drafted(root)
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, root)
+    store.record_connect_error("demo", "Connection closed — stderr: boom (key=hermes-secret-value)", root)
+    record = store.last_connect_errors(root)["demo"]
+    assert "boom" in record["error"] and record["at"]
+    assert "hermes-secret-value" not in (root / "data" / "builder_errors.json").read_text(encoding="utf-8")
+    store.record_connect_error("demo", None, root)
+    assert store.last_connect_errors(root) == {}
+    assert not (root / "data" / "builder_errors.json").exists()
+
+
+def test_stale_builder_errors_are_pruned(root):
+    drafted(root)
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, root)
+    store.record_connect_error("demo", "boom", root)
+    store.record_connect_error("ghost", "boom", root)        # recorded, but no folder or entry: stale at once
+    path = store.connect_errors_path(root)
+    assert set(store.last_connect_errors(root)) == {"demo"}
+    assert set(store.prune_connect_errors(root)) == {"demo"}
+    assert set(json.loads(path.read_text(encoding="utf-8"))) == {"demo"}
+    store.config.write_mcp_servers({}, root)                 # the entry was removed by hand
+    assert store.last_connect_errors(root) == {}
+    assert store.prune_connect_errors(root) == {}
+    assert not path.exists()
+
+
+def test_listing_prunes_errors_of_a_server_deleted_outside_the_page(root):
+    import shutil
+    drafted(root)
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, root)
+    store.record_connect_error("demo", "boom", root)
+    assert (root / "data" / "builder_errors.json").exists()
+    shutil.rmtree(root / "servers" / "demo")
+    store.list_servers(root)
+    assert not (root / "data" / "builder_errors.json").exists()
+
+
+def test_the_hub_remembers_only_builder_failures_for_the_preflight(monkeypatch, tmp_path):
+    from tools import hub
+    (tmp_path / "servers" / "demo").mkdir(parents=True)
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, tmp_path)
+    monkeypatch.setattr(hub, "_HEARTHSIDE", tmp_path)
+    hub._remember_connect("demo", {"scrub": True}, "Connection closed — stderr: boom")
+    assert "boom" in store.last_connect_errors(tmp_path)["demo"]["error"]
+    hub._remember_connect("demo", {"scrub": False}, "ignored")
+    assert "ignored" not in store.last_connect_errors(tmp_path)["demo"]["error"]
+    hub._remember_connect("demo", {"scrub": True}, None)
+    assert store.last_connect_errors(tmp_path) == {}
+
+
+def test_the_preflight_shows_the_last_builder_start_error(tmp_path):
+    from hearthside import preflight
+    (tmp_path / "servers" / "demo").mkdir(parents=True)
+    (tmp_path / "servers" / "demo" / "server.py").write_text("x", encoding="utf-8")
+    store.config.write_mcp_servers({"demo": {"command": "x", "scrub": True, "enabled": True}}, tmp_path)
+    store.record_connect_error("demo", "Connection closed — stderr: boom", tmp_path)
+
+    class Report:
+        rows = []
+
+        def add(self, *row):
+            self.rows.append(row)
+
+    report = Report()
+    preflight.builder_rows(report, {"mcpServers": {"demo": {"enabled": True, "scrub": True}}}, tmp_path)
+    assert ("ok", "builder servers", "1 enabled (demo)") in report.rows
+    assert any(row[0] == "warn" and "boom" in row[2] for row in report.rows), report.rows
+
+
+def test_the_hub_launches_a_builder_entry_with_resolved_paths(monkeypatch):
+    """The hub and the check resolve the same entry the same way (QA: Connection closed after approval)."""
+    from tools import hub
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret")
+    entry = {"command": "envs/app/bin/python", "args": ["servers/demo/server.py"],
+             "cwd": "servers/demo", "scrub": True}
+    command, args, cwd = hub._Hub._launch(entry)
+    assert os.path.isabs(command) and command.replace("\\", "/").endswith("envs/app/bin/python")
+    assert os.path.isabs(args[0]) and args[0].replace("\\", "/").endswith("servers/demo/server.py")
+    assert cwd == os.path.normpath(str(hub._HEARTHSIDE / "servers" / "demo"))
+    assert "OPENAI_API_KEY" not in hub._server_env("demo", entry)
 
 
 # ── prompt injection: content may describe a tool, only the user may make one ──
@@ -324,6 +436,62 @@ def test_a_real_server_starts_and_lists_its_tools(root):
     report = validate.run("live", root=root, timeout=20)
     assert report["syntax"] is None and report["ok"] is True, report
     assert [tool["name"] for tool in report["tools"]] == ["ping"]
+
+
+def test_a_server_that_dies_at_start_reports_its_stderr(root):
+    store.create_draft("crash", "a server that crashes",
+                       {"server.py": "import sys\nprint('boom: missing thing', file=sys.stderr)\nraise SystemExit(3)\n",
+                        "README.md": "# crash"}, "ui", root=root)
+    report = validate.run("crash", root=root, timeout=20)
+    assert report["ok"] is False
+    assert "boom: missing thing" in report["error"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a POSIX virtualenv's bin/python is a symlink")
+def test_a_relative_app_python_server_is_listed_and_called_through_the_clerk(monkeypatch, tmp_path):
+    """The whole QA flow, no LLM: shipped-relative app_python, check, approve, enable, hub connects, clerk calls."""
+    from tools import clerk as tools_clerk
+    from tools import config as tools_config
+    from tools import hub as tools_hub
+
+    root = tmp_path
+    (root / "servers").mkdir()
+    (root / "config").mkdir()
+    (root / "envs" / "app" / "bin").mkdir(parents=True)
+    os.symlink(sys.executable, root / "envs" / "app" / "bin" / "python")
+    (root / "config" / "settings.json").write_text(
+        json.dumps({"app_python": "envs/app/bin/python", "tools": {"enabled": True}}), encoding="utf-8")
+    monkeypatch.setattr(tools_config, "HEARTHSIDE", root)
+    monkeypatch.setattr(tools_hub, "_HEARTHSIDE", root)
+    tools_config._cache["sig"] = None
+    tools_config._ctx = None
+    try:
+        store.create_draft("demo", "a ping tool", {"server.py": LIVE_SRC, "README.md": "# live"}, "ui", root=root)
+        service.approve("demo", root=root)            # the real check starts the server through app_python
+        entry = store.registered_entry("demo", root)
+        entry["enabled"] = True
+        tools_config.config.write_mcp_servers({"demo": entry}, root)
+
+        cfg = tools_config._config()
+        assert cfg["enabled"] is True
+        tools = tools_hub._active_tools(cfg)
+        assert [tool["name"] for _server, _scfg, tool in tools] == ["ping"], tools_hub.HUB.status
+
+        tools_config._ctx = SimpleNamespace(user_name="Test", start_inject=None, last_sid=None, active=False,
+                                            role_complete=lambda *a, **k: {"text": json.dumps({
+                                                "calls": [{"tool": "demo__ping", "arguments": {}, "quote": "ping it"}],
+                                                "answers": [], "fabricated": None, "told": [], "note": "ok"})})
+        outcome = tools_clerk.run_clerk("turn-1", "Please ping it", "Sure, pinging it.", reply_lang="en")
+        assert outcome and outcome["calls"] == 1, outcome
+        assert tools_config._LOG and tools_config._LOG[-1]["result"] == "pong"
+    finally:
+        tools_hub.HUB.disconnect("demo")
+        tools_hub._connect_fail_until.clear()
+        tools_config._ctx = None
+        tools_config._cache["sig"] = None
+        tools_config._LOG.clear()
+        tools_config._DIALOGUE.clear()
+        tools_config._RELAY_QUEUE.clear()
 
 
 # ── she knows her own tools (the capability block the clerk and her prompts read) ──

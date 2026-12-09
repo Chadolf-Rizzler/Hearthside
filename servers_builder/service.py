@@ -141,12 +141,14 @@ def approve(name, root=None, connector=None) -> dict:
         raise ValueError(f"The check did not pass: {report.get('error') or 'see the warnings'}.")
     manifest = store.set_status(name, "approved", "ui", root)
     entry = store.register(name, root)
+    store.record_connect_error(name, None, root)     # a new version starts from a clean slate
     return {"manifest": manifest, "validation": report, "registered": entry}
 
 
 def disable(name, root=None) -> dict:
     """Mark disabled and switch the registered entry off (the user's own click)."""
     manifest = store.set_status(name, "disabled", "ui", root)
+    store.record_connect_error(name, None, root)
     entry = store.registered_entry(name, root)
     if entry is not None and entry.get("enabled"):
         servers = store.config.load_mcp_servers(root) or {}
@@ -160,6 +162,7 @@ def delete(name, root=None) -> None:
     """Remove the folder and, when it was registered, its config entry — a dangling entry would fail every turn."""
     was_registered = store.registered_entry(name, root) is not None
     store.delete(name, "ui", root)
+    store.record_connect_error(name, None, root)
     if was_registered:
         servers = store.config.load_mcp_servers(root) or {}
         servers.pop(name, None)

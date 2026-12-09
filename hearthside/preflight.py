@@ -409,6 +409,36 @@ def tool_checks(report, tools, tools_error, hermes_services):
                                                f'(config/mcp_servers.json)')
         for level, check, detail in hermes_checks(scfg, agent):
             report.add(level, check, detail)
+    builder_rows(report, tools)
+
+
+def builder_rows(report, tools, root=None):
+    """The servers My tools wrote (entry "scrub"): how many are on, whether each script is still there, and why
+    one last failed to start (recorded by the brain in data/builder_errors.json)."""
+    root = Path(root or state.ROOT)
+    entries = {name: scfg for name, scfg in (tools.get('mcpServers') or {}).items()
+               if isinstance(scfg, dict) and scfg.get('scrub')}
+    if not entries:
+        return
+    enabled = sorted(name for name, scfg in entries.items() if scfg.get('enabled'))
+    missing = [name for name in enabled if not (root / 'servers' / name / 'server.py').is_file()]
+    if missing:
+        report.add('err', 'builder servers', f"{len(enabled)} enabled, but servers/<name>/server.py is missing for "
+                                               f"{', '.join(missing)} — write it again or delete the entry")
+    elif enabled:
+        report.add('ok', 'builder servers', f"{len(enabled)} enabled ({', '.join(enabled)})")
+    else:
+        report.add('ok', 'builder servers', f'{len(entries)} written, none enabled')
+    try:
+        from servers_builder import store as builder_store
+        errors = builder_store.last_connect_errors(root)
+    except Exception:
+        errors = {}
+    for name in enabled:
+        record = errors.get(name) or {}
+        if record.get("error"):
+            when = f" ({record['at']})" if record.get('at') else ""
+            report.add('warn', f'builder {name}', f"last start failed{when}: {record['error']}")
 
 
 def deep_checks(report, python, emb):
