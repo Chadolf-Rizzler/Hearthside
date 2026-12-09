@@ -1,24 +1,47 @@
-"""Platform differences in one place (stdlib only): venv layout, data dirs, process trees; no third-party import."""
+"""Platform differences in one place: venv layout, data dirs, process trees, port owners.
+
+psutil is used when it is installed (Linux, macOS and Windows all work); the stdlib `/proc` readers below are the
+fallback for a Linux machine where it is not. Nothing here imports torch or any of her runtimes.
+"""
 
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import os
 import re
 import signal
+import subprocess
 import time
 from pathlib import Path
+
+try:                                   # the cross-platform reader; optional so a bare checkout still checks ports
+    import psutil as _psutil
+except Exception:                      # not installed (or an unusable build): Linux keeps its /proc reader
+    _psutil = None
+
+# the errors a per-process lookup raises for a process that ended or belongs to someone else
+_PROC_ERRORS = (_psutil.NoSuchProcess, _psutil.AccessDenied, _psutil.ZombieProcess) if _psutil is not None else ()
 
 
 # ── paths ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def venv_python(folder) -> Path:
-    """The interpreter of a virtual environment: bin/python."""
-    return Path(folder) / "bin/python"
+    """The interpreter of a virtual environment: bin/python, or Scripts\\python.exe on Windows.
+
+    The folder is not required to exist yet; whichever layout is present decides. A POSIX machine that only has a
+    Windows-written environment still finds it, and a Windows machine that only has `bin/python` finds that.
+    """
+    folder = Path(folder)
+    posix = folder / "bin" / "python"
+    windows = folder / "Scripts" / "python.exe"
+    if os.name == "nt":
+        return windows if windows.is_file() or not posix.is_file() else posix
+    return posix if posix.is_file() or not windows.is_file() else windows
 
 
 def venv_python_for_platform(path) -> Path:
-    """A venv interpreter from a config file: a Windows Scripts/python.exe maps to bin/python when that exists."""
+    """A venv interpreter from a config file: Scripts/python.exe and bin/python map to whichever one exists."""
     path = Path(path)
     if path.is_file():
         return path
@@ -26,6 +49,10 @@ def venv_python_for_platform(path) -> Path:
     if path.name == "python.exe" and "Scripts" in parts:
         cut = len(parts) - 1 - parts[::-1].index("Scripts")
         other = Path(*parts[:cut], "bin", "python")
+        return other if other.is_file() else path
+    if path.name == "python" and "bin" in parts:
+        cut = len(parts) - 1 - parts[::-1].index("bin")
+        other = Path(*parts[:cut], "Scripts", "python.exe")
         return other if other.is_file() else path
     return path
 
@@ -49,8 +76,12 @@ def expand_vars(value) -> str:
 
 # ── starting processes ──────────────────────────────────────────────────────────────────────────────────────────
 def popen_kwargs() -> dict:
-    """Extra Popen() arguments for a service: its own process group (start_new_session), so kill_tree() can stop it
-    and everything it started with one signal."""
+    """Extra Popen() arguments for a service, so kill_tree() can stop it and everything it started.
+
+    POSIX: a new session (setsid), which is what makes one process-group signal reach the whole tree. Windows has no
+    sessions: a new process group, and kill_tree() walks the children instead."""
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)}
     return {"start_new_session": True}
 
 
@@ -70,8 +101,24 @@ def install_signals() -> None:
 
 # ── processes on this machine ───────────────────────────────────────────────────────────────────────────────────
 def list_processes() -> list:
-    """[{pid, ppid, name, exe, cmd}] for every process this user can see, from /proc."""
+    """[{pid, ppid, name, exe, cmd}] for every process this user can see: psutil where installed, else /proc."""
+    if _psutil is not None:
+        return _list_processes_psutil()
     return _list_processes_proc()
+
+
+def _list_processes_psutil() -> list:
+    """The same list on Linux, macOS and Windows. A process this user may not look into is skipped, not fatal."""
+    out = []
+    for proc in _psutil.process_iter(["pid", "ppid", "name", "exe", "cmdline"]):
+        try:
+            info = proc.info
+            out.append({"pid": int(info["pid"]), "ppid": int(info.get("ppid") or 0),
+                        "name": str(info.get("name") or ""), "exe": str(info.get("exe") or ""),
+                        "cmd": " ".join(str(part) for part in (info.get("cmdline") or []))})
+        except (ValueError, TypeError, *_PROC_ERRORS):
+            continue
+    return out
 
 
 def _read_text(path: Path) -> str:
@@ -126,34 +173,82 @@ def _list_processes_proc() -> list:
 
 
 def process_group(pid) -> int:
-    """The process group a pid belongs to (0 when it is gone)."""
+    """The process group a pid belongs to (0 when it is gone, or on a platform without process groups)."""
+    if not hasattr(os, "getpgid"):
+        return 0
     try:
         return os.getpgid(int(pid))
     except (OSError, ValueError):
         return 0
 
 
+def pid_exists(pid) -> bool:
+    """Whether a process id is alive. Never sends a real signal: on Windows os.kill(pid, 0) would end the process."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if _psutil is not None:
+        return bool(_psutil.pid_exists(pid))
+    if os.name == "nt":
+        return False                  # no psutil on Windows: nothing safe to probe with
+    try:
+        os.kill(pid, 0)
+    except OSError as error:
+        return error.errno == errno.EPERM
+    return True
+
+
+def _gone(pid) -> bool:
+    if not pid_exists(pid):
+        return True
+    # a zombie still answers kill(0) until its parent reaps it; without psutil, /proc is what tells them apart
+    if _psutil is None and os.name != "nt":
+        return not Path(f"/proc/{pid}").exists()
+    return False
+
+
 def wait_gone(pid, timeout: float) -> bool:
     """True when the process has ended within timeout seconds."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        try:
-            os.kill(int(pid), 0)
-        except OSError as error:
-            if error.errno != errno.EPERM:
-                return True
-        else:
-            if not Path(f"/proc/{pid}").exists():
-                return True
+        if _gone(pid):
+            return True
         time.sleep(0.1)
-    return not Path(f"/proc/{pid}").exists()
+    return _gone(pid)
+
+
+def _kill_tree_windows(pid: int, grace: float) -> None:
+    """Windows has no process groups to signal: stop the children first, then the process itself."""
+    if _psutil is not None:
+        try:
+            parent = _psutil.Process(pid)
+            victims = parent.children(recursive=True) + [parent]
+        except Exception:
+            victims = []
+        for victim in victims:
+            with contextlib.suppress(Exception):
+                victim.terminate()
+        _, alive = _psutil.wait_procs(victims, timeout=grace)
+        for victim in alive:
+            with contextlib.suppress(Exception):
+                victim.kill()
+        return
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+                       timeout=grace + 5, check=False)      # the last resort: Windows' own tree kill
 
 
 def kill_tree(pid, grace: float = 5.0) -> None:
     """Stop a process and the children it started: SIGTERM to its process group (each service is started in its own
-    session, see popen_kwargs), then SIGKILL after `grace` seconds."""
+    session, see popen_kwargs), then SIGKILL after `grace` seconds. Windows walks the children (psutil, else taskkill)."""
     pid = int(pid)
     if pid <= 1:
+        return
+    if os.name == "nt":
+        _kill_tree_windows(pid, grace)
         return
     group = process_group(pid)
     ours = os.getpgrp()
@@ -175,9 +270,30 @@ def kill_tree(pid, grace: float = 5.0) -> None:
 
 
 def listeners() -> dict:
-    """{port: pid} for every listening TCP socket this user can see: /proc/net/tcp* (the socket inode matched to the
-    process that holds it in /proc/<pid>/fd)."""
+    """{port: pid} for every listening TCP socket this user can see: psutil where installed (Linux, macOS,
+    Windows), else /proc/net/tcp* matched to /proc/<pid>/fd."""
+    if _psutil is not None:
+        found = _listeners_psutil()
+        if found is not None:
+            return found
     return _listeners_proc()
+
+
+def _listeners_psutil():
+    """{port: pid} from psutil; None when the OS refuses the socket table (the /proc reader then answers)."""
+    try:
+        connections = _psutil.net_connections(kind="tcp")
+    except (OSError, RuntimeError, AttributeError):
+        return None
+    found = {}
+    for conn in connections:
+        if conn.status != _psutil.CONN_LISTEN or not conn.laddr or not conn.pid:
+            continue
+        address = conn.laddr
+        port = int(getattr(address, "port", 0) or (address[1] if len(address) > 1 else 0) or 0)
+        if 0 < port <= 65535:
+            found[port] = int(conn.pid)
+    return found
 
 
 def parse_proc_net_tcp(text: str) -> list:

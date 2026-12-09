@@ -19,6 +19,8 @@ if named:
     path = path if path.is_absolute() else root / path
     if not path.is_file() and path.name == "python.exe" and "Scripts" in path.parts:
         path = path.parent.parent / "bin" / "python"
+    elif not path.is_file() and path.name == "python" and "bin" in path.parts:
+        path = path.parent.parent / "Scripts" / "python.exe"
     name = str(path)
 print(name)')}"
 

@@ -140,6 +140,8 @@ def test_the_launcher_refuses_ports_that_are_not_distinct_or_out_of_range(tmp_pa
 def test_the_shell_entry_point_runs_the_launcher_on_this_platform():
     script = (ROOT / "hearthside.sh").read_text("utf-8")
     assert 'exec "$python" -X utf8 -m hearthside "$@"' in script
+    # a settings.json written on another machine maps both ways (bin/python <-> Scripts/python.exe)
+    assert '"Scripts" in path.parts' in script and '"bin" in path.parts' in script
 
 
 def test_a_failed_start_names_the_log(tmp_path):
