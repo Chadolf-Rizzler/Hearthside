@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import aiohttp
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 
-from web.status import _LLM_FIELDS, _MESSENGERS_FIELDS, _SCHEDULER_FIELDS, _TOOLS_FIELDS
+from web.status import _KNOWLEDGE_FIELDS, _LLM_FIELDS, _MESSENGERS_FIELDS, _SCHEDULER_FIELDS, _TOOLS_FIELDS
 from voice.dialog import (
     _session_busy,
     _dialog_sessions,
@@ -120,6 +120,41 @@ async def messengers_test(request: Request):
     """One test message to the first allowed id — touches nothing of the conversation."""
     return await _forward_control(request, "/api/messengers/test", "messengers-test", ("ok", "error"),
                                   check_busy=False, timeout=30)
+
+
+@router.post("/api/knowledge/config")
+async def knowledge_config(request: Request):
+    """Save her documents' settings: the switch, the remote-excerpts switch and the folder."""
+    return await _forward_control(request, "/api/knowledge/config", "knowledge-config",
+                                  _KNOWLEDGE_FIELDS, max_body=16384, check_busy=False)
+
+
+@router.post("/api/knowledge/reindex")
+async def knowledge_reindex(request: Request):
+    """Queue a re-index of the inbox; the brain's background worker does it, no turn is blocked."""
+    return await _forward_control(request, "/api/knowledge/reindex", "knowledge-reindex",
+                                  (*_KNOWLEDGE_FIELDS, "queued"), check_busy=False, timeout=20)
+
+
+@router.post("/api/knowledge/collection")
+async def knowledge_collection(request: Request):
+    """Switch one collection on or off — {name: "recipes", enabled: false}; it stays indexed either way."""
+    return await _forward_control(request, "/api/knowledge/collection", "knowledge-collection",
+                                  _KNOWLEDGE_FIELDS, max_body=4096, check_busy=False)
+
+
+@router.post("/api/knowledge/delete")
+async def knowledge_delete(request: Request):
+    """Delete one document and its chunks — {document: "<id>"}."""
+    return await _forward_control(request, "/api/knowledge/delete", "knowledge-delete",
+                                  _KNOWLEDGE_FIELDS, max_body=4096, check_busy=False)
+
+
+@router.post("/api/knowledge/upload")
+async def knowledge_upload(request: Request):
+    """Upload one document as base64 (a PDF is binary, so the page sends bytes, not text)."""
+    return await _forward_control(request, "/api/knowledge/upload", "knowledge-upload",
+                                  (*_KNOWLEDGE_FIELDS, "path"), max_body=8_000_000, check_busy=False, timeout=30)
 
 
 @router.post("/api/persona/identity")

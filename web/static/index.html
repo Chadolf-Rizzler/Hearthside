@@ -150,6 +150,30 @@
         <div class="u-inline" style="margin-bottom:10px">
           <button type="button" class="u-btn" id="remAdd" data-i18n="use.rem.add">Add reminder</button>
         </div>
+        <div class="u-section-h" data-i18n="use.kb.section">Her documents</div>
+        <p class="card-hint" data-i18n="use.kb.hint">Notes, Markdown, PDFs, web pages and source code she can answer from, kept apart from her memory of your conversations.</p>
+        <div class="u-toggle-row"><span><span data-i18n="use.kb.enable">Documents</span><small data-i18n="use.kb.enable_sub">Let her answer from the files below</small></span>
+          <span class="u-switch"><input type="checkbox" id="kbEnabled" data-i18n-aria-label="use.kb.enable" aria-label="Documents"><i></i></span></div>
+        <div class="u-toggle-row"><span><span data-i18n="use.kb.remote">Send excerpts to a remote model</span><small data-i18n="use.kb.remote_sub">Off: with a remote model server she answers without them</small></span>
+          <span class="u-switch"><input type="checkbox" id="kbRemote" data-i18n-aria-label="use.kb.remote" aria-label="Send excerpts to a remote model"><i></i></span></div>
+        <div class="u-toggle-row"><span><span data-i18n="use.kb.ocr">Read scanned PDFs</span><small data-i18n="use.kb.ocr_sub">Off: a scan with no text layer is skipped</small></span>
+          <span class="u-switch"><input type="checkbox" id="kbOcr" data-i18n-aria-label="use.kb.ocr" aria-label="Read scanned PDFs"><i></i></span></div>
+        <p class="card-hint" id="kbPrivacy" role="note"></p>
+        <label class="u-field"><span data-i18n="use.kb.folder">Folder</span>
+          <input type="text" id="kbFolder" autocomplete="off" maxlength="400" placeholder="data/knowledge" data-i18n-placeholder="use.kb.folder_placeholder"></label>
+        <label class="u-field"><span data-i18n="use.kb.collection">Collection</span>
+          <input type="text" id="kbCollection" list="kbCollectionList" autocomplete="off" maxlength="60" placeholder="general" data-i18n-placeholder="use.kb.collection_placeholder">
+          <datalist id="kbCollectionList"></datalist></label>
+        <p class="card-hint" data-i18n="use.kb.collection_hint">Files go into the collection you pick; pick a new name to start one.</p>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="kbSave" data-i18n="use.kb.save">Save</button>
+          <button type="button" class="u-btn" id="kbReindex" data-i18n="use.kb.reindex">Reindex now</button>
+          <button type="button" class="u-btn" id="kbUpload" data-i18n="use.kb.upload">Add files</button>
+          <input type="file" id="kbFile" multiple hidden accept=".txt,.text,.log,.csv,.rst,.md,.markdown,.pdf,.html,.htm,.py,.js,.ts,.tsx,.jsx,.json,.yaml,.yml,.toml,.ini,.cfg,.sh,.css,.sql,.java,.c,.h,.cpp,.cs,.go,.rs,.rb,.php,.lua,.swift,.xml">
+        </div>
+        <p class="card-hint" id="kbStatus" role="status"></p>
+        <div id="kbCollections"></div>
+        <div id="kbDocs"></div>
         <details class="u-details">
           <summary data-i18n="use.set.advanced">Advanced: cue &amp; context injection</summary>
           <label class="u-field"><span data-i18n="use.set.cue_label">Deep cue (she reacts without you speaking)</span>

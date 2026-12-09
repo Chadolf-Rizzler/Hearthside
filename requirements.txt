@@ -30,3 +30,4 @@ aiohttp>=3.9
 sentence-transformers>=3.0,<6
 transformers>=4.40,<6
 huggingface_hub>=0.23,<2
+pypdf>=4,<7   # the document knowledge base: reads the text layer of PDFs (pure Python, no extra runtime)

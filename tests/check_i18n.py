@@ -39,6 +39,7 @@ SCRIPTS = (
     "js/use/stage.js",
     "js/use/avatar.js",
     "js/use/devices.js",
+    "js/use/knowledge.js",
 )
 
 # Brand, key labels and technical tokens that stay as they are.
