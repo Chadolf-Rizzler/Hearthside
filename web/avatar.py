@@ -108,6 +108,10 @@ def _avatar_dir(model_id: str) -> Path:
     if base != path and base not in path.parents:
         raise HTTPException(status_code=400, detail="Invalid model id.")
     if not path.is_dir() or (path == base and not any(path.glob("*.model3.json"))):
+        # the documented layout: the model's own files sit directly in data/model/, so the registry names that
+        # folder itself ("model") while no data/model/model/ exists
+        if model_id == base.name and any(base.glob("*.model3.json")):
+            return base
         raise HTTPException(status_code=404, detail="Unknown avatar model.")
     return path
 

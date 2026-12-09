@@ -70,7 +70,9 @@ def live2d_models():
     found = [f"{folder.name} ({model3.name}, {motions} motions)"
              for folder, model3, role, motions in avatar_folders() if role != 'agent']
     if not found:
-        return 'err', 'no Live2D model in data/model/: the stage stays empty'
+        return 'err', ('no Live2D model in data/model/: put a Cubism 3/4 model there, its Name.model3.json directly in '
+                       'data/model/ or in a folder inside it (data/model/Monika/Monika.model3.json); '
+                       f'{state.SETUP} creates the folders and their README.txt')
     return 'ok', ' · '.join(found)
 
 
@@ -108,8 +110,7 @@ def voice_checks(cfg, services):
     out.append((level, 'her voice', detail if level == 'ok' else
                 f'{detail} — put one there (character.json, references/emotions.json and a clip + transcript per emotion)'))
     level, detail = live2d_models()
-    out.append((level, 'Live2D model', detail if level == 'ok' else
-                f'{detail} — run {fix} (her voice and her Live2D model come together)'))
+    out.append((level, 'Live2D model', detail))      # the detail says which files to add, not just that one is missing
     return out
 
 
