@@ -132,6 +132,31 @@ def _inherited_reply_lang() -> tuple:
     return _user_language(), "setting"
 
 
+def _finish_text_turn(turn_id: str, entry: dict) -> bool:
+    """A turn on a text channel (Telegram, …) is delivered when its text ends: no speech_done will ever come
+    for it, so it marks itself protected and spoken and the memory writer archives it like a voice turn."""
+    if not (entry or {}).get("text_only"):
+        return False
+    with live._hist_lock:
+        turn = _find_turn(turn_id)
+        if turn is None:
+            return False
+        turn["protected"] = True
+        turn["f_speech_done"] = True
+    return True
+
+
+def _proactive_remark(turn_id: str, deep_parsed: dict | None) -> None:
+    """A reflection-initiated turn may reach a chat channel (brain.messengers, off unless configured); never raises."""
+    hook = getattr(live.ctx, "notify_proactive", None)
+    if hook is None or not isinstance(deep_parsed, dict):
+        return
+    try:
+        hook(turn_id, deep_parsed)
+    except Exception as error:
+        print(f"[messengers] the proactive remark was not forwarded: {error}")
+
+
 def _describe_provider_error(error):
     """What the model server said about a failed turn, first line only (llm.describe_error), or None."""
     try:
@@ -209,12 +234,15 @@ class _TurnRun:
         if not self.run_deep(deep_parts, None, "speak-first deep [[THINK_MORE]]"):
             self.handle_cancel()
             return
+        _finish_text_turn(self.turn_id, self.entry)
         live.ctx.mark_complete(self.turn_id)
         self.emit("end")
         self.entry["_spoke"] = True  # proactive audio also waits for speech_done before counting silence
         # an open turn goes through the clerk too, but may only now agree to what he asked for
         _tools_after_turn(self.turn_id, "", None, self.entry.get("deep_parsed"), self.proactive_cue,
                           self.reply_lang, self.entry)
+        if self.entry.get("open_cue"):             # a reflection-initiated remark, never an injected cue
+            _proactive_remark(self.turn_id, self.entry.get("deep_parsed"))
 
     def surface_then_deep(self):
         """The usual turn: the surface triage first, then the deep when she has more to say."""
@@ -234,6 +262,7 @@ class _TurnRun:
             if not self.run_deep(deep_parts, blurt, "deep [[THINK_MORE]]"):
                 self.handle_cancel()
                 return
+        _finish_text_turn(self.turn_id, self.entry)
         live.ctx.mark_complete(self.turn_id)
         self.emit("end")
         self.entry["_spoke"] = True          # her audio plays on; its speech_done starts the silence clock
@@ -417,8 +446,10 @@ def _start_message_gen(sid: str, text: str, my_partial: str,
         if context:
             turn["context_inject"] = context
     _save_history()
+    # a text channel's turn is delivered when its text ends: nothing of it plays, and it must still reach memory
     entry = {"cancel": threading.Event(), "reason": None, "sid": sid, "context": context,
-             "speculative": bool(speculative), "committed": threading.Event()}
+             "speculative": bool(speculative), "committed": threading.Event(),
+             "text_only": bool(live._CURRENT_CHANNEL)}
     if not speculative:
         entry["committed"].set()
     with live._ws_active_lock:

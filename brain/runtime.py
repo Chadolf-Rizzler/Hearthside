@@ -434,6 +434,12 @@ def _install_layers(wiring):
         # here must never block the brain from starting.
         print(f"[tools] not installed: {tools_error}")
     try:
+        from brain.messengers import register_messengers
+        register_messengers(ctx)
+    except Exception as messenger_error:
+        # Text her is optional: a failure here must never keep the brain from starting.
+        print(f"[messengers] not installed: {messenger_error}")
+    try:
         from brain.persona import register_persona
         register_persona(ctx)
     except Exception as persona_error:

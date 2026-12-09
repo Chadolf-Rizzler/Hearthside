@@ -15,7 +15,7 @@ from hearthside import config as state
 from hearthside import console as probes
 from hearthside import processes
 from hearthside.service import voice_checks
-from hearthside.service import embedder_check, her_clock, llm_checks, speech_model_state
+from hearthside.service import embedder_check, her_clock, llm_checks, messenger_checks, messenger_token_set, speech_model_state
 from hearthside.console import shown
 from hearthside.console import resolve, read_env
 from hearthside.console import Report
@@ -51,12 +51,50 @@ def voice_service(cfg):
                    url=f'http://127.0.0.1:{port}')
 
 
+def messenger_doc():
+    """(config/messengers.json, its telegram block); ({}, {}) when the file is absent or unreadable."""
+    try:
+        doc = state.load_messengers()
+    except ValueError:
+        return {}, {}
+    if not isinstance(doc, dict):
+        return {}, {}
+    telegram = doc.get("telegram") if isinstance(doc.get("telegram"), dict) else {}
+    return doc, telegram
+
+
+def messenger_port():
+    """The chat service's health port while Text her is enabled, else None."""
+    doc, telegram = messenger_doc()
+    if not (doc.get("enabled") and telegram.get("enabled")):
+        return None
+    return int(telegram.get("port") or state.MESSENGERS_PORT)
+
+
+def messenger_service(cfg):
+    """The chat service once config/messengers.json enables it with a token; None while it is off."""
+    doc, telegram = messenger_doc()
+    if not (doc.get("enabled") and telegram.get("enabled") and messenger_token_set()):
+        return None
+    python = app_python(cfg)
+    if not python:
+        return None
+    port = int(telegram.get("port") or state.MESSENGERS_PORT)
+    env = {"HEARTHSIDE_BRAIN_URL": f"http://127.0.0.1:{int(cfg['brain_port'])}"}
+    return Service('messengers', [python, '-u', '-m', 'messengers'], cwd=state.ROOT, env=env,
+                   health=f'http://127.0.0.1:{port}/health', expect_ok=True, timeout=60, live_light=True,
+                   url=f'http://127.0.0.1:{port}')
+
+
 def start_plan(cfg, tools):
     """What the launcher starts before the core: (services, Hermes's services)."""
     services = configured_services(cfg)
     voice = voice_service(cfg)
     if voice is not None:
         services.append(voice)
+    messengers = messenger_service(cfg)
+    if messengers is not None:
+        services.append(messengers)
     hermes_services = agent_services(tools) if tools and tools.get('enabled') else []
     return services, hermes_services
 
@@ -164,6 +202,7 @@ def preflight(cfg, emb, tools, tools_error, services, hermes_services, procs, de
     port_checks(report, cfg, emb, procs)
     media_checks(report, cfg, services)
     service_checks(report, services)
+    messenger_rows(report, services)
     tool_checks(report, tools, tools_error, hermes_services)
     if deep:
         deep_checks(report, python, emb)
@@ -195,7 +234,8 @@ def port_checks(report, cfg, emb, procs):
     unreadable = {p['pid'] for p in procs if not p['cmd']}      # another user's process
     ours = processes.own_pids(procs)
     for label, port in (('brain port', cfg.get('brain_port')), ('web/speech port', cfg.get('chat_port')),
-                        ('embedder port', (emb or {}).get('port')), ('tts port', tts_port(cfg))):
+                        ('embedder port', (emb or {}).get('port')), ('tts port', tts_port(cfg)),
+                        ('text her port', messenger_port())):
         if port is None:
             continue
         report.add(*port_row(label, int(port), taken, names, unreadable, ours))
@@ -228,10 +268,16 @@ def media_checks(report, cfg, services):
         report.add(level, name, detail)
 
 
+def messenger_rows(report, services):
+    """The Text her channel: skipped cleanly when off, and one actionable sentence when it is misconfigured."""
+    for level, name, detail in messenger_checks(services, messenger_token_set()):
+        report.add(level, name, detail)
+
+
 def service_checks(report, services):
     """One row per service settings.json lists (the voice server has its own)."""
     for svc in services:
-        if svc.name == 'tts':
+        if svc.name in ('tts', 'messengers'):      # each has its own row (voice_checks, messenger_rows)
             continue
         exe_ok = Path(svc.exe).is_file() or bool(shutil.which(svc.cmd[0]))
         if svc.is_up():

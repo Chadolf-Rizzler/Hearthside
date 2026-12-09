@@ -198,6 +198,48 @@ def mcp_servers_mtime(root=None) -> int:
         return 0
 
 
+# ── config/messengers.json: the chat services beside her stage (Telegram). Kept apart from settings.json, which
+# holds only the bot token (a secret: settings.json → messengers "telegram_token"). Written 0600, never committed;
+# config/messengers.example.json is its template.
+MESSENGERS_PORT = 5211
+
+
+def messengers_file(root=None) -> Path:
+    return Path(ROOT if root is None else root) / "config" / "messengers.json"
+
+
+def load_messengers(root=None):
+    """The document as a dict, or None when config/messengers.json does not exist. A torn file raises ValueError."""
+    try:
+        text = messengers_file(root).read_text("utf-8-sig")
+    except FileNotFoundError:
+        return None
+    doc = json.loads(text)
+    if not isinstance(doc, dict):
+        raise ValueError("config/messengers.json must hold one JSON object")
+    return doc
+
+
+def write_messengers(doc: dict, root=None) -> None:
+    with _write_lock:
+        path = messengers_file(root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+
+
+def messengers_mtime(root=None) -> int:
+    try:
+        return messengers_file(root).stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 # ── Where Hearthside keeps machine-local data.
 MEMORY_DIR = Path("data") / "memory"
 

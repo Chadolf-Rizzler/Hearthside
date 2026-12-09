@@ -86,6 +86,28 @@ async def brain_tools():
         raise HTTPException(status_code=503, detail="Tool status is unavailable.") from None
 
 
+# Text her (Telegram): the messenger config and the running service's own live report. The bot token is a secret:
+# the brain never sends it, only whether one is saved.
+_MESSENGERS_FIELDS = ("ok", "enabled", "telegram", "token_set", "service")
+
+
+@router.get("/api/messengers")
+async def brain_messengers():
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as client:
+            async with client.get(BRAIN_URL.rstrip("/") + "/api/messengers", allow_redirects=False) as response:
+                if response.status != 200:
+                    raise HTTPException(status_code=503, detail="Text her status is unavailable.")
+                payload = await response.json()
+        if not isinstance(payload, dict) or payload.get("ok") is not True:
+            raise ValueError("Unexpected messenger status")
+        return {key: payload.get(key) for key in _MESSENGERS_FIELDS}
+    except HTTPException:
+        raise
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        raise HTTPException(status_code=503, detail="Text her status is unavailable (is the brain running?).") from None
+
+
 @router.get("/api/persona")
 async def brain_persona():
     try:

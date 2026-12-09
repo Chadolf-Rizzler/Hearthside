@@ -229,6 +229,44 @@ def speech_model_state(cfg):
         return 'err', f'could not check the speech model {model}: {error}'
 
 
+def messenger_token_set():
+    """Whether a bot token is saved (settings.json → messengers), without ever reading it out."""
+    try:
+        section = read_section('messengers', state.ROOT) or {}
+    except (OSError, ValueError):
+        return False
+    return bool(str(section.get('telegram_token') or '').strip())
+
+
+def messenger_checks(services, token_set):
+    """[(level, name, detail)] for Text her (Telegram): off is fine, misconfigured is an error with the fix."""
+    label = 'text her (telegram)'
+    try:
+        doc = state.load_messengers()
+    except ValueError as error:
+        return [('err', label, f'config/messengers.json is not valid JSON: {error}')]
+    if not isinstance(doc, dict) or not doc.get('enabled'):
+        return [('ok', label, 'off (Text her is disabled)')]
+    telegram = doc.get('telegram') if isinstance(doc.get('telegram'), dict) else {}
+    if not telegram.get('enabled'):
+        return [('ok', label, 'off (the Telegram channel is disabled)')]
+    if not token_set:
+        return [('err', label, 'no bot token saved — Settings → Text her (or settings.json → messengers '
+                                '"telegram_token")')]
+    if not telegram.get('allowed_user_ids'):
+        return [('err', label, 'no allowed user id yet: nobody can message her — message the bot and add the id '
+                                'in Settings → Text her')]
+    svc = next((s for s in services if s.name == 'messengers'), None)
+    if svc is None:
+        return [('err', label, 'the messenger service is not in the start plan — restart with hearthside start')]
+    if svc.is_up():
+        light = svc.live or {}
+        return [(light.get('level') or 'ok', label, str(light.get('detail') or 'answering'))]
+    if not (Path(svc.exe).is_file() or shutil.which(svc.cmd[0])):
+        return [('err', label, f'command missing: {svc.cmd[0]} — run {state.SETUP}')]
+    return [('warn', label, f'not running — will be started on port {int(telegram.get("port") or state.MESSENGERS_PORT)}')]
+
+
 def embedder_check(python, model, report):
     """The embedder's own check (memory.embed_server --check: the model loads and the tokenizer answers), run
     in her environment; its last line is the report's."""

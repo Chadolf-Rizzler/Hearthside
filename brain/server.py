@@ -83,7 +83,13 @@ def health():
 
 
 @socketio.on("connect")
-def ws_connect():
+def ws_connect(auth=None):
+    # a chat channel (Telegram) connects as one more client but is never "the page": an open turn she starts
+    # herself is pushed to the stage, not to a text conversation.
+    channel = str((auth or {}).get("channel") or "").strip().lower() if isinstance(auth, dict) else ""
+    if channel:
+        print(f"[brain ws] {channel} client connected: {request.sid}")
+        return
     state._LAST_SID = ctx.last_sid = request.sid
     _mark_activity()
     print(f"[brain ws] page connected: {request.sid}")
@@ -95,7 +101,7 @@ def ws_disconnect():
     if state._LAST_SID == sid:
         state._LAST_SID = ctx.last_sid = None
         _voice_stopped(None)            # the page went away: no clip of hers is playing anymore
-    print(f"[brain ws] page disconnected: {sid}")
+    print(f"[brain ws] client disconnected: {sid}")
     with state._ws_active_lock:
         # cancel only this sid's generation; the background thread pops its entry in its finally block
         for entry in state._ws_active.values():
@@ -107,12 +113,15 @@ def ws_disconnect():
 @socketio.on("message")
 def ws_message(data):
     sid = request.sid
-    state._LAST_SID = ctx.last_sid = sid
     data = data or {}
+    # the stage (voice/typing) has no channel -> he is home and this client is the one an open turn goes to;
+    # another channel -> she reads it elsewhere, and that client never becomes the target of a turn she starts
+    channel = str(data.get("channel") or "").strip().lower()
+    if not channel:
+        state._LAST_SID = ctx.last_sid = sid
     # he talks: whatever she was still saying is over (or cut off), and the silence clock restarts
     _voice_stopped(None)
-    # the stage (voice/typing) has no channel -> he is home; another channel -> she reads it elsewhere
-    state._CURRENT_CHANNEL = str(data.get("channel") or "").strip().lower()
+    state._CURRENT_CHANNEL = channel
     # the page with her voice off sends "voice": false — her reply is read, so it keeps the long form
     state._CURRENT_VOICE = data.get("voice") is not False
     text = (data.get("text") or "").strip()

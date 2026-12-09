@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import aiohttp
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 
-from web.status import _LLM_FIELDS, _TOOLS_FIELDS
+from web.status import _LLM_FIELDS, _MESSENGERS_FIELDS, _TOOLS_FIELDS
 from voice.dialog import (
     _session_busy,
     _dialog_sessions,
@@ -54,7 +54,7 @@ async def _forward_control(request, route, action, allowed_fields, max_body=8192
             async with client.post(BRAIN_URL.rstrip("/") + route, json=payload,
                                    headers={"X-Hearthside-Action": action}, allow_redirects=False) as response:
                 result = await response.json()
-                if response.status in (400, 403, 409, 503):
+                if response.status in (400, 403, 409, 502, 503):
                     message = (result.get("error", "Action was refused.") if isinstance(result, dict)
                                else "Action was refused.")
                     code = result.get("code") if isinstance(result, dict) else None
@@ -100,6 +100,20 @@ async def tools_job(request: Request):
     return await _forward_control(request, "/api/tools/job", "tools-job", ("ok", "result", "job"))
 
 
+
+
+@router.post("/api/messengers/config")
+async def messengers_config(request: Request):
+    """Save Text her: the document, plus the bot token only when a new one was typed."""
+    return await _forward_control(request, "/api/messengers/config", "messengers-config",
+                                  _MESSENGERS_FIELDS, max_body=16384, check_busy=False)
+
+
+@router.post("/api/messengers/test")
+async def messengers_test(request: Request):
+    """One test message to the first allowed id — touches nothing of the conversation."""
+    return await _forward_control(request, "/api/messengers/test", "messengers-test", ("ok", "error"),
+                                  check_busy=False, timeout=30)
 
 
 @router.post("/api/persona/identity")
