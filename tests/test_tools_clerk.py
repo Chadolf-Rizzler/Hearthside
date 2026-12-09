@@ -225,6 +225,9 @@ def test_a_builtin_tool_and_a_builder_server_share_a_turn_without_hermes(wired):
         def describe(self, third=False):
             return "- scheduler: reminders you keep for him"
 
+        def clerk_context(self):
+            return "reminders set right now (id — text — due):\n- r1 — drink water — 2026-12-10 08:00"
+
         def call(self, tool, arguments):
             self.calls.append((tool, dict(arguments)))
             return json.dumps({"ok": True, "reminder": {"id": "r1"}}), False
@@ -252,6 +255,9 @@ def test_a_builtin_tool_and_a_builder_server_share_a_turn_without_hermes(wired):
     assert outcome["calls"] == 2 and outcome["refused"] == 0
     assert provider.calls == [("add", {"text": "drink water", "when": "2026-12-10T08:00"})]
     assert ("unit-converter", "convert", {"value": 12}) in wired["hub"].calls
+    # the clerk's prompt carries the reminder list, so "cancel the stretch one" can name it
+    prompt = wired["role_replies"][0]["messages"][0]["content"]
+    assert "reminders set right now" in prompt and "r1 — drink water" in prompt
 
 
 def test_clerk_relays_immediate_results_of_plain_tools(wired):

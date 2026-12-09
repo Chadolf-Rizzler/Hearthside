@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import re
 import threading
+import unicodedata
 import uuid
 from collections import deque
 from datetime import datetime, timedelta, timezone
+from difflib import SequenceMatcher
 
 from scheduler import config, recur, store
 
@@ -22,6 +24,42 @@ KEPT = 20                    # missed / fired entries kept for the page
 
 def _utc(moment) -> datetime:
     return moment.astimezone(timezone.utc) if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+# Words that carry no reminder: articles and one-letter elisions ("m'étirer" -> "etirer").
+_JOINERS = frozenset({
+    "a", "an", "the", "le", "la", "les", "un", "une", "des", "du", "de", "d", "pour", "for", "to",
+    "my", "me", "mon", "ma", "mes", "ton", "ta", "tes", "son", "sa", "ses", "s", "m", "t", "c",
+    "j", "qu",
+})
+
+
+def _words(text) -> list:
+    """The comparable words of a reminder or a token: casefolded, accents and apostrophes removed. Joiners are
+    dropped before accents are ("thé" must not become the English article "the")."""
+    raw = re.sub(r"['\u2019`]", " ", str(text or "").casefold())
+    raw = re.sub(r"[^0-9a-z\u00e0-\u00ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+", " ", raw)
+    kept = [word for word in raw.split() if word not in _JOINERS]
+    return ["".join(char for char in unicodedata.normalize("NFD", word)
+                    if not unicodedata.combining(char)) for word in kept]
+
+
+def _same_word(one: str, other: str) -> bool:
+    """One word identifies another: same spelling, a shared stem, or a near miss (typo)."""
+    if one == other:
+        return True
+    if len(one) < 4 or len(other) < 4:
+        return False
+    if one.startswith(other) or other.startswith(one):
+        return True
+    prefix = 0
+    for left, right in zip(one, other):
+        if left != right:
+            break
+        prefix += 1
+    if prefix >= 4:                    # a shared stem: "etirer" / "etirement"
+        return True
+    return SequenceMatcher(None, one, other).ratio() >= 0.82
 
 
 class Scheduler:
@@ -123,23 +161,40 @@ class Scheduler:
         return dict(reminder)
 
     # ── list, cancel, snooze ──
+    def matches(self, token) -> list:
+        """Every reminder an id or a word from its text points at (accents, apostrophes and typos included)."""
+        raw = str(token or "").strip()
+        needle = _words(raw)
+        if not raw:
+            return []
+        with self._lock:
+            exact = [r for r in self.doc["reminders"] if r["id"] == raw]
+            if exact:
+                return exact
+            if not needle:
+                return []
+            found = []
+            for reminder in self.doc["reminders"]:
+                hay = _words(reminder.get("text"))
+                if all(any(_same_word(word, other) for other in hay) for word in needle):
+                    found.append(reminder)
+        return found
+
     def find(self, token):
         """The reminder a word from it, or its id, points at: the most recent match wins."""
-        needle = str(token or "").strip()
-        if not needle:
-            return None
-        with self._lock:
-            exact = [r for r in self.doc["reminders"] if r["id"] == needle]
-            if exact:
-                return exact[0]
-            matches = [r for r in self.doc["reminders"] if needle.lower() in str(r.get("text") or "").lower()]
-        return matches[-1] if matches else None
+        found = self.matches(token)
+        return found[-1] if found else None
 
     def cancel(self, token) -> dict:
-        """Cancel a reminder by id or by words from its text; ValueError when nothing matches."""
-        reminder = self.find(token)
-        if reminder is None:
+        """Cancel a reminder by id or by words from its text. ValueError when nothing matches, or when several do:
+        asking which one is safer than guessing."""
+        found = self.matches(token)
+        if not found:
             raise ValueError(f"no reminder matches {str(token or '').strip()!r}")
+        if len(found) > 1:
+            names = "; ".join(f"{row['id']} ({row['text'][:40]})" for row in found)
+            raise ValueError(f"several reminders match {str(token or '').strip()!r}: {names} — which one?")
+        reminder = found[0]
         with self._lock:
             self.doc["reminders"] = [r for r in self.doc["reminders"] if r["id"] != reminder["id"]]
             self.doc["pending"] = [p for p in self.doc.get("pending") or [] if p.get("id") != reminder["id"]]
