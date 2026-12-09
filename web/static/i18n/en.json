@@ -114,6 +114,7 @@
   "use.dialog.cue": "Cue",
   "use.dialog.error": "Error",
   "use.dialog.error_generic": "She hit an error.",
+  "use.dialog.model_timeout": "The model server stopped answering. Her turn was ended — try again.",
   "use.dialog.provider_refused": "Her model provider refused the reply — see the chat.",
   "use.dialog.thought": "thought · {text}",
   "use.dialog.tts": "TTS: {error}",

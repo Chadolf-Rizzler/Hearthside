@@ -94,6 +94,18 @@ sequenceDiagram
     B->>B: archive the turn, queue memory jobs
 ```
 
+### Most recent wins: what a newer message does
+The rule has not changed: when a message arrives while an older turn is still generating, the older unprotected turns
+are dropped (`_prune_unprotected`) and only the newest message is answered. What they now say about it is new: each
+dropped turn is cancelled **and** reported, as a lightweight `superseded` event carrying only `{turn_id, reason}`, sent
+to the client that owned the turn (`x-Hearthside` clients may show it or ignore it). Nothing of the dropped turn is
+spoken, saved or archived, and the winning turn is exactly the one that won before.
+
+A model call that times out ends its turn instead of leaving it on `begin`: the brain emits `error` with
+`code: "use.dialog.model_timeout"` and then `end`, so the page shows a translated failure. The in-flight entry of that
+call is released in the reader's `finally` (success, timeout, exception, cancel or a page that went away), which is what
+keeps `POST /api/llm/use` answerable; `X-Hearthside-Force: 1` additionally ignores anything still counted.
+
 If you talk over her, the gateway's interrupt gate (a short lock window, then an unlock window) accepts sustained
 speech, cuts the audio, and sends the new message with a `my_partial` anchor. The brain marks the interrupted turn,
 keeps what she had said, and starts the new turn; the newest input wins, and an unprotected turn that has not started

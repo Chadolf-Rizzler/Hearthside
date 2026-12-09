@@ -114,6 +114,7 @@
   "use.dialog.cue": "신호",
   "use.dialog.error": "오류",
   "use.dialog.error_generic": "그녀에게 오류가 났습니다.",
+  "use.dialog.model_timeout": "모델 서버가 응답하지 않았습니다. 이번 턴을 끝냈습니다. 다시 시도하세요.",
   "use.dialog.provider_refused": "그녀의 모델 제공자가 답변을 거부했습니다 — 채팅을 보세요.",
   "use.dialog.thought": "생각 · {text}",
   "use.dialog.tts": "TTS: {error}",

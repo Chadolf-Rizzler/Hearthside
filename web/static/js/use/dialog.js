@@ -96,6 +96,13 @@ export function handle(msg) {
         break;
       case "ai_error":
         resetEmote();
+        if (msg.code) {
+          // a failure the page can name (a model timeout): said in the person's language
+          const named = t(msg.code);
+          chatAdd("sys", t("use.dialog.error"), named);
+          toast(named, true);
+          break;
+        }
         // the server's own first line ("Your model server (HTTP 429): rate limited …")
         // stays in the chat log, where her reply would have been; the toast only points at it
         chatAdd("sys", t("use.dialog.error"), msg.message || t("use.dialog.error_generic"));

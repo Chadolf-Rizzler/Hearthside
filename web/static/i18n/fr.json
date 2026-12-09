@@ -114,6 +114,7 @@
   "use.dialog.cue": "Signal",
   "use.dialog.error": "Erreur",
   "use.dialog.error_generic": "Elle a rencontré une erreur.",
+  "use.dialog.model_timeout": "Le serveur de modèle ne répond plus. Son tour a été interrompu — réessaie.",
   "use.dialog.provider_refused": "Son fournisseur de modèle a refusé la réponse — voir le chat.",
   "use.dialog.thought": "pensée · {text}",
   "use.dialog.tts": "TTS : {error}",

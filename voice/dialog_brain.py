@@ -206,6 +206,12 @@ class DialogBrain:
             await self._on_untracked_event(event_type, data)
             return
 
+        if event_type == "superseded":
+            # a newer message dropped this turn (most recent wins): the page may show it or let it go
+            await self._send({"type": "ai_superseded", "turn_id": turn_id,
+                              "reason": (data or {}).get("reason") or "superseded"})
+            return
+
         if turn_id == self._committed_turn_id:
             await self._handle_committed_event(event_type, turn_id, data)
             return
@@ -382,7 +388,7 @@ class BrainClient:
                     logger.debug(f"[brain] brain-lost cleanup failed: {e}")
 
         for evt in ("begin", "surface_chunk", "surface_done",
-                    "deep_chunk", "deep_done", "end", "error"):
+                    "deep_chunk", "deep_done", "end", "error", "superseded"):
             async def handler(data=None, _evt=evt):
                 await self.session._on_ai_event(_evt, data or {})
             sio.on(evt, handler)
