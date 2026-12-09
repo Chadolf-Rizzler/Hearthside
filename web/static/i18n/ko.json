@@ -147,7 +147,7 @@
   "use.kb.enable_sub": "아래 파일로 답하게 하기",
   "use.kb.failed": "실행하지 못했습니다: {error}",
   "use.kb.folder": "폴더",
-  "use.kb.folder_placeholder": "data/knowledge",
+  "use.kb.folder_placeholder": "data/rag",
   "use.kb.hint": "노트, Markdown, PDF, 웹 페이지, 소스 코드에서 답할 수 있습니다. 대화 기억과는 따로 보관됩니다.",
   "use.kb.indexing": "색인 중…",
   "use.kb.ocr": "스캔한 PDF 읽기",

@@ -2,7 +2,7 @@
 
 Two switches matter and both ship off: `enabled` (index documents and let her answer from them) and
 `send_to_remote_llm` (retrieved excerpts may go to a non-local model server). The folder defaults to
-`data/knowledge/` and is git-ignored with the rest of data/.
+`data/rag/` and is git-ignored with the rest of data/.
 
 A document's top folder under `inbox/` is its *collection* (`inbox/recipes/x.md` → `recipes`, a file at the root →
 `general`), and `collections` holds a switch per collection: a collection switched off is still indexed but never
@@ -32,7 +32,7 @@ LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1", "0.0.0.0", "[::1]"})
 DEFAULTS = {
     "enabled": False,
     "send_to_remote_llm": False,
-    "folder": "",              # "" = <root>/data/knowledge
+    "folder": "",              # "" = <root>/data/rag
     "ocr": True,               # read scanned PDF pages with poppler + tesseract when they are installed
     "ocr_languages": "",       # tesseract -l, e.g. "fra+eng"; "" = tesseract's own default
     "collections": {},         # {"recipes": {"enabled": false}} — a collection off is indexed but not retrieved
@@ -152,14 +152,33 @@ def save(doc, root=None) -> dict:
 
 
 def folder_path(root=None, doc=None) -> Path:
-    """Where the documents live: `folder` (a relative path is taken from the project root), else data/knowledge."""
+    """Where the documents live: `folder` (a relative path from the project root), else data/rag.
+
+    An install from before the rename still keeps its documents in data/rag/: that folder is moved to
+    data/rag/ once, here, so nothing is lost and no config edit is needed.
+    """
     root = (ROOT if root is None else Path(root)).resolve()
     doc = current(root) if doc is None else doc
     value = str(doc.get("folder") or "").strip()
     if not value:
-        return root / "data" / "knowledge"
+        return _migrated_folder(root)
     target = Path(value).expanduser()
     return target if target.is_absolute() else (root / target)
+
+
+def _migrated_folder(root: Path) -> Path:
+    """data/rag/, first moving a pre-rename data/rag/ there; a failed move keeps the old folder in use."""
+    folder = root / "data" / "rag"
+    legacy = root / "data" / "knowledge"
+    if folder.exists() or not legacy.exists():
+        return folder
+    try:
+        legacy.rename(folder)
+    except OSError as error:
+        print(f"[knowledge] could not move {legacy} to {folder}: {type(error).__name__}: {error}")
+        return legacy
+    print(f"[knowledge] documents moved to {folder}")
+    return folder
 
 
 def remote_llm(root=None) -> bool:

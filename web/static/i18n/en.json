@@ -147,7 +147,7 @@
   "use.kb.enable_sub": "Let her answer from the files below",
   "use.kb.failed": "Could not do that: {error}",
   "use.kb.folder": "Folder",
-  "use.kb.folder_placeholder": "data/knowledge",
+  "use.kb.folder_placeholder": "data/rag",
   "use.kb.hint": "Notes, Markdown, PDFs, web pages and source code she can answer from, kept apart from her memory of your conversations.",
   "use.kb.indexing": "Indexing…",
   "use.kb.ocr": "Read scanned PDFs",

@@ -153,7 +153,7 @@ and a torn file keeps the last good version. Reminders themselves live in `data/
 | --- | --- | --- | --- |
 | `enabled` | bool | `false` | Master switch: indexing, retrieval and the prompt block. |
 | `send_to_remote_llm` | bool | `false` | Allow retrieved excerpts to go to a non-loopback model server. Ignored with a local one. |
-| `folder` | string | `""` | The knowledge base folder; `""` means `<root>/data/knowledge`. |
+| `folder` | string | `""` | The knowledge base folder; `""` means `<root>/data/rag`. |
 | `ocr` | bool | `true` | Read PDF pages that have no text layer with poppler + tesseract, when both are installed. |
 | `ocr_languages` | string | `""` | `tesseract -l`, e.g. `"fra+eng"`; `""` uses tesseract's own default. |
 | `collections` | object | `{}` | `{"recipes": {"enabled": false}}`: a collection switched off is still indexed but never retrieved from. |
@@ -168,7 +168,7 @@ and a torn file keeps the last good version. Reminders themselves live in `data/
 | `max_chunks` | int | `8000` (1–100000) | Chunks in the whole index. |
 
 Numeric values outside their range are refused, not silently clamped. Vectors are 768-dimensional (bge-m3), stored
-under `data/knowledge/`, separate from the conversation memory: clearing one does not touch the other.
+under `data/rag/`, separate from the conversation memory: clearing one does not touch the other.
 
 ### `voice_map` — the old-voice emotion remap
 

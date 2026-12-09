@@ -147,7 +147,7 @@
   "use.kb.enable_sub": "下のファイルから答えられるようにする",
   "use.kb.failed": "実行できませんでした: {error}",
   "use.kb.folder": "フォルダ",
-  "use.kb.folder_placeholder": "data/knowledge",
+  "use.kb.folder_placeholder": "data/rag",
   "use.kb.hint": "ノート、Markdown、PDF、Web ページ、ソースコードから答えられます。会話の記憶とは別に保管されます。",
   "use.kb.indexing": "索引を作成中…",
   "use.kb.ocr": "スキャンした PDF を読み取る",

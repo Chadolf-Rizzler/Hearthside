@@ -147,7 +147,7 @@
   "use.kb.enable_sub": "Laissez-la répondre à partir des fichiers ci-dessous",
   "use.kb.failed": "Impossible : {error}",
   "use.kb.folder": "Dossier",
-  "use.kb.folder_placeholder": "data/knowledge",
+  "use.kb.folder_placeholder": "data/rag",
   "use.kb.hint": "Des notes, du Markdown, des PDF, des pages web et du code source dont elle peut s'inspirer, séparés de sa mémoire de vos conversations.",
   "use.kb.indexing": "Indexation…",
   "use.kb.ocr": "Lire les PDF scannés",

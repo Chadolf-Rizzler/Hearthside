@@ -1,4 +1,4 @@
-"""The knowledge base's durable index (index.json) and its float32 vector sidecar (vectors.f32), under data/knowledge/.
+"""The knowledge base's durable index (index.json) and its float32 vector sidecar (vectors.f32), under data/rag/.
 
 Layout of a knowledge folder:
 

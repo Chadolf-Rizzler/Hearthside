@@ -94,7 +94,19 @@ def corpus(tmp_path):
 def test_shipped_defaults_are_off(tmp_path):
     doc = kb_config.normalize({})
     assert doc["enabled"] is False and doc["send_to_remote_llm"] is False
-    assert kb_config.folder_path(tmp_path, doc) == tmp_path.resolve() / "data" / "knowledge"
+    assert kb_config.folder_path(tmp_path, doc) == tmp_path.resolve() / "data" / "rag"
+
+
+def test_the_old_documents_folder_is_moved_to_rag(tmp_path):
+    legacy = tmp_path / "data" / "knowledge" / "inbox"
+    legacy.mkdir(parents=True)
+    (legacy / "old.md").write_text("kept", encoding="utf-8")
+    doc = kb_config.normalize({})
+    folder = kb_config.folder_path(tmp_path, doc)
+    assert folder == tmp_path.resolve() / "data" / "rag"
+    assert (folder / "inbox" / "old.md").read_text(encoding="utf-8") == "kept"
+    assert not (tmp_path / "data" / "knowledge").exists()
+    assert kb_config.folder_path(tmp_path, doc) == folder      # a second call changes nothing
 
 
 def test_a_bad_document_says_what_is_wrong():

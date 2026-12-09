@@ -84,7 +84,7 @@ Logs, in `data/logs/`:
 | `reminders` `on, nothing set (cap 50, missed after 720 min dropped)` | Clean row | — |
 | `reminders` `could not be checked (...)` | The `scheduler/` package is missing from this copy | Restore it, or run from a complete checkout. |
 | `documents` `knowledge base off (settings.json → knowledge)` | Documents disabled | Enable them in Settings → Her documents, or in `settings.json`. |
-| `documents` `enabled but not indexed yet` (a `--` row) | On, with an empty inbox | Put files in `data/knowledge/inbox/` or upload them, then press Reindex now. |
+| `documents` `enabled but not indexed yet` (a `--` row) | On, with an empty inbox | Put files in `data/rag/inbox/` or upload them, then press Reindex now. |
 | `documents` `OCR is on but poppler/tesseract is missing` | Scanned PDFs cannot be read | Install `poppler-utils` and `tesseract-ocr`, or turn `knowledge.ocr` off. |
 | `documents` `a remote model server is configured but excerpts are off` | Nothing will be retrieved for it | Set `knowledge.send_to_remote_llm` to true only if you accept the excerpts leaving. |
 | `tools` `tool layer off (no settings.json → tools section yet ...)` | Off | Enable it in `settings.json → tools` (or the Tools page) when you want tools. |
@@ -139,7 +139,7 @@ Logs, in `data/logs/`:
 | Symptom | Fix |
 | --- | --- |
 | She ignores the documents | `knowledge.enabled` off, or nothing indexed yet (Settings → Her documents shows the counts; `hearthside check` has the `documents` row). |
-| Nothing is indexed | Check the inbox path (`data/knowledge/inbox/` by default), the file format (`.txt`, `.md`, `.html`, `.pdf`, source code) and the page's status line for a per-file error. Press Reindex now. |
+| Nothing is indexed | Check the inbox path (`data/rag/inbox/` by default), the file format (`.txt`, `.md`, `.html`, `.pdf`, source code) and the page's status line for a per-file error. Press Reindex now. |
 | A PDF is skipped | It has no text layer and OCR is off, or poppler/tesseract is missing. `knowledge.ocr` and the `documents` pre-flight row say which. |
 | She answers from an old version | The scan runs every `scan_minutes` (10 by default); press Reindex now. Unchanged files are skipped by design. |
 | A question in another language is ignored | The gate lets a detected French/Japanese/Korean query through to the vectors; when the embedder is down there is nothing left to match on, and lexical retrieval only sees shared words. |
