@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from typing import Optional
 from urllib.parse import quote
 
 from starlette.applications import Starlette
@@ -32,7 +33,7 @@ def _namespace(models_dir: Path) -> dict:
     """The gateway's avatar code, lifted by AST so the speech/GPU stack is never imported."""
     source = SOURCE.read_text(encoding="utf-8")
     namespace = dict(Path=Path, json=json, asyncio=asyncio, Request=Request, HTTPException=HTTPException,
-                     logger=logging.getLogger(__name__), AVATAR_MODELS_DIR=models_dir, quote=quote,
+                     logger=logging.getLogger(__name__), AVATAR_MODELS_DIR=models_dir, quote=quote, Optional=Optional,
                      is_asset_metadata=is_asset_metadata,
                      voice_adapter=_VoiceAdapter, asset_response=asset_response, model_response=model_response,
                      versioned_reference=versioned_reference)
