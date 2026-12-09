@@ -46,7 +46,7 @@ others). Everything below is what the code actually reads, including keys that n
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `app_python` | string | `envs/app/bin/python` | The interpreter the launcher runs the brain, speech gateway and embedder with. A relative path is resolved from the Hearthside folder; a Windows `Scripts\python.exe` written elsewhere is read as `bin/python` when that exists. Missing → the launcher refuses to start. |
+| `app_python` | string | `envs/app/bin/python` | The interpreter the launcher runs the brain, speech gateway and embedder with. A relative path is resolved from the Hearthside folder; `bin/python` and Windows' `Scripts\python.exe` are both read, whichever layout exists (the launcher, the voice setup and My tools share that rule). Missing → the launcher refuses to start. |
 | `brain_port` | int | `5202` | Brain (Flask + Socket.IO). The launcher passes it as `HEARTHSIDE_BRAIN_PORT`. |
 | `chat_port` | int | `53000` | Speech gateway and the web page. Must differ from the other ports, all between 1024 and 65535. |
 | `stt.device` | string | `cuda:0` | faster-whisper device. A value starting with `cpu` switches the defaults to CPU. |

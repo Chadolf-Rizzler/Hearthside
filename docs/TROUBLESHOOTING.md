@@ -27,9 +27,10 @@ Logs, in `data/logs/`:
 
 | Message | Meaning and fix |
 | --- | --- |
-| `Hearthside needs Python 3.11 (3.12 works too); 3.13 and newer cannot run her voice server.` | Install 3.11 (or 3.12), open a new terminal, run `python -m scripts.install` again. `uv python install 3.11` also works. |
+| `Hearthside needs Python 3.11 or newer (3.11 and 3.12 are the tested ones).` | Install 3.11+ (3.11/3.12 preferred), open a new terminal, run `python -m scripts.install` again. `uv python install 3.12` also works. |
 | `... was created without pip (Debian/Ubuntu: sudo apt install python3.11-venv)` | The venv module is missing system packages. Install `python3.11-venv`, delete the folder named, run again. |
-| `... uses Python 3.x; Hearthside needs 3.11 or 3.12: delete the folder ... and run this script again` | An old `envs/` folder. Delete it and re-run. |
+| `... uses Python 3.x; the voice engine needs 3.11 or 3.12. Delete that folder and re-run` | The voice environment was built with another interpreter. Delete `envs/tts/` and re-run `python -m scripts.install_voice` with Python 3.11 or 3.12. |
+| `her voice server needs Python 3.11 or 3.12 (numpy 1.26.4 has no wheels for 3.13+): not installed with this interpreter.` | Expected on 3.13+. Her app is installed; for her voice, install Python 3.12 and run `python3.12 -m scripts.install_voice`. |
 | `these do not import: name (ModuleNotFoundError...)` | The environment is damaged. Run `python -m scripts.install --reinstall`; if it repeats, read the pip output above the line. |
 | `torch ... does not see the GPU (CUDA): update the NVIDIA driver ...; or run it with --cpu` | The CUDA build cannot reach the card. Update the driver, or install with `--cpu`. |
 | `settings.json cannot be read (...): fix it, or delete it and run this script again` | The JSON is torn. Fix the syntax; the setup recreates it from the example if you delete it. |
@@ -103,7 +104,7 @@ Logs, in `data/logs/`:
 | The first audio is late and the sentence is skipped | `tts_sentence_timeout_ms` (default 10 s) expired. Raise it in `settings.json → app` on a slow machine. |
 | She speaks in the wrong language | `app.user_language` is both her reply language and the recogniser's. Change it, restart the stack. |
 | The mic does nothing | The browser needs permission and a secure context (`localhost` is fine). If the device is gone, pick another in Settings → Devices; a failed start is reported in the page. |
-| A second tab shows `Hearthside is open in another tab. Disconnect it first.` | One dialog at a time. Close the other tab, or reload it. |
+| The older tab shows `Hearthside opened in another tab — this one is disconnected` | The newest tab owns the dialog. Reload the older tab (or press its power button) to take it back; the other one is then disconnected in turn. |
 | Buttons answer `Wait for ... to finish speaking, updating memory and applying service controls, or press Unlock` | A turn, memory write or control is running. Wait, or press Unlock (it stops what she is doing). |
 | `Use the Hearthside page for this action.` | A write came from another origin or without the `X-Hearthside-Action` header. Use the page. |
 | `The action's result is unconfirmed. Refresh status before retrying.` | The gateway could not reach the brain (or the brain answered oddly). Check the brain, refresh. |

@@ -20,7 +20,9 @@ The launcher's start order: grace cleanup of an earlier instance, then the non-c
 messenger service, Hermes autostart) so the brain finds them up, then the core in order (embedder, brain, speech
 gateway), each waiting for its health check. It opens the page when the speech gateway answers, writes
 `data/logs/instance.json`, and supervises: it polls every process, re-tries a service that died once, retries nothing
-that belongs to the core, and turns a row red with the reason read from that component's log.
+that belongs to the core, and turns a row red with the reason read from that component's log. Process trees and port
+owners come from `psutil` where it is installed (Linux, macOS, Windows), with the `/proc` readers as the Linux
+fallback; `kill_tree` signals a process group on POSIX and walks children on Windows.
 
 Reminders, the document base and "My tools" add no process: they are layers of the brain (`scheduler/`,
 `rag/`, `tools/builder/`), registered in `brain/runtime.py` inside their own `try/except`, so any of them can
@@ -302,6 +304,11 @@ browser never pairs the page with an old script. It has:
 - the side panel tabs: **Transcript**, **Settings** (voice output, volume, microphone/speaker, model by role, Text her,
   Reminders, Her documents, My tools, advanced cue/context injection), and **Hermes** (jobs, tool dialogue);
 - the first-run **welcome** form.
+
+One dialog at a time: a newer tab **takes over** instead of being refused. The gateway sends the older page
+`{"type": "evicted", "reason": "other_tab"}` and closes its socket; that page stops its microphone and playback and
+does not reconnect (so two tabs cannot evict each other in a loop). The tab id lives in `sessionStorage`, so a reload
+reconnects with the same id and replaces its own old socket silently (`reason: "reload"`).
 
 The avatar endpoints (`/api/avatar/models…`, `/avatar_models/…`) read `data/model/`, validate ids and paths, inject
 missing motion/expression groups into a `model3.json` when it declares none, and serve files with ETags and

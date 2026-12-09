@@ -14,7 +14,7 @@ builds two Python environments under `envs/`, downloads the models into your Hug
 
 | Need | Detail |
 | --- | --- |
-| Python 3.11 or 3.12 | 3.11 is the tested one. 3.12 works. **3.13+ cannot run the voice server** (`numpy 1.26.4` has no wheels for it). |
+| Python 3.11 or newer | Her app runs on 3.11–3.14 (3.11 and 3.12 are the tested ones). **Her voice server needs 3.11 or 3.12**: it pins `numpy 1.26.4`, which has no wheels for 3.13+. On 3.13+ the setup installs her app and says the voice is unavailable, with the command to add it from a 3.12 interpreter. |
 | ~29 GB free | Two environments, torch twice, the speech model, bge-m3 and the Fish Speech weights. The setup warns below 40 GB. |
 | `libsndfile` | Required by `soundfile` (microphone and audio files). |
 | `ffmpeg` | Only for Opus output. Hearthside asks for WAV, so it is optional; the setup downloads a static Linux x86_64 build when none is found. |
@@ -34,7 +34,7 @@ Useful flags (`python -m scripts.install --help`):
 | Flag | Effect |
 | --- | --- |
 | `--cpu` | CPU builds of torch; speech recognition and memory run on the CPU; `settings.json` gets `stt.device: "cpu"`, `stt.model: "small"`, `stt.compute_type: "int8"` and `embedder.device: "cpu"`. |
-| `--python PATH` | The interpreter that builds the environments (must be 3.11 or 3.12). |
+| `--python PATH` | The interpreter that builds the environments (3.11+; her voice server still looks for a 3.11/3.12 of its own). |
 | `--check` | Print what is installed and missing, install nothing. |
 | `--reinstall` | Run every pip step again (repairs damaged files). |
 | `--no-token-prompt` | Do not ask for a Hugging Face token. |
@@ -102,23 +102,26 @@ Both are intended to work; Linux is the tested path. Concretely:
 
 **Windows**
 
-- Install Python 3.11 (`py -3.11`) and use Git Bash for `./hearthside.sh`, or run `python -m hearthside` directly.
-  There is no `.bat`/`.ps1` launcher.
-- `settings.json` will name `envs\app\Scripts\python.exe`; `hearthside.sh` maps that to `envs/app/bin/python`, and the
-  code reads a Windows path written on another machine (`hearthside/platform_compat.py`).
+- Install Python 3.11 or 3.12 (`py -3.11`), then use `hearthside.ps1` (or double-click `hearthside.bat`) for start,
+  check and stop; they mirror `hearthside.sh`. `python -m hearthside` from the app environment also works.
+- `settings.json` will name `envs\app\Scripts\python.exe`; the launchers read it as written, and a `bin/python`
+  written on Linux maps back to `Scripts\python.exe` when that is the layout actually present
+  (`hearthside/platform_compat.py`).
 - no ffmpeg is downloaded: install it (`winget install Gyan.FFmpeg`) only if you need Opus.
-- **Degraded:** the launcher identifies processes and port owners by reading `/proc`. On Windows those lists are empty,
-  so port-owner rows, "still running" hints and the grace cleanup of an earlier instance do not work. `hearthside stop`
-  may report that nothing is running.
+- **Untested:** the launcher identifies processes and port owners through `psutil` (installed with her app
+  environment), which supports Windows; the port-owner rows, "still running" hints, the grace cleanup of an earlier
+  instance and `hearthside stop` have only been run on Linux here.
 - Hermes, if used, is expected at `%LOCALAPPDATA%\hermes`.
 
 **macOS**
 
-- Token-free `bin/python` environment layout works as on Linux; install Python 3.11 (Homebrew or `uv python install 3.11`).
+- Install Python 3.11 or 3.12 (Homebrew or `uv python install 3.12`); `bin/python` and `Scripts\python.exe` are
+  both recognized. Use `./hearthside.sh`, or `python -m hearthside` from the app environment.
 - No NVIDIA card, so use `--cpu`. Fish Speech can use MPS (Apple GPU) when torch reports it; recognition and embedding
   stay on the CPU.
 - ffmpeg must be installed with Homebrew if you want Opus.
-- **Degraded:** same `/proc` limitation as Windows for process and port-owner detection.
+- **Untested:** process and port-owner detection now goes through `psutil` on macOS too, but has not been run on a
+  real Mac here.
 
 ## 6. The voice pack and the Live2D model
 

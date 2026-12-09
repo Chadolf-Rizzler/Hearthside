@@ -47,7 +47,7 @@ llama.cpp, vLLM, LocalAI, a hosted API if you accept what that sends out — see
 
 | | |
 | --- | --- |
-| Python | **3.11 or 3.12** (3.11 tested). 3.13+ cannot run the voice server, which pins `numpy 1.26.4`. |
+| Python | **3.11 or newer** (3.11–3.14 run her app; 3.11 and 3.12 are the tested ones). Her voice server needs 3.11 or 3.12: it pins `numpy 1.26.4`, which has no wheels for 3.13+. |
 | GPU | Optional. An NVIDIA card with a CUDA 12.8 driver uses the CUDA builds; without one the setup installs CPU builds and speech/memory run on the CPU (slow). |
 | Disk | About **29 GB** with her voice (two Python environments, torch twice, models); the installer warns below 40 GB. `pip cache purge` gives back about 6 GB. |
 | System packages | `libsndfile` for audio I/O; `ffmpeg` only for Opus output (WAV is the default and needs none). |
@@ -61,7 +61,7 @@ llama.cpp, vLLM, LocalAI, a hosted API if you accept what that sends out — see
 git clone <this-repository> Hearthside
 cd Hearthside
 
-# 3.11 or 3.12 on the PATH (py -3.11 on Windows). --cpu if you have no NVIDIA GPU.
+# 3.11+ on the PATH (3.11/3.12 preferred; her voice server needs one of those). --cpu without an NVIDIA GPU.
 python -m scripts.install
 
 ./hearthside.sh            # start; her page opens at http://localhost:53000
@@ -75,6 +75,7 @@ Other commands:
 ```bash
 ./hearthside.sh check      # pre-flight: ports, interpreter, speech model, voice, Live2D, model server, tools — starts nothing
 ./hearthside.sh stop       # stop what this folder started, and nothing else
+# Windows: .\hearthside.ps1 (or hearthside.bat), with the same start / check / stop commands
 python -m scripts.install --check     # what is installed, what is missing; changes nothing
 python -m scripts.install --reinstall # run every pip step again
 ```
@@ -129,16 +130,18 @@ server → audio → page and Live2D. The full sequence, the reflection tier and
 
 - **No authentication.** Every port binds `127.0.0.1` and the pages refuse other origins, but anything that can reach
   localhost can drive her. Do not expose these ports to a network. See [docs/SECURITY.md](docs/SECURITY.md).
-- **Linux-first tooling.** The launcher finds processes and port owners by reading `/proc`, and `hearthside.sh` is a
-  bash script. On Windows and macOS those checks return nothing useful (port-owner rows, the "still running" hints and
-  the grace cleanup degrade); start her with `python -m hearthside` there.
+- **Linux is the tested path.** The launcher finds processes and port owners through `psutil` on Linux, macOS and
+  Windows (falling back to `/proc` on Linux when it is absent), and ships `hearthside.sh`, `hearthside.ps1` and
+  `hearthside.bat`. Only the Linux path has been exercised here: the Windows and macOS launchers and process checks
+  are untested on a real machine.
 - **The voice pack and the Live2D model are not installed.** The setup installs the *engine* (Fish Speech and its
   weights) and the page, but `data/voice/` and `data/model/` stay empty until you put a pack and a model there. Some UI
   and pre-flight messages say the setup brings them; that is wrong today (see [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)).
 - **Voice cloning needs reference clips.** Every emotion tag needs a short clip *and* its transcript; missing tags fall
   back to `neutral1`.
-- **One conversation.** One page can hold a dialog at a time; a second tab is refused until the first disconnects.
-  Telegram messages are handled one at a time.
+- **One conversation.** One page holds the dialog at a time: opening a second tab takes it over, and the older tab
+  is disconnected with a clear message (its microphone and playback stop, and it does not reconnect). Two tabs cannot
+  talk side by side. Telegram messages are handled one at a time.
 - **Telegram v1 is text only.** Voice notes, images, files and forwards get a polite refusal. There is no webhook and
   no message editing.
 - **Tools have no per-tool policy.** Every tool of an enabled MCP server is callable, and the agent's approval requests
@@ -150,7 +153,8 @@ server → audio → page and Live2D. The full sequence, the reflection tier and
   retrieved excerpts are only sent when `knowledge.send_to_remote_llm` is on.
 - **No license yet.** The code ships without a license file; third-party licenses impose real constraints (Fish Speech
   weights are non-commercial, Live2D Cubism Core is proprietary).
-- **No Windows installer.** The setup script works, but there is no `.bat`/`.ps1` launcher and no packaged build.
+- **No packaged build.** `hearthside.ps1` and `hearthside.bat` now mirror `hearthside.sh`, but nothing is bundled
+  into an installer, and Windows has not been exercised end to end here.
 
 ## License
 
