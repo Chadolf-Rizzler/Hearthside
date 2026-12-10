@@ -37,7 +37,6 @@ import { $, nav, shared, t, toast } from "./shared.js";
     $("lockBtn").setAttribute("aria-pressed", String(locked));
     $("lockBtn").title = locked ? t("use.stage.unlock_title") : t("use.stage.lock");
     $("lockBtn").querySelector("use").setAttribute("href", locked ? "#i-lock" : "#i-unlock");
-    $("resetViewBtn").disabled = locked;
     if (!quiet) toast(locked ? t("use.stage.locked_toast") : t("use.stage.unlocked_toast"));
   }
   setLocked(locked, true);

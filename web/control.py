@@ -123,7 +123,7 @@ async def scheduler_action(request: Request):
 
 @router.post("/api/messengers/config")
 async def messengers_config(request: Request):
-    """Save Text her: the document, plus the bot token only when a new one was typed."""
+    """Save Text her: the document (the Telethon login is written once by python -m messengers.login)."""
     return await _forward_control(request, "/api/messengers/config", "messengers-config",
                                   _MESSENGERS_FIELDS, max_body=16384, check_busy=False)
 
@@ -215,6 +215,13 @@ async def mcp_builder_delete(request: Request):
 async def persona_identity(request: Request):
     return await _forward_control(request, "/api/persona/identity", "persona-identity",
                                   ("ok", "user_name", "persona_name", "timezone", "city", "onboarded", "clock", "note"))
+
+
+@router.post("/api/persona/reset")
+async def persona_reset(request: Request):
+    """Restore the shipped persona over the personal copy (brain/persona_default/ → brain/persona/)."""
+    return await _forward_control(request, "/api/persona/reset", "persona-reset",
+                                  ("ok", "files", "template_check", "note"))
 
 
 

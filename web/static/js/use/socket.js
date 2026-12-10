@@ -11,6 +11,16 @@ import { stopMic } from "./mic.js";
   let evicted = false;
   const TAB_KEY = "hearthside.tab";
 
+  // Voice output is a preference the Settings page saves in this browser: the dialog hears it on connect, and again
+  // whenever it is changed there while this page is open (same origin, so the change reaches us as a storage event).
+  function voiceOutputOn() {
+    try { return localStorage.getItem("hearthside-voiceOutput") !== "0"; } catch (_) { return true; }
+  }
+  window.addEventListener("storage", (event) => {
+    if (event.key !== "hearthside-voiceOutput" || !shared.ws || shared.ws.readyState !== 1) return;
+    shared.ws.send(JSON.stringify({ type: "settings", voice_output: voiceOutputOn() }));
+  });
+
   function tabId() {
     try {
       let id = sessionStorage.getItem(TAB_KEY);
@@ -87,7 +97,7 @@ export function connect() {
     shared.ws.onopen = () => {
       if (shared.ws !== socket) return;
       setPowerUI("Online", shared.micActive ? "use.power.connected_mic" : "use.power.connected_text");
-      shared.ws.send(JSON.stringify({ type: "settings", voice_output: $("voiceOutToggle").checked }));
+      shared.ws.send(JSON.stringify({ type: "settings", voice_output: voiceOutputOn() }));
       pollStatus();
     };
     shared.ws.onclose = () => {

@@ -131,17 +131,6 @@ def user_language(cfg) -> str:
     return value if value in USER_LANGUAGES else "en"
 
 
-# settings.json → app "reply_language": "follow" answers in the language of his message (the default);
-# "fixed" keeps the old behaviour and always answers in user_language. An explicit request always wins.
-REPLY_LANGUAGE_MODES = ("follow", "fixed")
-
-
-def reply_language(cfg) -> str:
-    """A settings.json "app" section's reply_language; an unknown or missing value reads as "follow"."""
-    value = str((cfg or {}).get("reply_language") or "follow").strip().lower()
-    return value if value in REPLY_LANGUAGE_MODES else "follow"
-
-
 def write_settings(doc: dict, root=None) -> None:
     path = settings_file(root)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -210,7 +199,8 @@ def mcp_servers_mtime(root=None) -> int:
 
 
 # ── config/messengers.json: the chat services beside her stage (Telegram). Kept apart from settings.json, which
-# holds only the bot token (a secret: settings.json → messengers "telegram_token"). Written 0600, never committed;
+# holds only the Telethon login (the secrets: settings.json → messengers "telegram_api_id/hash/session"). Written
+# 0600, never committed;
 # config/messengers.example.json is its template.
 MESSENGERS_PORT = 5211
 

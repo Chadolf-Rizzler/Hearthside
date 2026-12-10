@@ -21,7 +21,7 @@ def ui_languages():
 
 
 I18N = STATIC / "i18n"
-PAGES = ("index.html",)
+PAGES = ("index.html", "settings.html")
 SCRIPTS = (
     "js/common.js",
     "js/use.js",
@@ -41,6 +41,10 @@ SCRIPTS = (
     "js/use/builder.js",
     "js/use/devices.js",
     "js/use/knowledge.js",
+    "js/use/models.js",
+    "js/use/persona.js",
+    "js/use/prefs.js",
+    "js/settings.js",
 )
 
 # Brand, key labels and technical tokens that stay as they are.

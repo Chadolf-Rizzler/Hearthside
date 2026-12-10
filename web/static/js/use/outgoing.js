@@ -17,9 +17,6 @@ import { syncSend } from "./socket.js";
     shared.avatar.flush();
     $("hudSay").textContent = "";
   });
-  $("voiceOutToggle").addEventListener("change", () => {
-    if (shared.ws && shared.ws.readyState === 1) shared.ws.send(JSON.stringify({ type: "settings", voice_output: $("voiceOutToggle").checked }));
-  });
   $("injectBtn").addEventListener("click", () => {
     const text = $("injectInput").value.trim();
     if (text && shared.ws && shared.ws.readyState === 1) {

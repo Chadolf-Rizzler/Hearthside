@@ -1,10 +1,11 @@
-"""Reading a document and cutting it into chunks: text, Markdown, HTML, PDF (text layer, else OCR) and source code.
+"""Reading a document and cutting it into chunks: text, Markdown, HTML, Word, PDF (text layer, else OCR) and code.
 
 The parsers are standard library only, except PDF: pypdf reads its text layer, and its absence is a clear
-one-line error instead of a crash. A page without a usable text layer is handed to `rag/ocr.py` when OCR
-is on, so a scan is read instead of refused. Chunks follow the document's own structure (headings, then
-paragraphs) and carry their section, page (PDF), collection, character offsets and a hash, so an unchanged
-file can be skipped.
+one-line error instead of a crash. A .docx is a zip holding word/document.xml: its paragraphs and Word headings
+are read straight from it, with no package to install. A PDF page without a usable text layer is handed to
+`rag/ocr.py` when OCR is on, so a scan is read instead of refused. Chunks follow the document's own structure
+(headings, then paragraphs) and carry their section, page (PDF), collection, character offsets and a hash, so an
+unchanged file can be skipped.
 """
 
 
@@ -13,13 +14,16 @@ from __future__ import annotations
 import hashlib
 import io
 import re
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
+from xml.etree import ElementTree
 
 TEXT_EXT = frozenset({".txt", ".text", ".log", ".csv", ".rst"})
 MARKDOWN_EXT = frozenset({".md", ".markdown"})
 HTML_EXT = frozenset({".html", ".htm"})
 PDF_EXT = frozenset({".pdf"})
+DOCX_EXT = frozenset({".docx"})
 CODE_EXT = frozenset({
     ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg",
     ".conf", ".env", ".sh", ".bash", ".ps1", ".bat", ".css", ".scss", ".less", ".sql", ".java", ".kt",
@@ -30,9 +34,10 @@ CODE_EXT = frozenset({
 KINDS = {".txt": "text", ".text": "text", ".log": "text", ".csv": "text", ".rst": "text",
          ".md": "markdown", ".markdown": "markdown",
          ".html": "html", ".htm": "html",
+         ".docx": "docx",
          ".pdf": "pdf"}
 
-EXTENSIONS = frozenset(TEXT_EXT | MARKDOWN_EXT | HTML_EXT | PDF_EXT | CODE_EXT)
+EXTENSIONS = frozenset(TEXT_EXT | MARKDOWN_EXT | HTML_EXT | PDF_EXT | DOCX_EXT | CODE_EXT)
 
 CHUNK_CHARS = 900       # a chunk is about 225 tokens of the local bge-m3 (its limit is 1024 tokens)
 OVERLAP_CHARS = 150
@@ -135,6 +140,44 @@ def collection_of(path) -> str:
     return collection_name(parts[0]) if len(parts) > 1 else GENERAL
 
 
+# ── Word: a .docx is a zip with word/document.xml; paragraphs and headings are read with no extra package.
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_DOCX_HEADING = re.compile(r"^(?:heading|titre)\s*([1-6])$", re.IGNORECASE)
+
+
+def _docx_paragraphs(body):
+    """[(heading level or 0, text)] one entry per Word paragraph, in document order (table cells included)."""
+    blocks = []
+    for paragraph in body.iter(_W + "p"):
+        text = re.sub(r"[ \t]+", " ", "".join(node.text or "" for node in paragraph.iter(_W + "t"))).strip()
+        if not text:
+            continue
+        style = paragraph.find(f"{_W}pPr/{_W}pStyle")
+        value = str((style.get(_W + "val") if style is not None else "") or "").strip()
+        match = _DOCX_HEADING.match(value)
+        blocks.append((int(match.group(1)) if match else 0, text))
+    return blocks
+
+
+def _docx_text(data: bytes) -> str:
+    """A .docx's text: one paragraph per block, Word's own headings turned into Markdown ones."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(bytes(data))) as archive:
+            document = archive.read("word/document.xml")
+    except (zipfile.BadZipFile, KeyError, OSError) as error:
+        raise ParseError(f"this .docx could not be read ({type(error).__name__}): it may be "
+                         "password-protected, not a Word document, or missing word/document.xml") from None
+    try:
+        root = ElementTree.fromstring(document)
+    except ElementTree.ParseError:
+        raise ParseError("this .docx has no readable word/document.xml") from None
+    body = root.find(_W + "body")
+    if body is None:
+        raise ParseError("this .docx has no readable word/document.xml")
+    return "\n\n".join(("#" * level + " " + text) if level else text
+                       for level, text in _docx_paragraphs(body))
+
+
 def _text_layer(data: bytes) -> list:
     """The PDF's text layer, one string per page (pypdf, or a clear install hint)."""
     try:
@@ -195,6 +238,8 @@ def parse(name, data: bytes, ocr=None, ocr_languages: str = "") -> tuple[str, st
     data = bytes(data)
     if kind == "pdf":
         text = _pdf_text(data, ocr, ocr_languages)
+    elif kind == "docx":
+        text = _docx_text(data)
     else:
         text = decode(data)
         if kind == "html":
@@ -226,7 +271,7 @@ def _units(text: str, kind: str):
         for line in page_text.split("\n"):
             line_start = position
             position += len(line) + 1
-            heading = _HEADING.match(line.strip()) if kind in ("markdown", "html") else None
+            heading = _HEADING.match(line.strip()) if kind in ("markdown", "html", "docx") else None
             if heading:
                 flush(line_start)
                 level, title = len(heading.group(1)), heading.group(2).strip()

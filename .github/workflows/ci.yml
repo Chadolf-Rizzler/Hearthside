@@ -27,6 +27,8 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - name: Install the development tools
         run: python -m pip install --upgrade pip -r requirements-dev.txt
+      - name: Her persona (the personal copy the installer makes)
+        run: mkdir -p brain/persona && cp -r brain/persona_default/. brain/persona/
       - name: Tests
         run: python -m pytest tests -q --ignore=tests/browser
       - name: Lint
@@ -34,7 +36,7 @@ jobs:
       - name: Interface dictionaries
         run: python tests/check_i18n.py
       - name: Persona templates
-        run: python -m contract --check-templates brain/persona
+        run: python -m contract --check-templates brain/persona_default
       - name: Smoke
         run: python tests/smoke.py
       - name: Repository hygiene

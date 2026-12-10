@@ -15,7 +15,7 @@ from hearthside import config as state
 from hearthside import console as probes
 from hearthside import processes
 from hearthside.service import voice_checks
-from hearthside.service import embedder_check, her_clock, llm_checks, messenger_checks, messenger_token_set, speech_model_state
+from hearthside.service import embedder_check, her_clock, llm_checks, messenger_checks, messenger_credentials_set, speech_model_state
 from hearthside.console import shown
 from hearthside.console import resolve, read_env
 from hearthside.console import Report
@@ -72,9 +72,9 @@ def messenger_port():
 
 
 def messenger_service(cfg):
-    """The chat service once config/messengers.json enables it with a token; None while it is off."""
+    """The chat service once config/messengers.json enables it with a saved login; None while it is off."""
     doc, telegram = messenger_doc()
-    if not (doc.get("enabled") and telegram.get("enabled") and messenger_token_set()):
+    if not (doc.get("enabled") and telegram.get("enabled") and messenger_credentials_set()):
         return None
     python = app_python(cfg)
     if not python:
@@ -314,7 +314,7 @@ def knowledge_rows(report):
 
 def messenger_rows(report, services):
     """The Text her channel: skipped cleanly when off, and one actionable sentence when it is misconfigured."""
-    for level, name, detail in messenger_checks(services, messenger_token_set()):
+    for level, name, detail in messenger_checks(services, messenger_credentials_set()):
         report.add(level, name, detail)
 
 

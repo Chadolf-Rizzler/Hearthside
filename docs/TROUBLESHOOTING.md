@@ -72,22 +72,22 @@ Logs, in `data/logs/`:
 | `TTS (voice)` `her voice server is not installed` | `envs/tts` is missing | Run the setup (the voice half). |
 | `TTS (voice)` `her voice server is incomplete (Fish Speech missing)` | The checkout or weights are gone | Re-run the setup; it repairs what is missing. |
 | `TTS (voice)` `port 8002 answers but serves no voice (another voice server?)` | Something else answers on that port | Stop it, or change `tts.port`. |
-| `her voice` `no voice pack in data/voice/` | No pack installed | Put a `character.json` + `references/emotions.json` + clips there (see [INSTALL.md](INSTALL.md#6-the-voice-pack-and-the-live2d-model)). |
+| `her voice` `no voice pack in data/voice/` | No pack installed | Put a `character.json` + `references/emotions.json` + clips there (see [INSTALL.md](INSTALL.md#7-the-voice-pack-and-the-live2d-model)). |
 | `her voice` `references/emotions.json is missing` | A pack without emotion clips | Add the file and the clips. |
 | `her voice` `no reference clip with a transcript` | Every clip needs `audio` and `text` | Fix `emotions.json`, or add a clip. |
 | `her voice` `N/M emotion clips` (a `--` row) | Some tags have no usable clip | They fall back to `neutral1`; add clips to remove the warning. |
 | `Live2D model` `no Live2D model in data/model/` | No model | Put a Cubism model folder there; the stage stays empty until then. |
 | `text her (telegram)` `off` | Disabled | Nothing to do. |
-| `text her (telegram)` `no bot token saved` | No token | Settings → Text her. |
+| `text her (telegram)` `no userbot login saved` | No Telethon login | Run `python -m messengers.login`. |
 | `text her (telegram)` `no allowed user id yet` | Empty allowlist means nobody | Add your numeric id. |
 | `text her (telegram)` `the messenger service is not in the start plan — restart with hearthside start` | Enabled after the stack started | Restart. |
 | `reminders` `off (settings.json → scheduler)` | Reminders disabled | Nothing to do, or set `scheduler.enabled` to true. |
 | `reminders` `on, nothing set (cap 50, missed after 720 min dropped)` | Clean row | — |
 | `reminders` `could not be checked (...)` | The `scheduler/` package is missing from this copy | Restore it, or run from a complete checkout. |
 | `documents` `knowledge base off (settings.json → knowledge)` | Documents disabled | Enable them in Settings → Her documents, or in `settings.json`. |
-| `documents` `enabled but not indexed yet` (a `--` row) | On, with an empty inbox | Put files in `data/rag/inbox/` or upload them, then press Reindex now. |
+| `documents` `enabled but not indexed yet` (a `--` row) | On, with no folder named | Add one in Settings → Her documents (an absolute path), or upload a file, then press Reindex now. |
+| `documents` `...; not found: /home/you/...` | A named folder does not exist (or was renamed) | Fix or remove it in Settings → Her documents. |
 | `documents` `OCR is on but poppler/tesseract is missing` | Scanned PDFs cannot be read | Install `poppler-utils` and `tesseract-ocr`, or turn `knowledge.ocr` off. |
-| `documents` `a remote model server is configured but excerpts are off` | Nothing will be retrieved for it | Set `knowledge.send_to_remote_llm` to true only if you accept the excerpts leaving. |
 | `tools` `tool layer off (no settings.json → tools section yet ...)` | Off | Enable it in `settings.json → tools` (or the Tools page) when you want tools. |
 | `agent hermes` `not running, and its start command does not exist` | Hermes is not installed where the config says | Install it, or fix `autostart` in `config/mcp_servers.json`. |
 | `hermes key` `API_SERVER_KEY ... is missing, shorter than 16 characters or a placeholder` | Hermes will never open its API server | Set a long random key in Hermes's `.env`, copy it to `HERMES_API_KEY`. |
@@ -108,7 +108,7 @@ Logs, in `data/logs/`:
 | Buttons answer `Wait for ... to finish speaking, updating memory and applying service controls, or press Unlock` | A turn, memory write or control is running. Wait, or press Unlock (it stops what she is doing). |
 | `Use the Hearthside page for this action.` | A write came from another origin or without the `X-Hearthside-Action` header. Use the page. |
 | `The action's result is unconfirmed. Refresh status before retrying.` | The gateway could not reach the brain (or the brain answered oddly). Check the brain, refresh. |
-| The avatar area says *No Live2D model yet* | `data/model/` has no `.model3.json`. Put a model there (see [INSTALL.md](INSTALL.md#6-the-voice-pack-and-the-live2d-model)). |
+| The avatar area says *No Live2D model yet* | `data/model/` has no `.model3.json`. Put a model there (see [INSTALL.md](INSTALL.md#7-the-voice-pack-and-the-live2d-model)). |
 | The avatar loads but nothing moves | The model's `model3.json` has no motions/expressions; the gateway injects sibling `*.motion3.json` / `*.exp3.json` groups, but only if the files are there. |
 | Her memory never grows | The memory writer needs a model (`llm` section) and a working embedder. Check `brain.log` for `memory` lines and `/api/status`'s `memory` block. |
 | After changing the embedding model, the brain refuses to start | The profile's `embedding.json` belongs to the old model. Restore it with the profile, or use another `memory_profile` / delete the profile for a fresh start. |
@@ -140,11 +140,13 @@ Logs, in `data/logs/`:
 | Symptom | Fix |
 | --- | --- |
 | She ignores the documents | `knowledge.enabled` off, or nothing indexed yet (Settings → Her documents shows the counts; `hearthside check` has the `documents` row). |
-| Nothing is indexed | Check the inbox path (`data/rag/inbox/` by default), the file format (`.txt`, `.md`, `.html`, `.pdf`, source code) and the page's status line for a per-file error. Press Reindex now. |
+| Nothing is indexed | Check the folders named in Settings → Her documents (absolute paths, `Not found` is shown next to the status), the file format (`.txt`, `.md`, `.html`, `.pdf`, source code) and the page's status line for a per-file error. Press Reindex now. |
+| A file in my folder is not indexed | It is hidden or named like a credential (`.env`, `*.key`, `id_rsa*`…), sits in a cache folder (`node_modules`, `__pycache__`, `.git`…), is a symbolic link, or its extension is not one of the formats above. |
+| Deleting a document is refused | It lives in one of your own folders: Hearthside never deletes your files. Remove it there, or switch its collection off. Only files uploaded into `data/rag/inbox/` are deleted by the page. |
 | A PDF is skipped | It has no text layer and OCR is off, or poppler/tesseract is missing. `knowledge.ocr` and the `documents` pre-flight row say which. |
+| A `.docx` is skipped | It is password-protected, or it is really an old binary `.doc` renamed: save it again as `.docx` or PDF from Word. |
 | She answers from an old version | The scan runs every `scan_minutes` (10 by default); press Reindex now. Unchanged files are skipped by design. |
 | A question in another language is ignored | The gate lets a detected French/Japanese/Korean query through to the vectors; when the embedder is down there is nothing left to match on, and lexical retrieval only sees shared words. |
-| Nothing is used with a remote model | `knowledge.send_to_remote_llm` is off by default: the page says so next to the privacy line. |
 | One collection is never cited | Its switch is off (Settings → Her documents). It stays indexed, so turning it back on needs no re-index. |
 
 ## My tools
@@ -154,7 +156,8 @@ Logs, in `data/logs/`:
 | "Create draft" is disabled | No model is set up: the builder writes with the `deep` role. Configure one in Settings → Models by role. |
 | The check fails | Read the message: a syntax error, or the server started but listed no tools. Fix `server.py` in the page and check again. |
 | "Approve" is refused | The check must pass first; approval also requires the page's own header (use the page, not a script). |
-| The server is approved but does nothing | Approval registers it with `"enabled": false`. Switch the entry on (Settings → Tools / `config/mcp_servers.json`) and ask again. |
+| The server she built in chat was not installed | Its check failed and so did both of her repairs (she rewrites the server from the real error and checks it again, twice). The draft is kept in `servers/<name>/` and Settings → My tools shows the last error: fix the code there, or ask again with a clearer request. |
+| The server is approved but does nothing | A page-approved server is registered with `"enabled": false`. Switch the entry on (Settings → Tools / `config/mcp_servers.json`) and ask again. A server built in chat is already on. |
 | A new version stopped working | Editing a file drops the server back to `draft`; re-check, re-approve, re-enable. |
 | It cannot start | `scrub: true` gives it a minimal environment: a tool that needs an API key or a variable will not see it. |
 

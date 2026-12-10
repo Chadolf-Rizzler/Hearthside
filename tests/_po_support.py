@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAYLOAD = ROOT
 REPLAY = ROOT / "replay"
 CORPUS = REPLAY / "corpus"
-PROMPTS = ROOT / "brain" / "persona"
+PROMPTS = ROOT / "brain" / "persona_default"
 
 # ------------------------------------------------------------------ pending marks
 # Agent names as used in .

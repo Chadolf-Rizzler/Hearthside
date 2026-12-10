@@ -3,12 +3,18 @@
 The logic lives in tools/builder/; this module is only the brain's routes, each behind the same
 X-Hearthside-Action header guard as the tool layer and Text her. The origin passed to the service is always "ui":
 nothing that arrived as content (a tool result, a web page, an email, a Hermes report) can reach these routes.
+The chat path is the built-in tool registered below: it builds a server end to end, but only from the user's own
+words (the clerk verifies the quote and the service verifies it again).
 """
 
 
 from __future__ import annotations
 
-from tools.builder import service
+from tools import builtin
+from tools.builder import provider as builder_provider, service
+
+# One provider object for the process: builtin.register ignores a second copy (the tests build the brain many times).
+_PROVIDER = builder_provider.BuilderTools()
 
 
 def _action_request(request, action):
@@ -22,10 +28,11 @@ def _action_request(request, action):
 
 
 def register_builder(ctx):
-    """Register the status route and the six actions on the brain app, and expose the chat draft hook."""
+    """Register the status route, the six actions, and the built-in tool that builds a server from chat."""
     app, request, jsonify = ctx.app, ctx.request, ctx.jsonify
     service.install(ctx)
-    ctx.mcp_builder_draft = service.chat_draft
+    builtin.register(_PROVIDER)
+    ctx.mcp_builder_create = service.chat_create
 
     def act(action, handler):
         """Run one guarded action: the header check, then the service call, each failure its own status."""

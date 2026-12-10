@@ -18,8 +18,8 @@ export function chatAdd(kind, who, text, extra) {
     }
   }
 
-  // ── side panel tabs: Transcript · Settings ──
-  const tabs = [... document.querySelectorAll(".u-tab")];
+  // ── side panel tabs: Transcript · Hermes (the settings have their own page, linked below the tabs) ──
+  const tabs = [... document.querySelectorAll('.u-tab[role="tab"]')];
   function pickTab(tab) {
     for (const t of tabs) {
       const on = t === tab;

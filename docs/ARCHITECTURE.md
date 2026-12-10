@@ -165,7 +165,7 @@ and the messenger service:
   effects (`Laugh`, `Sigh`, `Yawn`, …); normalization of a sloppy tag into a real key, with `casual_neutral` as the
   default. Unknown tags never break a turn; they resolve to a real key.
 - `parsing.py` — the surface and deep parsers, speech sanitising, blurt de-duplication, the reflection parser.
-- `templates.py` — the placeholder contract for `brain/persona/*.txt` and its self-check: required placeholders, their
+- `templates.py` — the placeholder contract for `brain/persona_default/*.txt` (the personal copy is `brain/persona/`) and its self-check: required placeholders, their
   order, the emotion vocabulary lines, the 9 sound effects, the format example. The brain runs it at boot and reports
   problems in `/api/status` and in the console; it never refuses to start.
 
@@ -266,10 +266,13 @@ JSON-escaped in every tool result, truncated to 500 characters and never logged.
 
 ## Her documents (`rag/`)
 
-The indexer watches `inbox/` (a background scan every `scan_minutes`, plus on demand) and handles `.txt`, `.md`,
-`.html`, `.pdf` and source files, incrementally: unchanged files are skipped, changed ones re-indexed, deleted ones
-removed. A PDF page with no text layer goes through poppler (`pdftoppm`, 200 DPI) and tesseract when both are
-installed. The first folder under `inbox/` is the document's collection.
+The folders she reads are the ones named in `knowledge.folders` (absolute paths, scanned in place — nothing is
+copied or mounted) plus the upload inbox `data/rag/inbox/`; the index itself always stays in `data/rag/`. A scan
+walks them every `scan_minutes` and on demand, handles `.txt`, `.md`, `.html`, `.pdf` and source files, skips
+hidden files, caches and credentials by name, never follows a link, and is incremental: unchanged files are
+skipped, changed ones re-indexed, deleted ones removed. A PDF page with no text layer goes through poppler
+(`pdftoppm`, 200 DPI) and tesseract when both are installed. Each folder is a collection, named after the folder;
+inside the inbox a top folder is the collection.
 
 Retrieval is hybrid: BM25 over the chunks plus bge-m3 vectors (the same embedder as memory, 768 dimensions), scored
 `0.7 * cosine + 0.3 * (BM25 / best BM25)`; when the query shares no word with the corpus at all the cosine alone is

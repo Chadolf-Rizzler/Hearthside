@@ -1,6 +1,7 @@
-/* Hearthside — Settings → Text her: the Telegram channel (on/off, token, allowlist, live status, one test message).
- * The token is write-only: it is typed once, sent once, and never read back — the page only learns whether one is
- * saved. Turning the channel on or off needs a restart of the stack; the allowlist and token apply live. */
+/* Hearthside — Settings → Text her: the Telegram userbot channel (on/off, allowlist, live status, one test message).
+ * The Telethon login itself (api_id, api_hash, session) is written once from the command line by
+ * `python -m messengers.login`, so the page never carries a secret: it only learns whether one is saved. Turning the
+ * channel on or off needs a restart of the stack; the allowlist applies live. */
 import { $, getJSON, postAction, t, toast } from "./shared.js";
 
 let saved = null;
@@ -25,8 +26,8 @@ function showStatus(body) {
   let text, bad = false;
   if (!body || body.enabled === false || telegram.enabled === false) {
     text = t("use.tg.status_off");
-  } else if (!body.token_set) {
-    text = t("use.tg.status_no_token");
+  } else if (!body.session_set) {
+    text = t("use.tg.status_no_session");
     bad = true;
   } else if (!(telegram.allowed_user_ids || []).length) {
     text = t("use.tg.status_no_ids");
@@ -38,8 +39,6 @@ function showStatus(body) {
   }
   line.textContent = text;
   line.style.color = bad ? "var(--err)" : "";
-  const hint = $("tgTokenHint");
-  if (hint) hint.textContent = body && body.token_set ? t("use.tg.token_saved") : "";
 }
 
 async function load() {
@@ -52,7 +51,6 @@ async function load() {
   const telegram = saved.telegram || {};
   $("tgEnabled").checked = !!(saved.enabled && telegram.enabled);
   $("tgIds").value = (telegram.allowed_user_ids || []).join(", ");
-  $("tgToken").value = "";        // write-only: never echoed back
   showStatus(saved);
 }
 
@@ -60,11 +58,8 @@ async function save() {
   const enabled = $("tgEnabled").checked;
   const before = !!(saved && saved.enabled && (saved.telegram || {}).enabled);
   const body = { config: documentFrom(saved, enabled, ids($("tgIds").value)) };
-  const token = $("tgToken").value.trim();
-  if (token) body.token = token;  // an empty field keeps the saved token
   try {
     saved = await postAction("/api/messengers/config", "messengers-config", body);
-    $("tgToken").value = "";
     showStatus(saved);
     toast(t("use.tg.saved") + (enabled !== before ? " " + t("use.tg.restart") : ""));
   } catch (error) {

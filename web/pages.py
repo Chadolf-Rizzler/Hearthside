@@ -52,6 +52,15 @@ async def ui_use():
     return RedirectResponse(url="/", status_code=307)
 
 
+@router.get("/settings", response_class=HTMLResponse, include_in_schema=False)
+async def ui_settings():
+    """Her settings, on a page of their own: the conversation page keeps the conversation."""
+    page = _ui_page("settings.html")
+    if page is None:
+        return HTMLResponse("<h1>Hearthside</h1><p>web/static/settings.html not found</p>")
+    return page
+
+
 @router.get("/sfx_manifest")
 async def sfx_manifest():
     """Fetched once at front-end startup to preload and decode every sound-effect file, avoiding stutter or gaps on the first playback."""

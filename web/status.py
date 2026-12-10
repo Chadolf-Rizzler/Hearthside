@@ -86,9 +86,9 @@ async def brain_tools():
         raise HTTPException(status_code=503, detail="Tool status is unavailable.") from None
 
 
-# Text her (Telegram): the messenger config and the running service's own live report. The bot token is a secret:
-# the brain never sends it, only whether one is saved.
-_MESSENGERS_FIELDS = ("ok", "enabled", "telegram", "token_set", "service")
+# Text her (Telegram): the messenger config and the running service's own live report. The Telethon login is a
+# secret: the brain never sends it, only whether one is saved.
+_MESSENGERS_FIELDS = ("ok", "enabled", "telegram", "session_set", "service")
 
 
 @router.get("/api/messengers")
@@ -129,10 +129,9 @@ async def brain_scheduler():
         raise HTTPException(status_code=503, detail="Reminder status is unavailable (is the brain running?).") from None
 
 
-# Her document knowledge base (settings.json → knowledge): the config, whether the model server is remote, the
-# indexed documents and the indexer's own status. Document text never travels to the page, only names and counts.
-_KNOWLEDGE_FIELDS = ("ok", "config", "enabled", "remote_llm", "excerpts_allowed", "status", "documents",
-                     "ocr", "embedder")
+# Her document knowledge base (settings.json → knowledge): the config, the indexed documents and the indexer's own
+# status. Document text never travels to the page, only names and counts.
+_KNOWLEDGE_FIELDS = ("ok", "config", "enabled", "status", "documents", "ocr", "embedder")
 
 
 @router.get("/api/knowledge")

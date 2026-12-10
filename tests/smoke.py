@@ -155,7 +155,7 @@ def check_imports() -> str:
 def check_templates() -> str:
     from contract.templates import check_template_dir
 
-    result = check_template_dir(ROOT / "brain" / "persona")
+    result = check_template_dir(ROOT / "brain" / "persona_default")
     problems = {name: items for name, items in result.items() if items}
     for name, items in problems.items():
         for item in items:

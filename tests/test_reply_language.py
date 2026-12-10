@@ -1,6 +1,8 @@
-"""Her reply language: his message decides, the configured language stays the default, and an explicit
-request ("réponds en japonais") wins and is remembered until he says otherwise.
+"""Her reply language: his message always decides, the configured language is only the tie-breaker, and an
+explicit request ("réponds en japonais") wins and is remembered until he says otherwise.
 """
+import pytest
+
 from contract import emotions
 
 
@@ -52,8 +54,8 @@ def test_an_explicit_request_wins_and_is_remembered():
     assert emotions.reply_lang("fr", message="Réponds en français.", override="ja") == ("fr", "explicit")
 
 
-def test_fixed_mode_is_the_old_behaviour():
-    assert emotions.reply_lang("fr", message="こんにちは", mode="fixed") == ("fr", "setting")
-    assert emotions.reply_lang("fr", message="こんにちは", mode="fixed", override="ja") == ("fr", "setting")
-    # he can always ask for a language, even with the setting pinned
-    assert emotions.reply_lang("fr", message="Réponds en japonais.", mode="fixed") == ("ja", "explicit")
+def test_there_is_no_pinned_language_mode():
+    # the message always decides: the old "fixed" mode and its setting are gone for good
+    with pytest.raises(TypeError):
+        emotions.reply_lang("fr", message="こんにちは", mode="fixed")
+    assert emotions.reply_lang("fr", message="こんにちは") == ("ja", "detected")

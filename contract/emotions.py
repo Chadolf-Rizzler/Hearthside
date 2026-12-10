@@ -257,27 +257,29 @@ def explicit_lang_request(text: str) -> str:
     return ""
 
 
-def resolve_reply_lang(message: Optional[str], forced: Optional[str] = None, mode: str = "follow",
+def resolve_reply_lang(message: Optional[str], forced: Optional[str] = None,
                        override: Optional[str] = None) -> Tuple[str, str]:
-    """(lang, reason). An explicit request wins and is remembered (`override`); otherwise, in "follow" mode, the
-    language of his message decides; with nothing to judge, or in "fixed" mode, the configured language does.
-    Reasons: "explicit" (his request, or one still standing), "detected", "setting"."""
+    """(lang, reason): she always answers in the language of his message.
+
+    An explicit request wins and is remembered (`override`); otherwise the language of the message decides;
+    with nothing to judge (an empty message, a bare number) his own language does.
+    Reasons: "explicit" (his request, or one still standing), "detected", "setting".
+    """
     explicit = explicit_lang_request(message or "")
     if explicit:
         return explicit, "explicit"
-    if str(mode or "follow").strip().lower() != "fixed":
-        if override in LANG_NAMES:
-            return override, "explicit"
-        detected = detect_lang(message or "")
-        if detected in LANG_NAMES:
-            return detected, "detected"
+    if override in LANG_NAMES:
+        return override, "explicit"
+    detected = detect_lang(message or "")
+    if detected in LANG_NAMES:
+        return detected, "detected"
     return (forced if forced in LANG_NAMES else "en"), "setting"
 
 
-def reply_lang(forced: Optional[str] = None, message: Optional[str] = None, mode: str = "follow",
+def reply_lang(forced: Optional[str] = None, message: Optional[str] = None,
                override: Optional[str] = None) -> Tuple[str, str]:
     """The language her speech follows; without `message` this is the configured language, as before."""
-    return resolve_reply_lang(message, forced, mode=mode, override=override)
+    return resolve_reply_lang(message, forced, override=override)
 
 
 EXCEPTION_CLAUSE = ("The only exception is when he has just made a specific request (asking me to answer in "

@@ -1,5 +1,5 @@
-"""Text her (Telegram), offline: allowlist and default deny, the contract's text, splitting, the token, config
-reload, backoff, and the one brain change a text turn needs (it must still reach memory)."""
+"""Text her (Telegram), offline: allowlist and default deny, the contract's text, splitting, the Telethon login,
+config reload, backoff, and the one brain change a text turn needs (it must still reach memory)."""
 import json
 import os
 import threading
@@ -11,12 +11,13 @@ from hearthside import config as her_config
 from messengers import config, text
 from messengers.brain import BrainError
 from messengers.service import MessengerService
-from messengers.telegram import api as telegram_api
 from messengers.telegram.adapter import MESSAGES, TelegramChannel, backoff_delay
-from messengers.telegram.api import TelegramAPI, TelegramError
-from tests._telegram_fake import FakeBrain, FakeTelegram, serve_bot_api
+from messengers.telegram.user import TelegramError, _translate
+from tests._telegram_fake import FakeBrain, FakeTelegram
 
-TOKEN = "123456789:AAHfake-token-value-for-tests-01"
+BOT_TOKEN = "123456789:AAHfake-token-value-for-tests-01"
+SESSION = "1BVtsOKfake-session-value-for-tests"
+CREDENTIALS = {"api_id": 12345, "api_hash": "0123456789abcdef0123456789abcdef", "session": SESSION}
 
 
 def settings(**telegram):
@@ -24,7 +25,7 @@ def settings(**telegram):
     values = {"enabled": True, "allowed_user_ids": [7], "messages_per_minute": 10}
     values.update(telegram)
     doc = config.normalize({"enabled": True, "telegram": values})
-    doc["token"] = TOKEN
+    doc["credentials"] = dict(CREDENTIALS)
     return doc
 
 
@@ -40,7 +41,7 @@ def update(user_id=7, content="Hello", chat_type="private", **message):
 def channel(doc=None, brain=None, api=None, **kwargs):
     doc = doc or settings()
     api = api or FakeTelegram()
-    return TelegramChannel(lambda: doc, brain or FakeBrain(), api_factory=lambda token: api,
+    return TelegramChannel(lambda: doc, brain or FakeBrain(), api_factory=lambda *credentials: api,
                            log=lambda *_: None, **kwargs), api
 
 
@@ -142,47 +143,31 @@ def test_an_unbroken_word_is_hard_cut_at_the_limit():
     assert [len(chunk) for chunk in chunks] == [100, 100, 50]
 
 
-# ── the token is a secret everywhere ──
-def test_the_token_is_redacted_from_a_url_and_from_any_token_shaped_text():
-    assert TOKEN not in config.redact(f"https://api.telegram.org/bot{TOKEN}/getUpdates", TOKEN)
-    assert TOKEN not in config.redact(f"failed on bot{TOKEN}", "")
-    assert config.redact("nothing secret here", TOKEN) == "nothing secret here"
+# ── the login is a secret everywhere ──
+def test_the_session_is_redacted_from_any_text():
+    assert SESSION not in config.redact(f"login failed for {SESSION}", SESSION)
+    assert config.redact("nothing secret here", SESSION) == "nothing secret here"
+    # a Telegram bot token is also scrubbed, even when no session was passed (older configs, pasted text)
+    assert BOT_TOKEN not in config.redact(f"failed on bot{BOT_TOKEN}", "")
 
 
-def test_an_api_error_never_carries_the_token():
-    class Boom:
-        def post(self, url, json=None, timeout=None):
-            raise RuntimeError(f"connection failed for {url}")
-
-    api = TelegramAPI(TOKEN, http=Boom())
-    with pytest.raises(TelegramError) as info:
-        api.me()
-    assert TOKEN not in str(info.value)
+def test_a_flood_wait_keeps_its_retry_after_without_the_session():
+    error = type("FloodWaitError", (Exception,), {"seconds": 17})("wait")
+    translated = _translate(error)
+    assert translated.retry_after == 17 and translated.code == 429
+    assert SESSION not in str(translated)
 
 
-def test_a_429_keeps_its_retry_after_without_the_token():
-    class Busy:
-        class Response:
-            status_code = 429
-
-            @staticmethod
-            def json():
-                return {"ok": False, "error_code": 429, "description": "Too Many Requests",
-                        "parameters": {"retry_after": 17}}
-
-        def post(self, url, json=None, timeout=None):
-            return self.Response()
-
-    with pytest.raises(TelegramError) as info:
-        TelegramAPI(TOKEN, http=Busy()).updates(0)
-    assert info.value.retry_after == 17
-    assert TOKEN not in str(info.value)
+def test_a_telethon_failure_never_carries_the_session():
+    error = type("RPCError", (Exception,), {})(f"AUTH_KEY_UNREGISTERED {SESSION}")
+    assert SESSION not in str(_translate(error, SESSION))
 
 
-def test_the_public_config_never_includes_the_token():
+def test_the_public_config_never_includes_the_login():
     view = config.public(settings())
-    assert "token" not in view and "token" not in view["telegram"]
-    assert view["token_set"] is True
+    assert "credentials" not in view and "credentials" not in view["telegram"]
+    assert SESSION not in json.dumps(view)
+    assert view["session_set"] is True
 
 
 # ── config: defaults, hot reload, last good ──
@@ -190,7 +175,9 @@ def test_the_shipped_shape_is_off_by_default():
     doc = config.normalize({"enabled": False, "telegram": {"enabled": False, "allowed_user_ids": []}})
     assert doc["enabled"] is False and doc["telegram"]["enabled"] is False
     assert doc["telegram"]["allowed_user_ids"] == []
-    assert config.channel_enabled({**doc, "token": "x"}) is False
+    assert config.channel_enabled({**doc, "credentials": CREDENTIALS}) is False
+    assert config.channel_enabled({**config.normalize({"enabled": True, "telegram": {"enabled": True}}),
+                                   "credentials": {"api_id": 0, "api_hash": "", "session": ""}}) is False
 
 
 def test_a_bad_document_says_what_is_wrong():
@@ -225,28 +212,28 @@ def test_config_hot_reloads_and_keeps_the_last_good(tmp_path):
 def test_the_service_light_is_actionable():
     service = MessengerService()
     service.settings = lambda: {**config.normalize({"enabled": True, "telegram": {"enabled": True}}),
-                                "token": ""}
-    assert service.light()["level"] == "err" and "token" in service.light()["detail"]
+                                "credentials": {"api_id": 0, "api_hash": "", "session": ""}}
+    assert service.light()["level"] == "err" and "login" in service.light()["detail"]
     service.settings = lambda: {**config.normalize({"enabled": True, "telegram": {"enabled": True}}),
-                                "token": TOKEN}
+                                "credentials": CREDENTIALS}
     assert "allowed user id" in service.light()["detail"]
-    service.settings = lambda: {**config.normalize({"enabled": False}), "token": TOKEN}
+    service.settings = lambda: {**config.normalize({"enabled": False}), "credentials": CREDENTIALS}
     assert service.light()["level"] == "warn"
 
 
-def test_a_rejected_token_surfaces_as_the_last_error():
+def test_a_rejected_session_surfaces_as_the_last_error():
     class Rejected:
         @staticmethod
         def status():
             return {"name": "telegram", "connected": False, "username": "",
-                    "last_error": "getMe: Unauthorized", "allowed": 1}
+                    "last_error": "telegram: AUTH_KEY_UNREGISTERED", "allowed": 1}
 
     service = MessengerService()
     service.settings = lambda: {**config.normalize({"enabled": True, "telegram": {
-        "enabled": True, "allowed_user_ids": [7]}}), "token": TOKEN}
+        "enabled": True, "allowed_user_ids": [7]}}), "credentials": CREDENTIALS}
     service.channel = Rejected()
     light = service.light()
-    assert light["level"] == "warn" and "Unauthorized" in light["detail"]
+    assert light["level"] == "warn" and "AUTH_KEY_UNREGISTERED" in light["detail"]
 
 
 # ── retries: 429 and network errors, never a crash ──
@@ -286,10 +273,10 @@ def test_a_network_error_backs_off_and_the_channel_keeps_going():
     assert channel_.status()["connected"] is False
 
 
-def test_the_bot_username_is_reported():
+def test_the_userbot_name_is_reported():
     channel_, _ = channel()
     channel_.start(Stop(after=0))
-    assert channel_.status()["username"] == "hearthside_bot"
+    assert channel_.status()["username"] == "hearthside_user"
 
 
 # ── proactive remarks: off by default, quiet hours, a hard cap ──
@@ -341,23 +328,27 @@ def test_a_text_turn_marks_itself_spoken_so_memory_archives_it(monkeypatch):
     assert turn["protected"] is True and turn["f_speech_done"] is True
 
 
-def test_the_bot_api_root_is_the_real_one_unless_the_environment_says_otherwise(monkeypatch):
-    """HEARTHSIDE_TELEGRAM_API_BASE points the channel at a local Bot API (a test's fake server); unset, nothing
-    changes. It never reaches the page, a status answer or a health row."""
-    monkeypatch.delenv(telegram_api.BASE_ENV, raising=False)
-    assert telegram_api.base_url() == "https://api.telegram.org"
-    with serve_bot_api() as (base, calls):
-        monkeypatch.setenv(telegram_api.BASE_ENV, base + "/")          # a trailing slash is tolerated
-        api = TelegramAPI(TOKEN, timeout=5)
-        assert api.me() == {"username": "fake_bot"}
-        api.send_message(7, "Hello")
-        assert telegram_api.base_url() == base
-    assert [call["method"] for call in calls] == ["getMe", "sendMessage"]
-    assert calls[0]["path"] == f"/bot{TOKEN}/getMe"                   # the real API's own path, on the fake host
-    assert calls[1]["params"]["text"] == "Hello"
-    assert base not in json.dumps(config.public(settings()))            # never shown in the UI
+def test_the_login_is_read_from_settings_and_never_from_the_page(tmp_path):
+    (tmp_path / "config").mkdir()
+    path = tmp_path / "config" / "settings.json"
+    path.write_text(json.dumps({"messengers": {"telegram_api_id": 12345,
+                                                "telegram_api_hash": CREDENTIALS["api_hash"],
+                                                "telegram_session": SESSION}}), "utf-8")
+    doc = config.current(tmp_path)
+    assert doc["credentials"] == CREDENTIALS
+    assert SESSION not in json.dumps(config.public(doc))
     channel_, _api = channel()
-    assert not any("api_base" in key or "base_url" in key for key in json.dumps(channel_.status()))
+    assert not any("session" in key or "api_hash" in key for key in json.dumps(channel_.status()))
+
+
+def test_saving_the_page_settings_keeps_the_saved_login(tmp_path):
+    (tmp_path / "config").mkdir()
+    config.write_credentials(12345, CREDENTIALS["api_hash"], SESSION, tmp_path)
+    config.save(config.normalize({"enabled": True, "telegram": {"enabled": True,
+                                                                "allowed_user_ids": [7]}}), tmp_path)
+    section = json.loads((tmp_path / "config" / "settings.json").read_text("utf-8"))["messengers"]
+    assert section["telegram_session"] == SESSION and section["telegram_api_id"] == 12345
+    assert config.current(tmp_path)["credentials"] == CREDENTIALS
 
 
 def test_the_messenger_config_files_are_the_same_shape_as_the_shipped_example():

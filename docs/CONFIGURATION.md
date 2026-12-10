@@ -9,10 +9,11 @@ Hearthside has three JSON configuration files, all in `config/`:
 | `config/messengers.json` | Telegram switches, allowlist, limits | `config/messengers.example.json` | no |
 
 All three are written atomically and, on a filesystem with permissions, mode **0600**. The setup creates
-`settings.json` from the example on the first run; the other two are created by the page when you save them. The setup
-also creates `mcp_servers.json` when it finds a usable Hermes key.
+`settings.json` from the example on the first run, `messengers.json` from its own example (off, never overwritten) and
+`mcp_servers.json` when it finds a usable Hermes key. The page rewrites `settings.json` and `messengers.json` when you
+save them.
 
-`config/settings.example.json` is the default document:
+`config/settings.example.json` is the default document (the setup copies it for a fresh install):
 
 ```json
 {
@@ -30,15 +31,17 @@ also creates `mcp_servers.json` when it finds a usable Hermes key.
   "tools": { "enabled": true },
   "scheduler": { "enabled": true, "max_active": 50, "missed_age_minutes": 720, "max_creates_per_hour": 20 },
   "knowledge": {
-    "enabled": false, "send_to_remote_llm": false, "folder": "",
+    "enabled": false, "folders": [],
     "ocr": true, "ocr_languages": "", "collections": {}
   }
 }
 ```
 
 The example does **not** contain the `llm`, `voice_map`, `services` or `messengers` sections. They are added when you
-use the corresponding feature (the welcome form writes `llm`; saving the voice map or the Telegram settings writes the
-others). Everything below is what the code actually reads, including keys that never appear in the example.
+use the corresponding feature (the welcome form writes `llm`, and its optional Telegram fields write `messengers`;
+saving the voice map writes `voice_map`). The Telegram switches and the allowlist live in `config/messengers.json`,
+created from `config/messengers.example.json` by the setup. Everything below is what the code actually reads, including
+keys that never appear in the example.
 
 ## `config/settings.json`
 
@@ -66,8 +69,7 @@ The launcher rejects a configuration where two of the four ports are equal or an
 | --- | --- | --- | --- |
 | `user_name` | string | `User` | The name she calls you; used in prompts, memory rendering and the tool dialogue. |
 | `persona_name` | string | `Companion` | The character's display name, everywhere (brain, contract, memory, pages). Changing it hot-applies for prompts; memory rendering picks it up fully after a restart. |
-| `user_language` | string | `en` | The language you speak: one of the dictionary codes whose `_meta.speech` is true (the supported set is `en`, `fr`, `ja`, `ko`). It is the recogniser's language and her default reply language (she follows the language of your message; see `reply_language`). An unknown value reads as `en`. |
-| `reply_language` | string | `follow` | `follow`: she answers in the language of your message (the setting stays the default when the message does not say). `fixed`: she always answers in `user_language` (the old behaviour). An explicit request (*"réponds en japonais"*) wins in both modes and is remembered until the next one. Read at startup. |
+| `user_language` | string | `en` | The language you speak: one of the dictionary codes whose `_meta.speech` is true (the supported set is `en`, `fr`, `ja`, `ko`). It is the recogniser's language and her reply language when a message is too short to name one (she always answers in the language of your message, there is no setting for that). An unknown value reads as `en`. |
 | `timezone` | IANA name | `Asia/Tokyo` when missing or invalid | Her clock: prompt times, memory dates, idle rhythm. `Europe/Paris` in the example. |
 | `city` | string | `""` | The `{city}` of her prompts. Empty is allowed. |
 | `onboarded` | bool | `false` | Set true by the welcome form; false shows it again. |
@@ -152,12 +154,11 @@ and a torn file keeps the last good version. Reminders themselves live in `data/
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
 | `enabled` | bool | `false` | Master switch: indexing, retrieval and the prompt block. |
-| `send_to_remote_llm` | bool | `false` | Allow retrieved excerpts to go to a non-loopback model server. Ignored with a local one. |
-| `folder` | string | `""` | The knowledge base folder; `""` means `<root>/data/rag`. |
+| `folders` | list | `["~"]` | Folders she reads in place — absolute paths (`~` expanded), at most 20. Each one is a collection; the default is your home folder, and `[]` reads only the upload inbox. `data/rag/` always keeps the index. |
 | `ocr` | bool | `true` | Read PDF pages that have no text layer with poppler + tesseract, when both are installed. |
 | `ocr_languages` | string | `""` | `tesseract -l`, e.g. `"fra+eng"`; `""` uses tesseract's own default. |
 | `collections` | object | `{}` | `{"recipes": {"enabled": false}}`: a collection switched off is still indexed but never retrieved from. |
-| `scan_minutes` | int | `10` (0–1440) | Background inbox scan interval; `0` means only on demand (Reindex now, an upload). |
+| `scan_minutes` | int | `10` (0–1440) | Background folder scan interval; `0` means only on demand (Reindex now, an upload). |
 | `top_k` | int | `5` (1–20) | Chunks offered to the prompt. |
 | `min_score` | float | `0.35` (0–1) | Score a chunk must reach (70% cosine + 30% normalised BM25; the cosine alone when the query shares no word with the corpus). |
 | `budget_chars` | int | `1800` (200–8000) | Character budget of the deep/reflection reference block (about 450 tokens). |
@@ -194,13 +195,16 @@ under `data/rag/`, separate from the conversation memory: clearing one does not 
 The voice server and the messenger service are not configured here; they are added from `tts.port` and
 `config/messengers.json`.
 
-### `messengers` — the bot token only
+### `messengers` — the Telethon login
 
 | Key | Type | Effect |
 | --- | --- | --- |
-| `telegram_token` | string | The Telegram bot token. The page never sends it back; an empty field keeps the saved one. Delete the key to remove the token. |
+| `telegram_api_id` | int | The Telegram application's id (my.telegram.org). Written by `python -m messengers.login`. |
+| `telegram_api_hash` | string | That application's hash. Never returned to the page. |
+| `telegram_session` | string | The Telethon `StringSession` of the account. **It is the account**: delete it to sign the channel out. |
 
-Everything else about Telegram lives in `config/messengers.json`.
+All three are written by `python -m messengers.login`; the page only shows whether a login is saved. Everything else
+about Telegram lives in `config/messengers.json`.
 
 ## `config/messengers.json`
 
@@ -223,7 +227,7 @@ Everything else about Telegram lives in `config/messengers.json`.
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
 | `enabled` | bool | `false` | Master switch for the messenger service. |
-| `telegram.enabled` | bool | `false` | The Telegram channel. The service runs only when both switches are on *and* a token is saved. |
+| `telegram.enabled` | bool | `false` | The Telegram channel. The service runs only when both switches are on *and* a Telethon login is saved. |
 | `telegram.allowed_user_ids` | list of positive ints | `[]` | Numeric Telegram ids allowed to talk to her. **Empty means nobody.** Duplicates dropped, max 50. |
 | `telegram.proactive` | bool | `false` | Lets a reflection-initiated remark reach the first allowed id (silently). |
 | `telegram.port` | int | `5211` | Local status port, `127.0.0.1` only. Must be 1024–65535. |
@@ -286,7 +290,9 @@ Each server the builder creates lives in `servers/<name>/` (the name matches `^[
 | `requirements.txt` | Optional; written from the model's answer, never installed automatically. |
 | `manifest.json` | `name`, `description`, `tools`, `created_at`, `created_by`, `status` (`draft` / `approved` / `disabled`), and the sha256 of every file. Any edit changes a hash and drops the server back to `draft`. |
 
-Approval writes one entry into `config/mcp_servers.json`, with absolute paths and the server switched off:
+Approval writes one entry into `config/mcp_servers.json`, with absolute paths. A draft approved from the Settings
+page is switched **off**; a server created from chat (you asked her for it) is switched **on** and usable on her next
+turn. The entry itself is the same:
 
 ```json
 {
@@ -304,7 +310,8 @@ Approval writes one entry into `config/mcp_servers.json`, with absolute paths an
 ```
 
 Re-approving a new version of an already-registered server sets its entry back to `"enabled": false`; switching it
-on again stays the user's gesture. Disabling or deleting the server from the page also cleans the entry.
+on again stays the user's gesture (the chat path switches on what it just built). Disabling or deleting the server
+from the page also cleans the entry.
 
 ## Ports
 
@@ -322,7 +329,7 @@ on again stays the user's gesture. Disabling or deleting the server from the pag
 | Secret | Where | Protections |
 | --- | --- | --- |
 | Model server API key | `settings.json → llm.api_key` (or per role in `providers`) | File mode 0600, git-ignored, never returned by the API (`key_saved: true` only). `LLM_API_KEY` overrides it. |
-| Telegram bot token | `settings.json → messengers.telegram_token` | 0600, write-only field, redacted out of logs, errors and health rows; never in a reply. |
+| Telegram login (api_id, api_hash, session) | `settings.json → messengers.telegram_api_*`, `telegram_session` | 0600, written only by `python -m messengers.login`, redacted out of logs, errors and health rows; never in a reply. |
 | Hermes API key | `mcp_servers.json → mcpServers.hermes.env.HERMES_API_KEY` | 0600. The same value must exist as `API_SERVER_KEY` in Hermes's own `.env`. |
 | Hugging Face token | `$HF_HOME/token` (default `~/.cache/huggingface/token`) | Written by the setup only if you paste one; sent to `huggingface.co` only. |
 | Memory and history | `data/memory/`, `data/history/` | Plain JSON and float32 files, no encryption. Protect the folder. |

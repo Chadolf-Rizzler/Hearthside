@@ -19,9 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture()
 def checkout(tmp_path, monkeypatch):
     """scripts/install.py looking at an empty checkout (the shipped templates only)."""
-    for rel in ("config/settings.example.json", "requirements.txt", "requirements-tts.txt"):
+    for rel in ("config/settings.example.json", "config/messengers.example.json", "requirements.txt", "requirements-tts.txt"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, tmp_path / rel)
+    shutil.copytree(ROOT / "brain" / "persona_default", tmp_path / "brain" / "persona_default")
     monkeypatch.setattr(core, "ROOT", tmp_path)
     monkeypatch.setattr(core, "ENVS", tmp_path / "envs")
     install_voice.ROWS.clear()
@@ -106,16 +107,17 @@ def test_settings_json_is_created_once_and_never_changed(checkout):
     assert path.read_bytes() == before and rows()["settings.json"] == ("OK", "existing, not changed (its interpreters exist)")
 
 
-def test_the_setup_creates_data_model_and_data_voice_with_a_readme(checkout):
-    """A fresh user gets both folders, and a README.txt in each says what goes there (no asset is shipped)."""
+def test_the_setup_creates_data_model_data_voice_and_data_rag_with_a_readme(checkout):
+    """A fresh user gets all three folders, and a README.txt in each says what goes there (nothing is shipped)."""
     args = core.argparse.Namespace(check=False)
     core.ensure_asset_dirs(args)
-    for name in ("model", "voice"):
+    for name in ("model", "voice", "rag"):
         folder = checkout / "data" / name
         assert folder.is_dir() and (folder / "README.txt").is_file()
         assert "data/%s/" % name in folder.joinpath("README.txt").read_text("utf-8")
     assert "model3.json" in (checkout / "data" / "model" / "README.txt").read_text("utf-8")
     assert "character.json" in (checkout / "data" / "voice" / "README.txt").read_text("utf-8")
+    assert "inbox/" in (checkout / "data" / "rag" / "README.txt").read_text("utf-8")
     # a README you edited is left as it is, and a re-run stays quiet
     (checkout / "data" / "model" / "README.txt").write_text("mine", "utf-8")
     install_voice.ROWS.clear()
@@ -168,7 +170,7 @@ def test_a_rerun_after_an_interrupted_first_run_ends_with_ok_settings(checkout, 
     assert rc == 0, out.getvalue()
     assert made == ["app"]
     assert got["settings.json"][0] == "OK" and not any(mark == "!!" for mark, _ in got.values())
-    assert list(got)[-2:] == ["settings.json", "Hermes Agent"]     # settings last, then Hermes's own entry
+    assert list(got)[-3:] == ["settings.json", "Text her (Telegram)", "Hermes Agent"]   # then her channels
     assert "./hearthside.sh" in out.getvalue()
 
 
@@ -204,7 +206,8 @@ def test_check_on_an_empty_checkout_lists_everything_and_changes_nothing(checkou
     assert got["speech model"][0] == "--" and f"skipped: needs {app_row}" in got["speech model"][1]
     assert got["memory model"][0] == "--" and f"skipped: needs {app_row}" in got["memory model"][1]
     assert "Not ready: run this script without --check" in out.getvalue()
-    assert sorted(p.name for p in checkout.iterdir()) == ["config", "requirements-tts.txt", "requirements.txt"]
+    assert sorted(p.name for p in checkout.iterdir()) == ["brain", "config", "requirements-tts.txt",
+                                                          "requirements.txt"]
 
 
 def load_setup():
@@ -485,6 +488,28 @@ def test_progress_lines_show_speed_and_what_is_left():
     line = voice_install.progress_line("model.safetensors", 1_000_000_000, 4_000_000_000, 10e6)
     assert "1,000 / 4,000 MB (25%)" in line and "10.0 MB/s" in line and "3.0 GB left" in line and "about 5 min" in line
     assert "50 KB/s" in voice_install.progress_line("x", 1, 10_000_000, 50e3)
+
+
+def test_the_setup_ships_the_telegram_config_off_and_never_overwrites_it(checkout):
+    """Text her exists after an install: config/messengers.json is created from its example, off, and an existing one
+    (the page's save, a hand edit) is left exactly as it is."""
+    core.ensure_messengers_config(SimpleNamespace(check=False))
+    path = checkout / "config" / "messengers.json"
+    doc = json.loads(path.read_text("utf-8"))
+    assert doc["enabled"] is False and doc["telegram"]["enabled"] is False
+    assert doc["telegram"]["allowed_user_ids"] == []
+    assert rows()["Text her (Telegram)"][0] == "OK" and "off" in rows()["Text her (Telegram)"][1]
+    path.write_text(json.dumps({"enabled": True, "telegram": {"enabled": True, "allowed_user_ids": [7]}}), "utf-8")
+    install_voice.ROWS.clear()
+    core.ensure_messengers_config(SimpleNamespace(check=False))
+    assert json.loads(path.read_text("utf-8"))["enabled"] is True
+    assert rows()["Text her (Telegram)"][0] == "OK" and "not changed" in rows()["Text her (Telegram)"][1]
+
+
+def test_check_never_creates_the_telegram_config(checkout):
+    with pytest.raises(install_voice.SetupError, match="run this script without --check"):
+        core.ensure_messengers_config(SimpleNamespace(check=True))
+    assert not (checkout / "config" / "messengers.json").exists()
 
 
 def test_the_setup_configures_hermes_from_its_own_env(checkout, monkeypatch):

@@ -12,6 +12,7 @@ numpy>=1.26
 tzdata   # her clock (zoneinfo): a time-zone database the brain can rely on
 mcp>=1.2,<2   # the tool layer's MCP client (dormant without config/mcp_servers.json)
 httpx   # the Hermes bridge's HTTP client (before this only transitive, through mcp)
+telethon>=1.36,<2   # Text her (Telegram): the userbot's MTProto client (imported only when the channel runs)
 starlette   # web/avatar.py: fastapi's ASGI toolkit, imported directly for its responses and threadpool
 psutil>=5.9   # the launcher: process trees and port owners on Linux, macOS and Windows (no /proc off Linux)
 typing-extensions   # voice/asr.py's Annotated, imported directly (also transitive through fastapi/pydantic)

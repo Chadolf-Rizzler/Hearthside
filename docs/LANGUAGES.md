@@ -24,23 +24,16 @@ the recogniser's language, the prompt's `[Language]` line) is derived from their
 
 ## Her reply language
 
-By default she answers in the language of the message she is answering: the `[Language]` line names it, so a
-Japanese or Korean message gets a Japanese or Korean reply. `app.user_language` stays the default and the
-tie-breaker — a message too short or too ambiguous to name a language (`"Salut"`, a bare number) keeps it.
+She always answers in the language of the message she is answering: the `[Language]` line names it, so a Japanese
+or Korean message gets a Japanese or Korean reply. `app.user_language` is only the tie-breaker — a message too
+short or too ambiguous to name a language (`"Salut"`, a bare number) keeps it.
 
 An explicit request always wins and is remembered until the next one: *"réponds en japonais"*, *"answer in
 Korean"*, *"Parle-moi en français"*, *"日本語で答えて"* set the language for that turn and the following ones, even
 if the messages in between are in another language. Ask for a different language to change it back.
 
-To pin the old behaviour (always `app.user_language`, whatever the message says), set in `config/settings.json`:
-
-```json
-"app": { "user_language": "fr", "reply_language": "fixed" }
-```
-
-`"follow"` is the default and the recommended value; `"fixed"` ignores detection and the remembered request
-(an explicit request in the current turn still wins). The setting is read when the brain starts, so restart the
-stack after changing it. The recognition language does not follow the message: it stays `user_language`.
+There is no setting for this: following the message is the only behaviour, so there is nothing to pin and nothing
+to restart. The recognition language does not follow the message: it stays `user_language`.
 
 ## A legacy `user_language`
 

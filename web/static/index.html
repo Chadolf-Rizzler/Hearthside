@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0e0a12">
+<meta name="theme-color" content="#08120e">
 <title data-i18n="use.title">Hearthside · Use</title>
 <link rel="stylesheet" href="/ui/css/hearthside.css">
 <link rel="stylesheet" href="/ui/css/use.css">
@@ -49,7 +49,7 @@
       <div class="u-top">
         <div class="u-status u-glass" role="status" id="statusChip">
           <img src="/ui/assets/hearthside-avatar.png" alt="">
-          <span class="u-status-text"><b id="personaName"></b> <span id="powerState" data-i18n="use.power.offline">Offline</span><span class="u-status-detail" id="powerDetail"></span></span>
+          <span class="u-status-text"><svg class="u-flower" viewBox="0 0 100 100" aria-hidden="true"><g fill="#f4a8c1"><ellipse cx="50" cy="26" rx="11" ry="17"/><ellipse cx="50" cy="26" rx="11" ry="17" transform="rotate(72 50 50)"/><ellipse cx="50" cy="26" rx="11" ry="17" transform="rotate(144 50 50)"/><ellipse cx="50" cy="26" rx="11" ry="17" transform="rotate(216 50 50)"/><ellipse cx="50" cy="26" rx="11" ry="17" transform="rotate(288 50 50)"/></g><circle cx="50" cy="50" r="8" fill="#c8385a"/></svg><b id="personaName"></b> <span id="powerState" data-i18n="use.power.offline">Offline</span><span class="u-status-detail" id="powerDetail"></span></span>
           <span class="dot" id="sessionDot"></span>
         </div>
         <div class="u-tools u-glass" role="toolbar" data-i18n-aria-label="use.stage.toolbar" aria-label="Stage">
@@ -102,104 +102,10 @@
     <aside class="u-side" data-i18n-aria-label="use.side.label" aria-label="Conversation and settings">
       <div class="u-tabs" role="tablist">
         <button type="button" class="u-tab" role="tab" aria-selected="true" aria-controls="tp-chat" id="t-chat" data-i18n="use.side.tab_chat">Transcript</button>
-        <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-set" id="t-set" tabindex="-1" data-i18n="use.side.tab_settings">Settings</button>
         <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-help" id="t-help" tabindex="-1" hidden>Hermes <span class="u-count" id="helpCount" hidden></span></button>
       </div>
-
       <div class="u-tabpanel" role="tabpanel" id="tp-chat" aria-labelledby="t-chat">
         <div class="u-log" id="chatLog"><div class="u-empty" data-i18n="use.stage.empty_log">Nothing yet — say hi.</div></div>
-      </div>
-
-      <div class="u-tabpanel" role="tabpanel" id="tp-set" aria-labelledby="t-set" hidden>
-        <div class="u-toggle-row"><span><span data-i18n="use.set.voice_output">Voice output</span><small data-i18n="use.set.voice_output_sub">She speaks her replies aloud</small></span>
-          <span class="u-switch"><input type="checkbox" id="voiceOutToggle" checked data-i18n-aria-label="use.set.voice_output" aria-label="Voice output"><i></i></span></div>
-        <label class="u-field"><span data-i18n="use.set.volume">Volume</span><input type="range" id="volSlider" min="0" max="2" step="0.05" value="1"></label>
-        <div class="u-section-h" data-i18n="use.set.devices">Devices</div>
-        <label class="u-field"><span data-i18n="use.set.mic">Microphone</span><select id="micSelect"><option value="" data-i18n="use.set.default">System default</option></select></label>
-        <label class="u-field" id="speakerField"><span data-i18n="use.set.speaker">Speaker</span><select id="speakerSelect"><option value="" data-i18n="use.set.default">System default</option></select></label>
-        <div class="u-section-h" id="modelHead" hidden data-i18n="use.scene.model">Model</div>
-        <select id="modelSelect" data-i18n-aria-label="use.scene.model_aria" aria-label="Live2D model" hidden></select>
-        <button type="button" class="u-btn" id="resetViewBtn" hidden style="margin-bottom:16px"><svg class="u-i" style="width:16px;height:16px"><use href="#i-center"/></svg><span data-i18n="use.scene.recenter">Re-center her</span></button>
-        <div class="u-section-h" data-i18n="use.set.model_roles">Models by role</div>
-        <!-- one provider per role: address, key and model, built by js/use/onboard.js -->
-        <div id="llmRoles"></div>
-        <p class="card-hint" id="llmStatus" role="status"></p>
-        <div class="u-section-h" data-i18n="use.tg.section">Text her</div>
-        <p class="card-hint" data-i18n="use.tg.hint">Text her from Telegram: the same character, memory and history as here. Text only for now.</p>
-        <div class="u-toggle-row"><span><span data-i18n="use.tg.enable">Telegram</span><small data-i18n="use.tg.enable_sub">Answer messages from your allowed account</small></span>
-          <span class="u-switch"><input type="checkbox" id="tgEnabled" data-i18n-aria-label="use.tg.enable" aria-label="Telegram"><i></i></span></div>
-        <label class="u-field"><span data-i18n="use.tg.token">Bot token</span>
-          <input type="password" id="tgToken" autocomplete="off" maxlength="200"></label>
-        <p class="card-hint" id="tgTokenHint"></p>
-        <label class="u-field"><span data-i18n="use.tg.ids">Allowed user ids</span>
-          <input type="text" id="tgIds" autocomplete="off" maxlength="400"></label>
-        <p class="card-hint" data-i18n="use.tg.ids_hint">Numeric ids, comma separated. Empty means nobody.</p>
-        <div class="u-inline" style="margin-bottom:10px">
-          <button type="button" class="u-btn" id="tgSave" data-i18n="use.tg.save">Save</button>
-          <button type="button" class="u-btn" id="tgTest" data-i18n="use.tg.test">Send test message</button>
-        </div>
-        <p class="card-hint" id="tgStatus" role="status"></p>
-        <div class="u-section-h" data-i18n="use.rem.section">Reminders</div>
-        <p class="card-hint" data-i18n="use.rem.hint">She can take one by voice too: “in twenty minutes, remind me to drink water”, “every weekday at 18:00, tell me to stretch”. These are the ones already set.</p>
-        <p class="card-hint" id="remStatus" role="status"></p>
-        <div id="remList"></div>
-        <label class="u-field"><span data-i18n="use.rem.text">What to remind you</span>
-          <input type="text" id="remText" maxlength="300" autocomplete="off" placeholder="drink water" data-i18n-placeholder="use.rem.text_ph" data-i18n-aria-label="use.rem.text" aria-label="What to remind you"></label>
-        <label class="u-field"><span data-i18n="use.rem.when">When</span>
-          <input type="text" id="remWhen" maxlength="80" autocomplete="off" placeholder="in 20 minutes, or 2026-12-10 08:00" data-i18n-placeholder="use.rem.when_ph" data-i18n-aria-label="use.rem.when" aria-label="When"></label>
-        <div class="u-inline" style="margin-bottom:10px">
-          <button type="button" class="u-btn" id="remAdd" data-i18n="use.rem.add">Add reminder</button>
-        </div>
-        <div class="u-section-h" data-i18n="use.kb.section">Her documents</div>
-        <p class="card-hint" data-i18n="use.kb.hint">Notes, Markdown, PDFs, web pages and source code she can answer from, kept apart from her memory of your conversations.</p>
-        <div class="u-toggle-row"><span><span data-i18n="use.kb.enable">Documents</span><small data-i18n="use.kb.enable_sub">Let her answer from the files below</small></span>
-          <span class="u-switch"><input type="checkbox" id="kbEnabled" data-i18n-aria-label="use.kb.enable" aria-label="Documents"><i></i></span></div>
-        <div class="u-toggle-row"><span><span data-i18n="use.kb.remote">Send excerpts to a remote model</span><small data-i18n="use.kb.remote_sub">Off: with a remote model server she answers without them</small></span>
-          <span class="u-switch"><input type="checkbox" id="kbRemote" data-i18n-aria-label="use.kb.remote" aria-label="Send excerpts to a remote model"><i></i></span></div>
-        <div class="u-toggle-row"><span><span data-i18n="use.kb.ocr">Read scanned PDFs</span><small data-i18n="use.kb.ocr_sub">Off: a scan with no text layer is skipped</small></span>
-          <span class="u-switch"><input type="checkbox" id="kbOcr" data-i18n-aria-label="use.kb.ocr" aria-label="Read scanned PDFs"><i></i></span></div>
-        <p class="card-hint" id="kbPrivacy" role="note"></p>
-        <label class="u-field"><span data-i18n="use.kb.folder">Folder</span>
-          <input type="text" id="kbFolder" autocomplete="off" maxlength="400" placeholder="data/rag" data-i18n-placeholder="use.kb.folder_placeholder"></label>
-        <label class="u-field"><span data-i18n="use.kb.collection">Collection</span>
-          <input type="text" id="kbCollection" list="kbCollectionList" autocomplete="off" maxlength="60" placeholder="general" data-i18n-placeholder="use.kb.collection_placeholder">
-          <datalist id="kbCollectionList"></datalist></label>
-        <p class="card-hint" data-i18n="use.kb.collection_hint">Files go into the collection you pick; pick a new name to start one.</p>
-        <div class="u-inline" style="margin-bottom:10px">
-          <button type="button" class="u-btn" id="kbSave" data-i18n="use.kb.save">Save</button>
-          <button type="button" class="u-btn" id="kbReindex" data-i18n="use.kb.reindex">Reindex now</button>
-          <button type="button" class="u-btn" id="kbUpload" data-i18n="use.kb.upload">Add files</button>
-          <input type="file" id="kbFile" multiple hidden accept=".txt,.text,.log,.csv,.rst,.md,.markdown,.pdf,.html,.htm,.py,.js,.ts,.tsx,.jsx,.json,.yaml,.yml,.toml,.ini,.cfg,.sh,.css,.sql,.java,.c,.h,.cpp,.cs,.go,.rs,.rb,.php,.lua,.swift,.xml">
-        </div>
-        <p class="card-hint" id="kbStatus" role="status"></p>
-        <div id="kbCollections"></div>
-        <div id="kbDocs"></div>
-        <div class="u-section-h" data-i18n="builder.section">My tools</div>
-        <p class="card-hint" data-i18n="builder.hint">Describe a small tool and Hearthside writes the MCP server for it. It stays a draft — not registered, not running — until you read the code and approve it.</p>
-        <label class="u-field"><span data-i18n="builder.desc_label">What should it do?</span>
-          <input type="text" id="builderDesc" maxlength="600" autocomplete="off" placeholder="e.g. convert between units and currencies offline" data-i18n-placeholder="builder.desc_placeholder"></label>
-        <label class="u-field"><span data-i18n="builder.name_label">Name</span>
-          <input type="text" id="builderName" maxlength="40" autocomplete="off" placeholder="e.g. unit-converter" data-i18n-placeholder="builder.name_placeholder"></label>
-        <div class="u-inline" style="margin-bottom:10px">
-          <button type="button" class="u-btn" id="builderCreate" data-i18n="builder.create">Create draft</button>
-        </div>
-        <p class="card-hint" id="builderStatusLine" role="status"></p>
-        <div id="builderList"></div>
-        <details class="u-details" id="builderReview" hidden>
-          <summary id="builderReviewTitle"></summary>
-          <p class="card-hint" id="builderReviewNote"></p>
-          <p class="card-hint" id="builderWarnings" role="status"></p>
-          <label class="u-field"><span data-i18n="builder.code">server.py (you can edit it)</span>
-            <textarea id="builderCode" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px;resize:vertical"></textarea></label>
-          <div class="u-inline" style="margin-bottom:10px">
-            <button type="button" class="u-btn" id="builderSave" data-i18n="builder.save">Save changes</button>
-            <button type="button" class="u-btn" id="builderCheck" data-i18n="builder.validate">Check it</button>
-            <button type="button" class="u-btn" id="builderApprove" data-i18n="builder.approve">Approve</button>
-            <button type="button" class="u-btn" id="builderDisable" data-i18n="builder.disable">Disable</button>
-            <button type="button" class="u-btn" id="builderDelete" data-i18n="builder.delete">Delete</button>
-          </div>
-          <p class="card-hint" data-i18n="builder.not_sandbox">Not a sandbox: approved code runs with your own user permissions. Reading the code is the real check.</p>
-        </details>
         <details class="u-details">
           <summary data-i18n="use.set.advanced">Advanced: cue &amp; context injection</summary>
           <label class="u-field"><span data-i18n="use.set.cue_label">Deep cue (she reacts without you speaking)</span>
@@ -250,6 +156,20 @@
         <select id="obLlmModel"></select></label>
     </div>
     <p class="u-onboard-note" data-i18n="onboard.llm_hint">Leave the URL empty if no model server is installed yet: she cannot answer until config/settings.json → llm names one.</p>
+    <!-- the features she also answers through: her documents and the Telegram channel (both optional, both off) -->
+    <div class="u-onboard-extras">
+      <div class="u-section-h" data-i18n="onboard.extras">Optional — her documents and her channels</div>
+      <div class="u-toggle-row"><span><span data-i18n="onboard.kb">Her documents</span><small data-i18n="onboard.kb_sub">Let her answer from your notes, Markdown, PDFs and code</small></span>
+        <span class="u-switch"><input type="checkbox" id="obKb" data-i18n-aria-label="onboard.kb" aria-label="Her documents"><i></i></span></div>
+      <label class="u-field"><span data-i18n="onboard.kb_folder">Folders to index (absolute paths, comma separated)</span>
+        <input type="text" id="obKbFolder" maxlength="400" autocomplete="off" placeholder="/home/you/Documents, /home/you/Downloads"></label>
+      <div class="u-toggle-row"><span><span data-i18n="onboard.tg">Text her (Telegram)</span><small data-i18n="onboard.tg_sub">Answer messages from your allowed account</small></span>
+        <span class="u-switch"><input type="checkbox" id="obTg" data-i18n-aria-label="onboard.tg" aria-label="Text her (Telegram)"><i></i></span></div>
+      <p class="u-onboard-note" data-i18n="use.tg.login">Log in once outside the page: python -m messengers.login (Telethon userbot — api_id, api_hash, phone, code). The session stays in config/settings.json.</p>
+      <label class="u-field"><span data-i18n="onboard.tg_ids">Allowed Telegram user ids (comma separated)</span>
+        <input type="text" id="obTgIds" autocomplete="off" maxlength="400"></label>
+      <p class="u-onboard-note" data-i18n="onboard.tg_restart">Telegram starts with the next launch of Hearthside.</p>
+    </div>
     <div class="u-onboard-foot">
       <button type="submit" class="u-btn" id="obStart" data-i18n="onboard.start">Let's begin</button>
     </div>

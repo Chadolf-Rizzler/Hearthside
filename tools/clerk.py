@@ -236,7 +236,8 @@ def _run_call(call, turn_id, user_text, prev_text, by_name, limits, outcome, rep
     if tool["name"] == "ask" and agent and not _await_agent(server, scfg, tool, arguments, turn_id, outcome,
                                                             reply_lang, source_turn_id, call):
         return
-    _dispatch(server, scfg, tool, arguments, agent, turn_id, limits, reply_lang, source_turn_id, call, outcome)
+    _dispatch(server, scfg, tool, arguments, agent, turn_id, limits, reply_lang, source_turn_id, call, outcome,
+              user_text, prev_text)
 
 
 def _await_agent(server, scfg, tool, arguments, turn_id, outcome, reply_lang, source_turn_id, call):
@@ -268,7 +269,8 @@ def _await_agent(server, scfg, tool, arguments, turn_id, outcome, reply_lang, so
     return False
 
 
-def _dispatch(server, scfg, tool, arguments, agent, turn_id, limits, reply_lang, source_turn_id, call, outcome):
+def _dispatch(server, scfg, tool, arguments, agent, turn_id, limits, reply_lang, source_turn_id, call, outcome,
+              user_text=None, prev_text=None):
     """She types the command in her bubble, it goes out, and what comes back is logged and handed on."""
     outcome["calls"] += 1
     user = config._user_name()
@@ -278,7 +280,10 @@ def _dispatch(server, scfg, tool, arguments, agent, turn_id, limits, reply_lang,
         sent_at["t"] = time.perf_counter()
         try:
             if builtin.find(server) is not None:
-                return builtin.call(server, tool["name"], arguments)
+                # the user's own words, already quote-checked above: the builder's gate checks them again
+                return builtin.call(server, tool["name"], arguments,
+                                    {"quote": call.get("quote"), "user_text": user_text or "",
+                                     "prev_text": prev_text or "", "turn_id": turn_id})
             text, is_error = hub.HUB.call(server, tool["name"], arguments, limits["call_timeout"])
             return text, not is_error
         except Exception as error:

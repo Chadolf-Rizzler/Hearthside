@@ -37,8 +37,7 @@
   },
   "knowledge": {
     "enabled": false,
-    "send_to_remote_llm": false,
-    "folder": "",
+    "folders": ["~"],
     "ocr": true,
     "ocr_languages": "",
     "collections": {}

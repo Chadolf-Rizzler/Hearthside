@@ -10,7 +10,7 @@ from collections import deque
 from messengers import config
 from messengers.base import Channel
 from messengers.brain import BrainError
-from messengers.telegram.api import TelegramAPI, TelegramError
+from messengers.telegram.user import TelegramError, TelegramUserClient
 from messengers.text import reply_text, split_message
 
 # Replies to a message she cannot take (v1 is text only). Kept in English for now: they are channel plumbing,
@@ -45,13 +45,13 @@ class TelegramChannel(Channel):
                  clock=time.monotonic, today=None):
         self._settings = settings
         self._brain = brain
-        self._api_factory = api_factory or TelegramAPI
+        self._api_factory = api_factory or TelegramUserClient
         self._log = log
         self._sleep = sleep
         self._clock = clock
         self._today = today or (lambda: time.strftime("%Y-%m-%d"))
         self._api = None
-        self._api_token = ""
+        self._api_token = None
         self._stop = threading.Event()
         self._sent = {}
         self._connected = False
@@ -66,13 +66,19 @@ class TelegramChannel(Channel):
         return {"name": self.name, "connected": bool(self._connected and self._username),
                 "username": self._username, "last_error": config.redact(self.last_error), "allowed": len(allowed)}
 
-    # ── the bot API, remade when the token changes ──
+    # ── the Telethon userbot, remade when the saved login changes ──
     def api(self):
-        token = str(self._settings().get("token") or "").strip()
-        if not token:
-            raise TelegramError("no bot token saved")
-        if self._api is None or token != self._api_token:
-            self._api, self._api_token = self._api_factory(token), token
+        credentials = self._settings().get("credentials") or {}
+        key = (credentials.get("api_id") or 0, credentials.get("api_hash") or "", credentials.get("session") or "")
+        if not key[0] or not key[1] or not key[2]:
+            raise TelegramError("no userbot login saved — run: python -m messengers.login")
+        if self._api is None or key != self._api_token:
+            if self._api is not None:
+                try:
+                    self._api.close()
+                except Exception:
+                    pass
+            self._api, self._api_token = self._api_factory(*key), key
         return self._api
 
     # ── the loop ──
@@ -116,6 +122,12 @@ class TelegramChannel(Channel):
 
     def stop(self):
         self._stop.set()
+        api, self._api = self._api, None
+        if api is not None:
+            try:
+                api.close()
+            except Exception:
+                pass
 
     # ── one update ──
     def allowed(self, user_id):

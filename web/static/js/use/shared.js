@@ -56,9 +56,11 @@ export function setPersonaName(value) {
   shared.personaName = name;
   const chip = $("personaName");
   if (chip) chip.textContent = name;
+  const area = $("stageArea");
+  if (!area) return;             // the Settings page has no stage, and its own title stays
   // the browser tab names her too (the page's own title stays the bare brand until she has a name)
   document.title = t("use.title_named", { name });
-  $("stageArea").setAttribute("aria-label", t("use.stage.named_label", { name }));
+  area.setAttribute("aria-label", t("use.stage.named_label", { name }));
 }
 
 getJSON("/api/persona").then((persona) => setPersonaName(persona.persona_name)).catch(() => {});

@@ -32,14 +32,16 @@ llama.cpp, vLLM, LocalAI, a hosted API if you accept what that sends out — see
 - **Reminders.** "In twenty minutes, remind me to drink water", one-shot or repeating, listed and cancelled in
   Settings. They are delivered in her voice on the stage, else on Telegram, else at the next connection; they survive
   a restart, and the off period is accounted for at start-up.
-- **Her own documents.** Drop notes, Markdown, PDFs, web pages or source code in an inbox (or upload them from
-  Settings) and she answers from them with the file name, across collections and languages. Hybrid BM25 + bge-m3
+- **Her own documents.** Name any folder on your disk — an absolute path such as `/home/you/Documents` — and she
+  answers from your notes, Markdown, Word documents, PDFs, web pages and source code where they already are
+  (nothing is copied):
+  each folder is a collection, cited by file name, across collections and languages. Hybrid BM25 + bge-m3
   retrieval, local by default, with one switch before any excerpt may reach a remote model.
-- **My tools.** Describe a small tool in the Settings page and Hearthside writes a FastMCP server under
-  `servers/<name>/`, shows every line for review, checks it, and registers it — switched off — only when you approve.
-  It is not a sandbox; reading the code is the real check. See [docs/MCP_BUILDER.md](docs/MCP_BUILDER.md).
-- **Text her on Telegram.** An optional separate service, long polling only, default deny, text only, same character,
-  memory and history as the page.
+- **My tools.** Ask her for a small tool and she writes a FastMCP server under `servers/<name>/`, checks it, and
+  installs and switches it on herself; the Settings page keeps the review route (read, edit, check, approve). It is
+  not a sandbox. See [docs/MCP_BUILDER.md](docs/MCP_BUILDER.md).
+- **Text her on Telegram.** An optional separate service, a Telethon userbot on her own account: long polling only,
+  default deny, text only, same character, memory and history as the page.
 - **English, French, Japanese and Korean** interface and spoken languages, derived from the dictionaries; see
   [docs/LANGUAGES.md](docs/LANGUAGES.md).
 
@@ -121,10 +123,10 @@ server → audio → page and Live2D. The full sequence, the reflection tier and
 | [docs/MESSENGERS.md](docs/MESSENGERS.md) | Setting up the Telegram channel |
 | [docs/SCHEDULER.md](docs/SCHEDULER.md) | Reminders: times, repeats, delivery, the page, the limits |
 | [docs/RAG.md](docs/RAG.md) | Documents: formats, collections, retrieval, the remote-model switch |
-| [docs/MCP_BUILDER.md](docs/MCP_BUILDER.md) | "My tools": generating, checking and approving an MCP server |
+| [docs/MCP_BUILDER.md](docs/MCP_BUILDER.md) | "My tools": generating, checking, installing and approving an MCP server |
 | [docs/LANGUAGES.md](docs/LANGUAGES.md) | The four languages, a legacy `zh` setting, adding one |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | What is broken, limited or unverified today |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
+| [CONTRIBUTING.md](docs/CONTRIBUTING.md) | How to contribute |
 
 ## Honest limitations
 
@@ -149,8 +151,9 @@ server → audio → page and Live2D. The full sequence, the reflection tier and
 - **A generated tool is not sandboxed.** "My tools" reduces the surface (syntax, AST warnings, a scrubbed environment)
   but approved code runs with your own permissions. It can only be created from an explicit user action, and approval
   happens in the page alone.
-- **Documents are off by default.** With a local model server nothing about them leaves the machine; with a remote one,
-  retrieved excerpts are only sent when `knowledge.send_to_remote_llm` is on.
+- **Documents are off by default.** Once they are on, the excerpts retrieved for a turn are part of the prompt, so
+  they go to the model server you configured — local or remote. The index itself never leaves this machine
+  (`docs/SECURITY.md`).
 - **No license yet.** The code ships without a license file; third-party licenses impose real constraints (Fish Speech
   weights are non-commercial, Live2D Cubism Core is proprietary).
 - **No packaged build.** `hearthside.ps1` and `hearthside.bat` now mirror `hearthside.sh`, but nothing is bundled

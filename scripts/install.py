@@ -1,5 +1,6 @@
 """Hearthside's setup (`python -m scripts.install [--check] [--reinstall] [--self-test] [--cpu]`): her environment,
-models and settings.json, then her voice server. Safe to re-run; scripts/install_voice.py holds the shared helpers."""
+models, settings.json and the config of her channels and documents, then her voice server. Safe to re-run;
+scripts/install_voice.py holds the shared helpers."""
 
 from __future__ import annotations
 
@@ -604,11 +605,24 @@ One pack per subfolder works too (data/voice/<name>/character.json). No voice pa
 voices are licensed by their owners. `./hearthside.sh check` reports what is missing; see docs/INSTALL.md.
 """
 
+RAG_README = """\
+This folder holds her index, not your documents: they stay where they are.
+
+  data/rag/inbox/notes.md              a file added from the page, in collection "general"
+  data/rag/inbox/<collection>/<file>   an upload; one folder under inbox/ is one collection
+  data/rag/index.json                  her index (made by the brain; do not edit)
+  data/rag/vectors.f32                 their vectors (made by the brain; do not edit)
+
+Settings -> Her documents switches the knowledge base on and names the folders to read: absolute paths such as
+/home/you/Documents, scanned in place (nothing is copied, moved or mounted). Each folder is one collection.
+The setup only makes this folder: the documents are yours.
+"""
+
 
 def _ensure_asset_dirs(root: Path, args) -> None:
     """data/model/ and data/voice/, each with a README.txt that says what goes there (an existing one is kept)."""
     made, there = [], []
-    for name, text in (("model", MODEL_README), ("voice", VOICE_README)):
+    for name, text in (("model", MODEL_README), ("voice", VOICE_README), ("rag", RAG_README)):
         folder = root / "data" / name
         readme = folder / "README.txt"
         if folder.is_dir() and readme.is_file():
@@ -714,8 +728,48 @@ def ensure_settings(device: str, args: argparse.Namespace) -> None:
 
 
 def ensure_asset_dirs(args: argparse.Namespace) -> None:
-    """data/model/ and data/voice/: the folders the Live2D model and the voice pack go in."""
+    """data/model/, data/voice/ and data/rag/: the folders her Live2D model, her voice pack and her documents go in."""
     return _ensure_asset_dirs(ROOT, args)
+
+
+# ---- her persona: brain/persona_default/ ships, brain/persona/ is the personal copy ---------------------------
+PERSONA_FILES = ("deep.txt", "surface.txt", "thinking.txt")
+
+
+def _ensure_persona(root: Path, args) -> None:
+    """brain/persona/ (the personal copy, git-ignored): each missing template and shared fragment is copied from
+    brain/persona_default/, the one that ships. An existing file is never overwritten: that folder is where she is
+    edited, from the page or by hand."""
+    source = root / "brain" / "persona_default"
+    target = root / "brain" / "persona"
+    copies = [(name, source / name, target / name) for name in PERSONA_FILES]
+    shared = source / "shared"
+    if shared.is_dir():
+        copies += [(f"shared/{frag.name}", frag, target / "shared" / frag.name) for frag in sorted(shared.glob("*.txt"))]
+    copied, missing = [], []
+    for label, src, dst in copies:
+        if dst.is_file():
+            continue                      # hers already: this script never touches the personal copy
+        if args.check:
+            missing.append(label)
+            continue
+        if not src.is_file():
+            raise SetupError(f"{rel_to(root, src)} is missing: the default persona does not ship (reinstall Hearthside)")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        copied.append(label)
+    if missing:
+        raise SetupError(f"brain/persona/ is missing {', '.join(missing)}: run this script without --check (the default "
+                         "persona is copied in)")
+    if copied:
+        row("OK ", "persona", f"copied {', '.join(copied)} into brain/persona/ (yours to edit; git ignores it)")
+    else:
+        row("OK ", "persona", "brain/persona/ already there, not changed (your copy)")
+
+
+def ensure_persona(args: argparse.Namespace) -> None:
+    """Her persona: the shipped default copied into brain/persona/, the personal copy git ignores."""
+    return _ensure_persona(ROOT, args)
 
 
 # config/mcp_servers.json
@@ -808,6 +862,34 @@ def _ensure_hermes_agent(root: Path, args) -> None:
     row("OK ", "Hermes Agent", f"configured in config/mcp_servers.json (key from {where}, switched on)")
 
 
+# ---- her channels: the messengers' config, shipped off -------------------------------------------------------
+def ensure_messengers_config(args) -> None:
+    """config/messengers.json: created from its example, off, so Text her (Telegram) is there after an install."""
+    return _ensure_messengers_config(ROOT, args)
+
+
+def _ensure_messengers_config(root: Path, args) -> None:
+    """The Telegram channel's document, from config/messengers.example.json; an existing one is never changed.
+    Nothing secret is in it (the Telethon login lives in settings.json, written by python -m messengers.login)."""
+    path = root / "config" / "messengers.json"
+    example = root / "config" / "messengers.example.json"
+    if path.is_file():
+        row("OK ", "Text her (Telegram)", "existing, not changed (config/messengers.json)")
+        return
+    if not example.is_file():
+        row("-- ", "Text her (Telegram)", f"not created: {rel_to(root, example)} is missing")
+        return
+    if args.check:
+        raise SetupError("config/messengers.json is not created yet: run this script without --check")
+    doc = json.loads(example.read_text(encoding="utf-8-sig"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)                    # no secret in it, but settings.json's neighbours are all 0600
+    except OSError:
+        pass
+    row("OK ", "Text her (Telegram)", "created from config/messengers.example.json (off until you run "
+                                       "python -m messengers.login and switch it on)")
 
 
 # ---- main -------------------------------------------------------------------------------------------------------
@@ -890,9 +972,11 @@ def _install(args) -> int:
                   "~2.3 GB" if emb_model == EMBED_MODEL_DEFAULT else "size depends on the model", args,
                   needs=(ROW_NAMES["app"],))
         steps.run("data folders", ensure_asset_dirs, args)
+        steps.run("persona", ensure_persona, args)
         # last: settings.json names the environments made above (a run stopped before them leaves none behind, and
         # a re-run after a failed step finds its own environments instead of a !! row for them)
         steps.run("settings.json", ensure_settings, device, args)
+        steps.run("Text her (Telegram)", ensure_messengers_config, args)
         steps.run("Hermes Agent", ensure_hermes_agent, args)
     except KeyboardInterrupt:
         row("!! ", "interrupted", "Ctrl-C (run this script again to resume; finished steps are kept)")

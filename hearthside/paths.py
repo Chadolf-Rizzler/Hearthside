@@ -21,6 +21,7 @@ def is_asset_metadata(path: Path) -> bool:
 
 WEB_DIR = ROOT / "web" / "static"
 PERSONA_DIR = ROOT / "brain" / "persona"
+PERSONA_DEFAULT_DIR = ROOT / "brain" / "persona_default"
 VENDOR_DIR = ROOT / "vendor"
 ENVS_DIR = ROOT / "envs"
 TTS_VENV_DIR = ENVS_DIR / "tts"

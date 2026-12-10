@@ -174,7 +174,7 @@ def check(model_id: str) -> int:
             print(f"embed_server check: torch {torch.__version__} cuda={torch.cuda.is_available}; "
                   f"{model_id} not cached yet ({type(exc).__name__}): the first start downloads it (~2.3 GB for bge-m3)")
             return 0
-    print(f"embed_server check: torch {torch.__version__} cuda={torch.cuda.is_available} "
+    print(f"embed_server check: torch {torch.__version__} cuda={torch.cuda.is_available()} "
           f"sentence-transformers {sentence_transformers.__version__} transformers {transformers.__version__}; "
           f"{model_id} cached at {path}")
     return 0
@@ -193,7 +193,7 @@ def download(model_id: str) -> int:
         print(f"embed_server download failed: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
         return 1
     print(f"embed_server download: {model_id} is in the Hugging Face cache ({native} dims, "
-          f"{time.perf_counter - t0:.0f} s)", flush=True)
+          f"{time.perf_counter() - t0:.0f} s)", flush=True)
     return 0
 
 

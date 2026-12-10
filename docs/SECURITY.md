@@ -28,8 +28,8 @@ There is no CSRF token, no session, no password and no rate limit on the local A
 | Destination | What is sent | When |
 | --- | --- | --- |
 | Your model server (`llm.base_url`) | The full prompt: persona files, recent conversation window, retrieved memory block, the document excerpts block (only when the knowledge base is on), the tool list and recent tool results, your message, and the reflection requests; then the model's answers | Every turn, reflection and memory write |
-| A **remote** model server, document excerpts only | The excerpts retrieved for this turn, up to `knowledge.budget_chars` characters | Only when `knowledge.enabled` and `knowledge.send_to_remote_llm` are both on; with a loopback server the switch is irrelevant |
-| Telegram (`api.telegram.org`, HTTPS) | The messages you send the bot and her replies; the bot's own `getMe`/`getUpdates`/`sendMessage` calls | Only when Text her is enabled |
+| Document excerpts | The excerpts retrieved for this turn, up to `knowledge.budget_chars` characters (1800 deep, 700 surface) | On a turn that retrieves something, whenever `knowledge.enabled` is on — they are part of the prompt, so they reach the model server you configured, local or remote |
+| Telegram (its own servers, MTProto) | The messages you send her account and her replies, through the Telethon userbot's signed-in session | Only when Text her is enabled |
 | Hugging Face (`huggingface.co`, or `HF_ENDPOINT`) | Model file downloads; the optional token if you gave one (to `huggingface.co` only) | Setup and first model loads |
 | GitHub | The Fish Speech engine checkout and the Linux ffmpeg build | Setup only |
 | Hermes (local, `127.0.0.1:8642`) | The task she hands over, the context, and Hermes's own instructions | When the tool layer is enabled and she agrees to a task |
@@ -77,12 +77,16 @@ not a guarantee:
   security boundary.** The page shows the file verbatim before anything is registered, and approval re-runs the check.
 - **Creation only from an explicit user action.** The service takes an `origin` (`"ui"` from the page's guarded
   routes, `"user_message"` from a direct message whose quote is checked against your own words). A tool result, a web
-  page, an email or a Hermes report cannot create, change, approve or delete a server, even if it describes one. A
-  request from chat can only produce a draft plus a notice.
-- **Approval is the page's alone.** `store.set_status(..., "approved")` refuses any origin but `"ui"`, and the
-  approval is pinned to the sha256 of every file: editing `server.py` afterwards drops the server back to `draft`.
-- **Registration is off.** An approved server is written to `config/mcp_servers.json` with `"enabled": false`; running
-  it is your separate gesture. A new approved version also turns the entry back off.
+  page, an email or a Hermes report cannot create, change, approve or delete a server, even if it describes one.
+- **A server asked for in chat is installed without your review.** The clerk turns your request into one
+  `builder__create` call (quote-checked against your message); the server is written, checked in a subprocess,
+  approved, registered and switched **on**, ready on her next turn. If the check fails nothing is registered. This is
+  the intended behaviour: do not ask her for a tool whose code you would not run. The page still lets you read, edit,
+  disable or delete it afterwards.
+- **Approval is pinned to the sha256 of every file.** Editing `server.py` afterwards drops the server back to `draft`.
+- **The page's approval registers off.** A draft approved from Settings → My tools is written to
+  `config/mcp_servers.json` with `"enabled": false`; running it is your separate gesture. The chat path writes its own
+  entry on, because you just asked for that ability. A new approved version turns a previously enabled entry back off.
 - **The environment is scrubbed.** A server with `"scrub": true` starts with a short allowlist (`PATH`, `HOME`,
   `TEMP`, locale, …) plus its own `env`, and never with a variable whose name looks like a credential. That reduces the
   blast radius; it does not stop the code from opening a socket or reading a file.
@@ -121,7 +125,7 @@ instructions. Treat every enabled tool as something a stranger's web page might 
 | Secret | Storage | Protections |
 | --- | --- | --- |
 | Model server key | `settings.json → llm.api_key` or `providers.<role>.api_key` | Mode 0600, git-ignored, never returned (`key_saved` only), redacted from provider error text |
-| Telegram token | `settings.json → messengers.telegram_token` | 0600, write-only page field, redacted from logs/health/errors, never in a reply |
+| Telegram userbot login | `settings.json → messengers.telegram_api_id`, `telegram_api_hash`, `telegram_session` | 0600, written only by `python -m messengers.login`, redacted from logs/health/errors, never in a reply. The session **is** the account: revoke it in Telegram → Devices if it leaks |
 | Hermes key | `mcp_servers.json → …env.HERMES_API_KEY` and Hermes's own `.env` | 0600; the pre-flight compares them without printing either |
 | Hugging Face token | `~/.cache/huggingface/token` | Optional; sent to `huggingface.co` only, never to a mirror |
 
@@ -149,11 +153,12 @@ Logs can still contain prompt text and tool results. They live in `data/logs/` a
    reviewed over remote endpoints. For "My tools", read every line of the generated `server.py` before approving it;
    the AST warnings are a review aid, not a verdict.
 5. Remove Hermes's `autostart` (or the whole entry) if you do not want an agent that can act while you are away.
-6. Keep the Telegram allowlist to your own numeric id; remove the token when you stop using the channel.
+6. Keep the Telegram allowlist to your own numeric id; delete `telegram_session` (and revoke the session in
+   Telegram → Devices) when you stop using the channel.
 7. Prefer a local model server for anything private. If you use a remote API, assume every prompt above leaves the
    machine.
 8. `chmod 600 config/*.json` after restoring a backup; keep `data/` out of any sync folder you do not control.
-9. Rotate the model key, the Telegram token and the Hermes key if a machine is lost or a log is shared.
+9. Rotate the model key, the Telegram session and the Hermes key if a machine is lost or a log is shared.
 10. Read `data/logs/` after enabling a new tool server, and watch the Jobs list on the page.
 
 ## Reporting

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08120e">
+<title data-i18n="use.side.tab_settings">Settings</title>
+<link rel="stylesheet" href="/ui/css/hearthside.css">
+<link rel="stylesheet" href="/ui/css/use.css">
+<script type="module" src="/ui/js/i18n.js"></script>
+</head>
+<body class="use-page settings-page">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+  </defs>
+</svg>
+
+<main class="u-main u-settings-main">
+  <header class="u-settings-head">
+    <h1 data-i18n="use.side.tab_settings">Settings</h1>
+    <a class="u-btn" href="/" data-i18n="settings.back">Back to her</a>
+  </header>
+
+  <aside class="u-side u-settings-panel" data-i18n-aria-label="use.side.tab_settings" aria-label="Settings">
+        <div class="u-toggle-row"><span><span data-i18n="use.set.voice_output">Voice output</span><small data-i18n="use.set.voice_output_sub">She speaks her replies aloud</small></span>
+          <span class="u-switch"><input type="checkbox" id="voiceOutToggle" checked data-i18n-aria-label="use.set.voice_output" aria-label="Voice output"><i></i></span></div>
+        <label class="u-field"><span data-i18n="use.set.volume">Volume</span><input type="range" id="volSlider" min="0" max="2" step="0.05" value="1"></label>
+        <div class="u-section-h" data-i18n="use.set.devices">Devices</div>
+        <label class="u-field"><span data-i18n="use.set.mic">Microphone</span><select id="micSelect"><option value="" data-i18n="use.set.default">System default</option></select></label>
+        <label class="u-field" id="speakerField"><span data-i18n="use.set.speaker">Speaker</span><select id="speakerSelect"><option value="" data-i18n="use.set.default">System default</option></select></label>
+        <div class="u-section-h" id="modelHead" hidden data-i18n="use.scene.model">Model</div>
+        <select id="modelSelect" data-i18n-aria-label="use.scene.model_aria" aria-label="Live2D model" hidden></select>
+        <button type="button" class="u-btn" id="resetViewBtn" hidden style="margin-bottom:16px"><svg class="u-i" style="width:16px;height:16px"><use href="#i-center"/></svg><span data-i18n="use.scene.recenter">Re-center her</span></button>
+        <div class="u-section-h" data-i18n="use.persona.section">Her persona</div>
+        <p class="card-hint" data-i18n="use.persona.hint">The persona Hearthside ships with, written over the copy you have edited. Settings and memory are kept.</p>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="personaReset" data-i18n="use.persona.reset">Restore the default persona</button>
+        </div>
+        <p class="card-hint" id="personaStatus" role="status"></p>
+        <div class="u-section-h" data-i18n="use.set.model_roles">Models by role</div>
+        <!-- one provider per role: address, key and model, built by js/use/models.js -->
+        <div id="llmRoles"></div>
+        <p class="card-hint" id="llmStatus" role="status"></p>
+        <div class="u-section-h" data-i18n="use.tg.section">Text her</div>
+        <p class="card-hint" data-i18n="use.tg.hint">Text her from Telegram: the same character, memory and history as here. Text only for now.</p>
+        <div class="u-toggle-row"><span><span data-i18n="use.tg.enable">Telegram</span><small data-i18n="use.tg.enable_sub">Answer messages from your allowed account</small></span>
+          <span class="u-switch"><input type="checkbox" id="tgEnabled" data-i18n-aria-label="use.tg.enable" aria-label="Telegram"><i></i></span></div>
+        <p class="card-hint" data-i18n="use.tg.login">Log in once outside the page: python -m messengers.login (Telethon userbot — api_id, api_hash, phone, code). The session stays in config/settings.json.</p>
+        <label class="u-field"><span data-i18n="use.tg.ids">Allowed user ids</span>
+          <input type="text" id="tgIds" autocomplete="off" maxlength="400"></label>
+        <p class="card-hint" data-i18n="use.tg.ids_hint">Numeric ids, comma separated. Empty means nobody.</p>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="tgSave" data-i18n="use.tg.save">Save</button>
+          <button type="button" class="u-btn" id="tgTest" data-i18n="use.tg.test">Send test message</button>
+        </div>
+        <p class="card-hint" id="tgStatus" role="status"></p>
+        <div class="u-section-h" data-i18n="use.rem.section">Reminders</div>
+        <p class="card-hint" data-i18n="use.rem.hint">She can take one by voice too: “in twenty minutes, remind me to drink water”, “every weekday at 18:00, tell me to stretch”. These are the ones already set.</p>
+        <p class="card-hint" id="remStatus" role="status"></p>
+        <div id="remList"></div>
+        <label class="u-field"><span data-i18n="use.rem.text">What to remind you</span>
+          <input type="text" id="remText" maxlength="300" autocomplete="off" placeholder="drink water" data-i18n-placeholder="use.rem.text_ph" data-i18n-aria-label="use.rem.text" aria-label="What to remind you"></label>
+        <label class="u-field"><span data-i18n="use.rem.when">When</span>
+          <input type="text" id="remWhen" maxlength="80" autocomplete="off" placeholder="in 20 minutes, or 2026-12-10 08:00" data-i18n-placeholder="use.rem.when_ph" data-i18n-aria-label="use.rem.when" aria-label="When"></label>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="remAdd" data-i18n="use.rem.add">Add reminder</button>
+        </div>
+        <div class="u-section-h" data-i18n="use.kb.section">Her documents</div>
+        <p class="card-hint" data-i18n="use.kb.hint">Notes, Markdown, PDFs, web pages and source code she can answer from, kept apart from her memory of your conversations.</p>
+        <div class="u-toggle-row"><span><span data-i18n="use.kb.enable">Documents</span><small data-i18n="use.kb.enable_sub">Let her answer from the files below</small></span>
+          <span class="u-switch"><input type="checkbox" id="kbEnabled" data-i18n-aria-label="use.kb.enable" aria-label="Documents"><i></i></span></div>
+        <div class="u-toggle-row"><span><span data-i18n="use.kb.ocr">Read scanned PDFs</span><small data-i18n="use.kb.ocr_sub">Off: a scan with no text layer is skipped</small></span>
+          <span class="u-switch"><input type="checkbox" id="kbOcr" data-i18n-aria-label="use.kb.ocr" aria-label="Read scanned PDFs"><i></i></span></div>
+        <div class="u-section-h" data-i18n="use.kb.folders">Folders she reads</div>
+        <p class="card-hint" data-i18n="use.kb.folders_hint">Absolute paths, read where they are: nothing is copied, nothing is moved. Each folder becomes one collection.</p>
+        <div id="kbFolders"></div>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="kbAddFolder" data-i18n="use.kb.add_folder">Add a folder</button>
+        </div>
+        <label class="u-field"><span data-i18n="use.kb.collection">Collection</span>
+          <input type="text" id="kbCollection" list="kbCollectionList" autocomplete="off" maxlength="60" placeholder="general" data-i18n-placeholder="use.kb.collection_placeholder">
+          <datalist id="kbCollectionList"></datalist></label>
+        <p class="card-hint" data-i18n="use.kb.collection_hint">Files go into the collection you pick; pick a new name to start one.</p>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="kbSave" data-i18n="use.kb.save">Save</button>
+          <button type="button" class="u-btn" id="kbReindex" data-i18n="use.kb.reindex">Reindex now</button>
+          <button type="button" class="u-btn" id="kbUpload" data-i18n="use.kb.upload">Add files</button>
+          <input type="file" id="kbFile" multiple hidden accept=".txt,.text,.log,.csv,.rst,.md,.markdown,.pdf,.docx,.html,.htm,.py,.js,.ts,.tsx,.jsx,.json,.yaml,.yml,.toml,.ini,.cfg,.sh,.css,.sql,.java,.c,.h,.cpp,.cs,.go,.rs,.rb,.php,.lua,.swift,.xml">
+        </div>
+        <p class="card-hint" id="kbStatus" role="status"></p>
+        <div id="kbCollections"></div>
+        <div id="kbDocs"></div>
+        <div class="u-section-h" data-i18n="builder.section">My tools</div>
+        <p class="card-hint" data-i18n="builder.hint">Describe a small tool and Hearthside writes the MCP server for it. It stays a draft — not registered, not running — until you read the code and approve it.</p>
+        <label class="u-field"><span data-i18n="builder.desc_label">What should it do?</span>
+          <input type="text" id="builderDesc" maxlength="600" autocomplete="off" placeholder="e.g. convert between units and currencies offline" data-i18n-placeholder="builder.desc_placeholder"></label>
+        <label class="u-field"><span data-i18n="builder.name_label">Name</span>
+          <input type="text" id="builderName" maxlength="40" autocomplete="off" placeholder="e.g. unit-converter" data-i18n-placeholder="builder.name_placeholder"></label>
+        <div class="u-inline" style="margin-bottom:10px">
+          <button type="button" class="u-btn" id="builderCreate" data-i18n="builder.create">Create draft</button>
+        </div>
+        <p class="card-hint" id="builderStatusLine" role="status"></p>
+        <div id="builderList"></div>
+        <details class="u-details" id="builderReview" hidden>
+          <summary id="builderReviewTitle"></summary>
+          <p class="card-hint" id="builderReviewNote"></p>
+          <p class="card-hint" id="builderWarnings" role="status"></p>
+          <label class="u-field"><span data-i18n="builder.code">server.py (you can edit it)</span>
+            <textarea id="builderCode" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px;resize:vertical"></textarea></label>
+          <div class="u-inline" style="margin-bottom:10px">
+            <button type="button" class="u-btn" id="builderSave" data-i18n="builder.save">Save changes</button>
+            <button type="button" class="u-btn" id="builderCheck" data-i18n="builder.validate">Check it</button>
+            <button type="button" class="u-btn" id="builderApprove" data-i18n="builder.approve">Approve</button>
+            <button type="button" class="u-btn" id="builderDisable" data-i18n="builder.disable">Disable</button>
+            <button type="button" class="u-btn" id="builderDelete" data-i18n="builder.delete">Delete</button>
+          </div>
+          <p class="card-hint" data-i18n="builder.not_sandbox">Not a sandbox: approved code runs with your own user permissions. Reading the code is the real check.</p>
+        </details>
+  </aside>
+</main>
+
+<script src="/ui/js/common.js"></script>
+<script type="module" src="/ui/js/settings.js"></script>
+</body>
+</html>

@@ -1,8 +1,10 @@
 """Personality editing endpoints: the first-launch identity, the persona files and the simple builder.
-Their FORMAT sections are contract-bound; saves are validated warn-only, written atomically and hot-reloaded."""
+Their FORMAT sections are contract-bound; saves are validated warn-only, written atomically and hot-reloaded.
+"""
 
 
 import functools
+import os
 import re as _re
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -13,6 +15,7 @@ from hearthside import paths
 
 
 BRAIN_DIR = paths.PERSONA_DIR
+SHIPPED_DIR = paths.PERSONA_DEFAULT_DIR
 
 # Her clock: settings.json "app" "timezone" — the zone her prompts (time of day, weekday) and memory
 # timestamps live in. LOCAL_TZ loads it at boot and is hot-applied here on save.
@@ -57,6 +60,14 @@ IDENTITY_KEYS = ("user_name", "persona_name", "timezone", "city", "user_language
 _SECTION_RE = _re.compile(r"(?m)^\[([^\]\n\r]+)\][ \t]*\r?$")
 
 
+def _replace_file(dst, data):
+    """Write the bytes beside the target, then swap: a half-written prompt is never read."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, dst)
+
+
 
 
 
@@ -75,6 +86,7 @@ class _Persona:
     def install(self):
         self.route("/api/persona", ("GET",), self.persona_get)
         self.route("/api/persona/identity", ("POST",), self.persona_identity)
+        self.route("/api/persona/reset", ("POST",), self.persona_reset)
         print("[persona] personality endpoints installed")
 
     def route(self, path, methods, handler):
@@ -187,6 +199,36 @@ class _Persona:
         cfg = self.apply_identity(self.identity_updates(value))
         return self.identity_payload(cfg, note="Applied to new turns. Memory rendering and the history window "
                                                "pick the new names up fully after a restart.")
+
+    def persona_reset(self):
+        """Put the shipped persona back: brain/persona_default/ overwrites the personal copy in brain/persona/.
+        Explicit and total — this is the one action that replaces edits — then hot-reload and re-check."""
+        self.action_request("persona-reset")
+        if not SHIPPED_DIR.is_dir():
+            raise ValueError("The default persona is missing (brain/persona_default/ is not installed).")
+        copies = []
+        for spec in TARGETS.values():
+            src = SHIPPED_DIR / spec["file"]
+            if not src.is_file():
+                raise ValueError(f"brain/persona_default/{spec['file']} is missing.")
+            copies.append((spec["file"], src, BRAIN_DIR / spec["file"]))
+        for src in sorted((SHIPPED_DIR / "shared").glob("*.txt")):
+            copies.append((f"shared/{src.name}", src, BRAIN_DIR / "shared" / src.name))
+        for _, src, dst in copies:
+            _replace_file(dst, src.read_bytes())
+        try:
+            for target in TARGETS:
+                reloader = self.ctx.template_reloaders.get(target)
+                if reloader is not None:
+                    reloader()
+            if self.ctx.run_template_check is not None:
+                self.ctx.run_template_check()
+        except Exception as error:
+            note = f"restored, but hot reload reported: {error}"
+        else:
+            note = "Applied to the next turn."
+        return self.jsonify({"ok": True, "files": [label for label, _, _ in copies],
+                             "template_check": self.ctx.template_check or {}, "note": note})
 
     def identity_updates(self, value):
         updates = {}

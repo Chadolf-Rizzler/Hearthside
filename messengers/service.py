@@ -46,7 +46,7 @@ class MessengerService:
         """Start, keep or stop the channel, following the config file (allowlist and token changes apply live)."""
         doc = self.settings()
         port = (doc.get("telegram") or {}).get("port")
-        sig = (config.channel_enabled(doc), doc.get("token") or "", port)
+        sig = (config.channel_enabled(doc), str((doc.get("credentials") or {}).get("session") or ""), port)
         if sig == self._sig:
             return
         self._quit()
@@ -64,7 +64,7 @@ class MessengerService:
             channel.start(stop)
         except Exception as error:
             self.log(f"[messengers] {channel.name} stopped: {type(error).__name__}: "
-                     f"{config.redact(error, self.settings().get('token'))}", flush=True)
+                     f"{config.redact(error, (self.settings().get('credentials') or {}).get('session'))}", flush=True)
 
     def _quit(self):
         stop, channel, thread = self._stop, self.channel, self._thread
@@ -89,7 +89,7 @@ class MessengerService:
             "name": "telegram", "connected": False, "username": "", "last_error": "", "allowed": 0}
         return {"ok": True, "enabled": bool(doc.get("enabled")), "running": self.channel is not None,
                 "configured": config.channel_enabled(doc), "channels": {"telegram": channel},
-                "token_set": bool(doc.get("token"))}
+                "session_set": config.credentials_complete(doc)}
 
     def light(self):
         """The console row: an actionable sentence whenever it is not simply connected."""
@@ -97,8 +97,8 @@ class MessengerService:
         telegram = doc.get("telegram") or {}
         if not doc.get("enabled") or not telegram.get("enabled"):
             return {"level": "warn", "detail": "off (Text her is disabled)"}
-        if not doc.get("token"):
-            return {"level": "err", "detail": "no bot token saved — Settings → Text her, or config/settings.json"}
+        if not config.credentials_complete(doc):
+            return {"level": "err", "detail": "no userbot login saved — run python -m messengers.login"}
         if not telegram.get("allowed_user_ids"):
             return {"level": "err", "detail": "no allowed user id: nobody can message her yet"}
         channel = self.status()["channels"]["telegram"]

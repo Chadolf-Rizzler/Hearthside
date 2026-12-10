@@ -31,6 +31,9 @@
         <label class="hs-lang" data-i18n-title="nav.lang.label" title="Interface language">
           <select id="navLang" data-i18n-aria-label="nav.lang.label" aria-label="Interface language"></select>
         </label>
+        <a class="hs-settings" href="/settings" data-i18n-title="use.side.tab_settings" data-i18n-aria-label="use.side.tab_settings" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>
+        </a>
         <button type="button" class="hs-health" id="navHealth" aria-haspopup="true" aria-expanded="false" data-i18n-title="common.health.title" title="System health">
           <span class="light" id="navHealthLight"></span><span class="label" id="navHealthLabel" data-i18n="common.checking">Checking…</span>
         </button>

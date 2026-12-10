@@ -61,7 +61,8 @@ mirror named by `HF_ENDPOINT`.
 | Fish Speech engine | Voice server | Git checkout of `fishaudio/fish-speech` at tag `v1.5.0` (commit `7902e408…`) in `vendor/tts-engine/fish-speech`. |
 | ffmpeg static build | Opus output | Linux x86_64 only, from BtbN's `gpl` builds (rolling release, checked against GitHub's SHA-256). Other systems: install ffmpeg yourself. |
 
-Nothing is downloaded into `data/`. See the gap about the voice pack and the Live2D model below.
+Nothing is downloaded into `data/`. The setup creates `data/rag/` (her documents) and `config/messengers.json` from
+`config/messengers.example.json` (Telegram, off) — see "Her documents and her channels" below.
 
 ## 3. First start
 
@@ -123,7 +124,20 @@ Both are intended to work; Linux is the tested path. Concretely:
 - **Untested:** process and port-owner detection now goes through `psutil` on macOS too, but has not been run on a
   real Mac here.
 
-## 6. The voice pack and the Live2D model
+## 6. Her documents and her channels
+
+The documents are not moved into the project: Settings → Her documents names the folders to read, absolute paths
+such as `/home/you/Documents`, and they are indexed where they are (each folder is one collection). Files you add
+from the page go to `data/rag/inbox/`, next to the index. The setup only makes `data/rag/` and its `README.txt`; the
+switch ships off, and nothing is sent to a remote model server unless you turn that on too.
+
+The Telegram channel ships as `config/messengers.json` (created from its example, off; an existing file is never
+overwritten). It runs as a Telethon **userbot**: create an application at my.telegram.org, run
+`python -m messengers.login` once (it writes the api_id, api_hash and session to `settings.json`, mode 0600), then add
+your numeric user id and switch it on in Settings → Text her. The page only learns whether a login is saved. Switching
+the channel on or off takes effect on the next start of the stack.
+
+## 7. The voice pack and the Live2D model
 
 The setup installs the *engine* and creates `data/voice/` and `data/model/`, each with a `README.txt`; it installs no
 voice and no face (both are licensed, so none is downloaded or shipped). Until you add files, `hearthside check`
@@ -161,7 +175,7 @@ The model3.json names its textures, motions, physics and pose files relative to 
 subfolders) at the paths it declares. The stage and `./hearthside.sh check` say where to put the files when none is
 found.
 
-## 7. Upgrading
+## 8. Upgrading
 
 ```bash
 git pull
@@ -171,10 +185,14 @@ python -m scripts.install              # install what changed (requirements are 
 ```
 
 The setup never overwrites `config/settings.json`; it only creates it when missing and validates the interpreters it
-names. It does rewrite `config/mcp_servers.json`'s `hermes` entry when Hermes is configured (the key, and its autostart
+names. It creates `config/messengers.json` from its example when that file is missing, and never touches an existing
+one. It does rewrite `config/mcp_servers.json`'s `hermes` entry when Hermes is configured (the key, and its autostart
 path) — review that file after an upgrade if you edited it by hand.
 
-## 8. Backing up and restoring
+An older install that never ran the setup since the knowledge base and Telegram arrived gets `data/rag/` and
+`config/messengers.json` from one `python -m scripts.install` (the page still adds the files and the token).
+
+## 9. Backing up and restoring
 
 Back up:
 
@@ -198,7 +216,7 @@ old profile rather than mixing vectors — restore that file together with the p
 Keep the permissions: `config/settings.json`, `config/mcp_servers.json` and `config/messengers.json` are written 0600.
 On a shared machine, `chmod 600 config/*.json` after restoring.
 
-## 9. Removing
+## 10. Removing
 
 Stop the stack (`./hearthside.sh stop`), then delete `envs/`, `vendor/`, `downloads/`, `data/` and the JSON files in
 `config/` you no longer want. Nothing is registered with the system; there is no service, no registry key and no

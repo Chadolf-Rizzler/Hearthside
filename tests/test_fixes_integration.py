@@ -23,7 +23,6 @@ from contract import emotions
 from hearthside import config as her_config
 from hearthside import console
 from messengers.brain import BrainLink
-from messengers.telegram import api as telegram_api
 from tests.test_messengers import channel
 from tests.test_turn_channels import DEEP, SURFACE, FakeCtx, FakeSocket
 
@@ -160,7 +159,6 @@ def brain(monkeypatch, tmp_path):
     monkeypatch.setattr(live, "socketio", socket)
     ctx = FakeCtx(None)
     ctx.user_language = "en"
-    ctx.reply_language = "follow"
     ctx.tools_after_turn = None
     ctx.notify_proactive = None
     monkeypatch.setattr(live, "ctx", ctx)
@@ -189,15 +187,6 @@ def test_a_french_reminder_stays_french(brain):
     assert turn["reply_lang"] == "fr" and turn["reply_lang_reason"] == "setting", turn
     line = emotions.language_line(turn["reply_lang"], turn["reply_lang_reason"])
     assert "French" in line and "English" not in line.split("[Language]")[1].split(",")[0]
-
-
-def test_fixed_mode_ignores_the_message_language(brain):
-    socket, ctx = brain
-    ctx.user_language = "en"
-    ctx.reply_language = "fixed"
-    brain_turn._start_message_gen("sid-telegram", "ありがとう", "", "fixture", "fixture",
-                                  channel="telegram", voice=False)
-    assert live.CONVERSATION_HISTORY[-1]["reply_lang"] == "en"
 
 
 # ── Step 2.5: a cancelled turn leaves no channel or voice behind ──
@@ -230,13 +219,6 @@ def test_relative_settings_paths_resolve_from_any_cwd(tmp_path, monkeypatch):
     absolute = tmp_path / "python"
     absolute.write_text("", encoding="utf-8")
     assert console.resolve(str(absolute)) == absolute
-
-
-def test_the_telegram_api_base_can_point_at_a_local_server(monkeypatch):
-    monkeypatch.delenv(telegram_api.BASE_ENV, raising=False)
-    assert telegram_api.base_url() == "https://api.telegram.org"
-    monkeypatch.setenv(telegram_api.BASE_ENV, "http://127.0.0.1:8081/")
-    assert telegram_api.base_url() == "http://127.0.0.1:8081"
 
 
 def test_the_avatar_registry_reads_a_relative_model_folder_from_any_cwd(tmp_path, monkeypatch):

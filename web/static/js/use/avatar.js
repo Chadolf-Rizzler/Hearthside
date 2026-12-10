@@ -80,18 +80,14 @@ export function resetEmote() {                  // a new turn, a barge-in, the e
       }
       return;
     }
-    const select = $("modelSelect");
-    select.hidden = shared.avatar.models.length < 2;
-    $("resetViewBtn").hidden = false;
-    $("modelHead").hidden = false;
-    select.replaceChildren(... shared.avatar.models.map((m) =>
-      el("option", { value: m.id, text: m.name, selected: m.id === shared.avatar.currentId ? "" : null })));
-    select.addEventListener("change", async () => {
-      toast(t("use.avatar.loading_model", { model: select.value }));
-      const ok = await shared.avatar.switchModel(select.value);
-      toast(t(ok ? "use.avatar.model_ready" : "use.avatar.model_failed"), !ok);
-    });
-    $("resetViewBtn").addEventListener("click", () => shared.avatar.resetView());
   }
   initAvatar();
-  $("volSlider").addEventListener("input", () => shared.avatar.setVolume($("volSlider").value));
+
+  // The volume is saved by the Settings page: her page applies it when her audio starts, and live when it changes
+  // there while she is talking.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== "hearthside-outputGain") return;
+    let gain = 1;
+    try { gain = localStorage.getItem("hearthside-outputGain") || "1"; } catch (_) {}
+    shared.avatar.setVolume(gain);
+  });

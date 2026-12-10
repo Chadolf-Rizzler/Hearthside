@@ -21,7 +21,7 @@ configures ruff (line length 130, target Python 3.11, pyflakes rules `F`, exclud
 | `voice/` | Gateway-side speech pipeline (VAD, ASR, sentence splitting, TTS client) and `voice/voice_server/` (Fish Speech) |
 | `web/` | FastAPI gateway, page routes, avatar endpoints, status proxies, origin guard |
 | `web/static/` | The page, its JS modules (`js/use/`), CSS, the i18n dictionaries, the vendored Live2D/pixi runtimes |
-| `brain/persona/` | `deep.txt`, `surface.txt`, `thinking.txt` and `shared/*.txt` fragments |
+| `brain/persona_default/` | `deep.txt`, `surface.txt`, `thinking.txt` and `shared/*.txt` fragments: the default persona, copied by the setup into `brain/persona/` (the personal copy, git-ignored) |
 | `scripts/` | `install.py` (app) and `install_voice.py` (voice server) |
 | `tests/` | pytest suite, `check_i18n.py`, `smoke.py`, `browser/` (Playwright, Node) |
 | `config/` | The example files; the real JSON files are git-ignored |
@@ -36,7 +36,7 @@ in `requirements.txt`):
 python -m pytest tests -q --ignore=tests/browser
 ruff check .
 python tests/check_i18n.py
-python -m contract --check-templates brain/persona
+python -m contract --check-templates brain/persona_default
 python tests/smoke.py
 python scripts/check_repo_hygiene.py
 ```
@@ -129,18 +129,25 @@ so no other file needs editing.
 
 ## Adding or editing a persona
 
-`brain/persona/deep.txt`, `surface.txt` and `thinking.txt` are the prompt templates. They use `{placeholders}` from the
+`brain/persona_default/deep.txt`, `surface.txt` and `thinking.txt` are the prompt templates that ship, with their
+fragments in `brain/persona_default/shared/`. `python -m scripts.install` copies them into `brain/persona/` and never
+overwrites a file that is already there: `brain/persona/` is the personal copy, git-ignored, and it is what the brain
+reads (the page's persona editor writes there too). To change what a fresh install gets, edit
+`brain/persona_default/`. The Settings page's **Her persona → Restore the default persona** button copies the shipped
+files back over `brain/persona/`, hot-reloads the prompts and re-runs the contract check.
+
+They use `{placeholders}` from the
 contract: `{current_time}`, `{conversation_history}`, `{memories_block}`, `{pending_mind}`, `{blurt_block}`,
 `{say_marker}`, `{deep_instruction}`, `{language_line}` for the deep; `{detected_lang}` for the surface;
 `{thinking_history}` and `{deep_request}` for the reflection; and `{user_name}`, `{persona_name}`, `{city}` anywhere.
 They must also contain the five emotion vocabulary lines (`polite: …`, `casual: …`, …), the nine sound-effect names and
 the deep format example.
 
-Shared fragments live in `brain/persona/shared/*.txt` and are injected with `{shared_<name>}` (preserving the
+Shared fragments live in `brain/persona_default/shared/*.txt` and are injected with `{shared_<name>}` (preserving the
 placeholder line's indentation). After editing:
 
 ```bash
-python -m contract --check-templates brain/persona
+python -m contract --check-templates brain/persona_default
 ```
 
 The brain also runs this check at boot and reports the result in `/api/status` (`template_check`); it never refuses

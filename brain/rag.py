@@ -35,8 +35,9 @@ def register_knowledge(ctx):
     _install_routes(ctx, service)
     if doc.get("enabled"):
         service.start()
+    folders = ", ".join(str(path) for path in service.roots())
     print(f"[knowledge] documents {'on' if doc.get('enabled') else 'off'} "
-          f"({service.status()['documents']} indexed, folder {service.folder()})")
+          f"({service.status()['documents']} indexed, index {service.index_dir()}, folders {folders})")
     return service
 
 
@@ -120,21 +121,6 @@ def _query(ctx, turn_id, text, entry) -> str:
     return str(text or (entry or {}).get("inject_cue") or (entry or {}).get("open_cue") or "")
 
 
-# Documents exist but were withheld from a remote model server: she must not behave as if the base were empty.
-WITHHELD_NOTE = ("[Documents] I keep {count} document(s) for him here, but they are not shared with this remote "
-                 "model server, so I cannot read them. I tell him honestly that I cannot see his documents in this "
-                 "setup, and that he can allow excerpts in Settings → Her documents. I never guess what they say.")
-
-
-def _withheld_note(service) -> str:
-    """The visible hint for the withheld case, or "" when nothing is indexed."""
-    try:
-        count = int((service.status() or {}).get("documents") or 0)
-    except Exception:
-        count = 0
-    return WITHHELD_NOTE.format(count=count) if count > 0 else ""
-
-
 def _prepare(ctx, service, turn_id, text, entry):
     """{"deep": text, "surface": text} for this turn, or None (disabled, not relevant, or nothing to say)."""
     doc = kb_config.current(ctx.root)
@@ -143,9 +129,6 @@ def _prepare(ctx, service, turn_id, text, entry):
     query = _query(ctx, turn_id, text, entry)
     if not query.strip() or not service.gate(query):
         return None
-    if kb_config.remote_llm(ctx.root) and not doc.get("send_to_remote_llm"):
-        note = _withheld_note(service)
-        return {"deep": note, "surface": note} if note else None
     vector = None
     embed = getattr(ctx, "embed", None)
     if callable(embed):
@@ -236,8 +219,6 @@ def embedder_health(ctx, url=None):
 def _status(ctx, service):
     doc = kb_config.current(ctx.root)
     return {"ok": True, "config": doc, "enabled": bool(doc.get("enabled")),
-            "remote_llm": kb_config.remote_llm(ctx.root),
-            "excerpts_allowed": bool(doc.get("send_to_remote_llm")) or not kb_config.remote_llm(ctx.root),
             "status": service.status(), "documents": service.documents(),
             "ocr": {"available": knowledge_ocr.available(), "missing": knowledge_ocr.missing()},
             "embedder": embedder_health(ctx)}
@@ -304,8 +285,12 @@ def _install_routes(ctx, service):
             document = value.get("document")
             if not isinstance(document, str) or not document.strip():
                 raise ValueError("Send {document: \"<id>\"} with the document to delete.")
-            if not service.delete(document.strip()):
+            outcome = service.delete(document.strip())
+            if outcome == "unknown":
                 raise ValueError("Unknown document.")
+            if outcome == "external":
+                raise ValueError("This document lives in one of your own folders: Hearthside never deletes "
+                                 "your files. Remove it there, or switch its collection off.")
             return jsonify(_status(ctx, service))
         except PermissionError as error:
             return jsonify({"ok": False, "error": str(error)}), 403

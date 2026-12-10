@@ -98,7 +98,6 @@ def _configure(wiring):
     ctx.user_name=cfg.get('user_name','User') or 'User'
     ctx.city=str(cfg.get('city','') or '').strip()   # {city} in her prompts (config/settings.json → app)
     ctx.user_language=config.user_language(cfg)  # config/settings.json → app "Language you speak"
-    ctx.reply_language=config.reply_language(cfg)  # config/settings.json → app "reply_language" (follow|fixed)
     ctx.history_gap_minutes=int(cfg.get('history_gap_minutes',20))
     # a speculative turn's deep waits for the speech server's commit (brain/turn.py's _await_commit).
     ctx.deep_waits_for_commit=bool(cfg.get('deep_waits_for_commit',True))

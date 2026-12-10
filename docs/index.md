@@ -14,10 +14,10 @@ Start with the [README](../README.md) for what Hearthside is and the quick start
 | [MESSENGERS.md](MESSENGERS.md) | set up, use and fix Text her (Telegram) |
 | [SCHEDULER.md](SCHEDULER.md) | set, list, cancel and snooze reminders, and understand when they fire |
 | [RAG.md](RAG.md) | give her documents (notes, PDFs, pages) and ask her questions about them |
-| [MCP_BUILDER.md](MCP_BUILDER.md) | describe a small tool, review the MCP server she writes, approve it |
+| [MCP_BUILDER.md](MCP_BUILDER.md) | ask for a small tool; she writes, checks and installs the MCP server (or review it on the page) |
 | [LANGUAGES.md](LANGUAGES.md) | see which languages exist, what a legacy `zh` setting does, add one |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | run the checks, add a language, a persona, a tool server or a channel |
-| [CONTRIBUTING.md](../CONTRIBUTING.md) | send a change that fits the project's rules |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | send a change that fits the project's rules |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | see what is broken, limited or unverified today |
 
 ## By task

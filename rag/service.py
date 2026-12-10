@@ -45,6 +45,7 @@ class KnowledgeService:
         self.searcher = Searcher([])
         self._searchers = {}      # disabled-collections set → filtered searcher, built on demand
         self._store = None
+        self._key = None
         self._reload()
 
     # ── config and the folder
@@ -57,16 +58,26 @@ class KnowledgeService:
     def enabled(self) -> bool:
         return bool(self.settings().get("enabled"))
 
-    def folder(self) -> Path:
-        return kb_config.folder_path(self.root, self.settings())
+    def roots(self) -> list:
+        """The folders she reads in place, plus her own upload inbox."""
+        return kb_config.root_paths(self.root, self.settings())
+
+    def index_dir(self) -> Path:
+        return kb_config.index_dir(self.root, self.settings())
+
+    def _store_key(self, settings=None):
+        roots = kb_config.root_paths(self.root, settings) if settings is not None else self.roots()
+        return (tuple(str(root) for root in roots), str(kb_config.index_dir(self.root, settings)))
 
     def _reload(self):
-        """Point at the configured folder (a changed folder is a different store) and load its index."""
-        folder = self.folder()
+        """Point at the configured folders (a change there is a different store) and load its index."""
+        settings = self.settings()
+        key = self._store_key(settings)
         with self.lock:
-            if self._store is None or self._store.folder != folder:
-                self._store = KnowledgeStore(folder, self.settings())
-            self._store.settings = self.settings()
+            if self._store is None or self._key != key:
+                self._store = KnowledgeStore(list(key[0]), Path(key[1]), settings)
+                self._key = key
+            self._store.settings = settings
             state, vectors = self._store.read()
             self._install(state, vectors)
 
@@ -104,10 +115,11 @@ class KnowledgeService:
             self.indexing = True
         try:
             settings = self.settings()
-            folder = kb_config.folder_path(self.root, settings)
+            key = self._store_key(settings)
             with self.lock:
-                if self._store is None or self._store.folder != folder:
-                    self._store = KnowledgeStore(folder, settings)
+                if self._store is None or self._key != key:
+                    self._store = KnowledgeStore(list(key[0]), Path(key[1]), settings)
+                    self._key = key
                 self._store.settings = settings
                 store = self._store
             store.ensure()
@@ -186,8 +198,10 @@ class KnowledgeService:
     def documents(self):
         with self.lock:
             documents = list(self.state["documents"])
+            store = self._store
         return sorted(({"id": row.get("id"), "name": row.get("name"), "path": row.get("path"),
-                        "collection": extract.collection_of(row.get("path")),
+                        "collection": _collection_of(row),
+                        "removable": bool(store and store.is_inbox_path(row.get("path"))),
                         "kind": row.get("kind"), "size": row.get("size"), "chunks": row.get("chunks"),
                         "indexed_at": row.get("indexed_at"), "warnings": row.get("warnings") or []}
                        for row in documents), key=lambda row: str(row.get("path") or ""))
@@ -203,22 +217,29 @@ class KnowledgeService:
             store = self._store
         return store.add_upload(name, data, collection)
 
-    def delete(self, document_id) -> bool:
-        """Delete one document's file and drop its chunks now, without waiting for the next scan."""
+    def delete(self, document_id) -> str:
+        """Drop one document's chunks now, without waiting for the next scan.
+
+        "unknown" when it is not indexed, "external" when it lives in one of her own folders: Hearthside never
+deletes a file it did not write. "deleted" only for an upload.
+        """
         with self.lock:
             if self._store is None:
-                return False
+                return "unknown"
             store = self._store
-        removed = store.delete(document_id)
-        if removed is None:
-            return False
+        row = store.document(document_id)
+        if row is None:
+            return "unknown"
+        if not store.is_inbox_path(row.get("path")):
+            return "external"
+        store.delete_file(row.get("path"))
         with self.lock:
             state = store.delete_document(self.state, document_id)
             old_vectors = self.vectors
         table = _subset(old_vectors, [chunk["id"] for chunk in state["chunks"]])
         store.write(state, table)
         self._install(state, table)
-        return True
+        return "deleted"
 
     # ── the page's view
     def status(self) -> dict:
@@ -235,17 +256,21 @@ class KnowledgeService:
         failed = [row for row in rows if row.get("warnings")]
         counts = {}
         for row in rows:
-            name = extract.collection_of(row.get("path"))
+            name = _collection_of(row)
             counts[name] = counts.get(name, 0) + 1
         for name in disabled:
             counts.setdefault(name, 0)
         collections = [{"name": name, "enabled": name not in disabled, "documents": counts[name]}
                        for name in sorted(counts, key=lambda item: (item != extract.GENERAL, item.lower()))]
+        roots = self.roots()
         return {"documents": documents, "chunks": chunks, "indexed_at": indexed_at,
                 "indexing": indexing, "last_error": last_error, "last_summary": last_summary,
                 "embedding_errors": len(failed), "last_embed_error": embed_error,
                 "collections": collections,
-                "folder": str(kb_config.folder_path(self.root, settings)),
+                "folders": [str(path) for path in roots],
+                "index_dir": str(self.index_dir()),
+                "missing_folders": [str(path) for path in kb_config.named_paths(self.root, settings)
+                                    if not path.is_dir()],
                 "top_k": settings["top_k"], "min_score": settings["min_score"],
                 "budget_chars": settings["budget_chars"],
                 "surface_budget_chars": settings["surface_budget_chars"]}
@@ -255,3 +280,8 @@ def _subset(vectors, ids):
     if vectors is None:
         return VectorTable.empty()
     return VectorTable.join(ids, vectors)
+
+
+def _collection_of(row) -> str:
+    """A document's collection: the one recorded now, else the inbox rule an older index implies."""
+    return str(row.get("collection") or extract.collection_of(row.get("path")) or extract.GENERAL)

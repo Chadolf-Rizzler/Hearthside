@@ -18,7 +18,7 @@ from collections import Counter
 
 from memory.base import tokenize
 
-from .extract import collection_of
+from .extract import GENERAL, collection_of
 
 BLOCK_OPEN = "[Reference documents]"
 BLOCK_CLOSE = "[/Reference documents]"
@@ -67,6 +67,11 @@ def language_of(text) -> str:
     return best if scores[best] >= 2 else ""
 
 
+def _collection_of(chunk) -> str:
+    """The chunk's collection: the one recorded at index time, else the inbox rule of an older index."""
+    return str(chunk.get("collection") or collection_of(chunk.get("path")) or GENERAL)
+
+
 def _search_text(chunk) -> str:
     section = str(chunk.get("section") or "")
     return (section + "\n" + str(chunk.get("text") or "")).strip()
@@ -83,7 +88,7 @@ class Searcher:
         self.disabled = frozenset(str(name) for name in disabled or ())
         self.chunks = [chunk for chunk in chunks or []
                        if isinstance(chunk, dict) and chunk.get("id") and chunk.get("text")
-                       and collection_of(chunk.get("path")) not in self.disabled]
+                       and _collection_of(chunk) not in self.disabled]
         self.vectors = vectors if vectors is not None and len(vectors) else None
         self.by_id = {chunk["id"]: chunk for chunk in self.chunks}
         self.counts = []

@@ -41,7 +41,7 @@ def _status():
     view = messenger_config.public(doc)
     service, error = _call("GET", "/status")
     return {"ok": True, "enabled": view["enabled"], "telegram": view["telegram"],
-            "token_set": view["token_set"],
+            "session_set": view["session_set"],
             "service": service or {"ok": False, "running": False, "error": error}}
 
 
@@ -97,8 +97,7 @@ def register_messengers(ctx):
             doc = value.get("config")
             if not isinstance(doc, dict):
                 raise ValueError("Send {config: {...}} with the messengers document.")
-            token = value.get("token") if isinstance(value.get("token"), str) else None
-            messenger_config.save(doc, token)
+            messenger_config.save(doc)
             return jsonify(_status())
         except PermissionError as error:
             return jsonify({"ok": False, "error": str(error)}), 403
@@ -120,4 +119,4 @@ def register_messengers(ctx):
         except ValueError as error:
             return jsonify({"ok": False, "error": str(error)}), 400
 
-    print("[messengers] Text her routes installed (Telegram; the token lives in settings.json, never in a reply)")
+    print("[messengers] Text her routes installed (Telegram userbot; the login lives in settings.json, never in a reply)")

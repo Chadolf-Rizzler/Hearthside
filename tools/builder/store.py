@@ -2,8 +2,9 @@
 file's sha256, and the rule that only an explicit user action may create, change, approve or delete one.
 
 A server is a DRAFT the moment its code exists: not registered, not running. Approval is a manifest status tied to
-the hash of every file, so any later edit drops it back to draft. Registration (config/mcp_servers.json, entry
-"enabled": false) happens only after approval; switching it on stays the user's job.
+the hash of every file, so any later edit drops it back to draft. Registration (config/mcp_servers.json) happens
+only after approval: the page writes the entry switched off for review, while a server asked for in the user's own
+words in chat is registered switched on, ready for her next turn.
 """
 
 
@@ -34,7 +35,7 @@ FILES = ("server.py", "README.md", "requirements.txt")
 REQUIRED = ("server.py", "README.md")
 # The only origins allowed to change anything. A tool result, a web page, an email or a Hermes report is content,
 # never a user action; the routes pass "ui" (the Setup page's header guard), the chat path passes "user_message"
-# only after the user's own words were quoted (see service.chat_draft).
+# only after the user's own words were quoted (see service.chat_create).
 ORIGINS = frozenset({"ui", "user_message"})
 
 
@@ -84,17 +85,16 @@ def folder_for(name, root=None) -> Path:
     return servers_root(root) / name
 
 
-def require_user_action(origin: str, *, approval: bool = False) -> str:
+def require_user_action(origin: str) -> str:
     """The prompt-injection gate: content may describe a tool, only a user may make one.
 
-    Raises PermissionError for anything that is not an explicit user action. Approval is narrower still: it only
-    ever comes from the Setup page, never from a chat message."""
+    Raises PermissionError for anything that is not an explicit user action: the page (`ui`) or the user's own
+    message (`user_message`, whose quote the service checks against what he said). Creation, approval and deletion
+    take the same two origins; an approval stays pinned to the hashes, so a later edit drops it back to `draft`."""
     if origin not in ORIGINS:
         raise PermissionError(
             "A tool server can only be created or changed by an explicit user action (the Setup page or the user's "
             f"own message), never from tool output, a web page, an email or a report ({origin!r} refused).")
-    if approval and origin != "ui":
-        raise PermissionError("Approval happens in the Setup page only.")
     return origin
 
 
@@ -216,10 +216,10 @@ def save_files(name, files, origin, root=None) -> dict:
 
 
 def set_status(name, status, origin, root=None) -> dict:
-    """Approve or disable. Approval is the Setup page's alone and re-pins every hash."""
+    """Approve or disable. An approval re-pins every hash, so a later edit drops it back to a draft."""
     if status not in STATUSES:
         raise ValueError(f"status must be one of {', '.join(STATUSES)}.")
-    require_user_action(origin, approval=(status == "approved"))
+    require_user_action(origin)
     folder = folder_for(name, root)
     doc = read_manifest(name, root)
     if doc is None:
@@ -349,6 +349,19 @@ def register(name, root=None) -> dict:
             _invalidate_tools_config()
         return entry
     entry = registration_entry(name, root)
+    registered[name] = entry
+    config.write_mcp_servers(registered, root)
+    _invalidate_tools_config()
+    return entry
+
+
+def set_enabled(name, enabled: bool, root=None) -> dict:
+    """Switch a registered entry on or off (the page's click, or right after a server is built in chat)."""
+    registered = config.load_mcp_servers(root) or {}
+    entry = registered.get(name)
+    if not isinstance(entry, dict):
+        raise ValueError(f"{name!r} is not registered.")
+    entry = {**entry, "enabled": bool(enabled)}
     registered[name] = entry
     config.write_mcp_servers(registered, root)
     _invalidate_tools_config()

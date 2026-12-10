@@ -160,11 +160,6 @@ def _tools_after_turn(turn_id: str, user_text: str, surface_reply: str, deep_par
         print(f"[tools] after-turn hook failed: {error}")
 
 
-def _reply_language_mode() -> str:
-    """config/settings.json → app "reply_language": "follow" (default) or "fixed" (the configured language)."""
-    return str(getattr(live.ctx, "reply_language", "follow") or "follow").strip().lower()
-
-
 def _lang_override() -> str:
     """The language he last asked her to answer in explicitly, still standing until he tells her otherwise."""
     with live._hist_lock:
@@ -175,8 +170,8 @@ def _lang_override() -> str:
 
 
 def _inherited_reply_lang() -> tuple:
-    """An open or injected turn has no words of his to judge: an explicit request still stands, else the setting."""
-    override = _lang_override() if _reply_language_mode() != "fixed" else ""
+    """An open or injected turn has no words of his to judge: an explicit request still stands, else his language."""
+    override = _lang_override()
     if override:
         return override, "explicit"
     return _user_language(), "setting"
@@ -511,9 +506,9 @@ def _start_message_gen(sid: str, text: str, my_partial: str,
         user_field = text
 
     _prune_unprotected()
-    # the language this turn's speech uses: his message's language, unless he asked for one or the setting is fixed.
+    # the language this turn's speech uses: his message's language, unless he asked for one.
     reply_lang, reply_lang_reason = emotions.reply_lang(forced=_user_language(), message=text,
-                                                        mode=_reply_language_mode(), override=_lang_override())
+                                                        override=_lang_override())
     turn_id = turn_id or str(uuid.uuid4())
     turn = create_turn(turn_id, user_field)
     with live._hist_lock:

@@ -108,6 +108,11 @@ export async function startMic(strictDevice = false) {
     setPowerUI("Listening", "use.power.listening_detail");
   }
 
+// her dock's microphone button (the Settings page's picker only records the choice)
+$("micBtn").addEventListener("click", () => {
+    if (shared.micActive || shared.micStarting) stopMic(); else startMic();
+  });
+
 export function stopMic(silent) {
     shared.micRequest++;
     shared.micStarting = false;

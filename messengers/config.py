@@ -1,8 +1,8 @@
-"""The messengers' config: config/messengers.json (non-secret) and the bot token in config/settings.json.
+"""The messengers' config: config/messengers.json (non-secret) and the Telethon login in config/settings.json.
 
-Read the way tools/config.py reads the tool layer: mtime-gated, last-good retention, so an allowlist or a token
-change applies without a restart. The token never leaves this module as text: `public()` drops it, `redact()`
-scrubs it out of anything that is printed, answered or reported.
+Read the way tools/config.py reads the tool layer: mtime-gated, last-good retention, so an allowlist or a login
+change applies without a restart. The login (api_id, api_hash, StringSession) never leaves this module as text:
+`public()` drops it, `redact()` scrubs the session out of anything that is printed, answered or reported.
 """
 
 
@@ -15,7 +15,7 @@ import threading
 from hearthside import config, paths
 
 ROOT = paths.ROOT
-SECTION = "messengers"          # settings.json → messengers {"telegram_token": "…"}
+SECTION = "messengers"          # settings.json → messengers {"telegram_api_id", "telegram_api_hash", "telegram_session"}
 DEFAULT_PORT = config.MESSENGERS_PORT
 MAX_ALLOWED = 50
 
@@ -96,17 +96,33 @@ def normalize(doc) -> dict:
     }
 
 
-def _token(root=None) -> str:
-    """The bot token: settings.json → messengers "telegram_token" (0600, never committed), else ""."""
+def _credentials(root=None) -> dict:
+    """The Telethon login: settings.json → messengers (0600, never committed); empty fields when it is absent."""
     try:
         section = config.read_section(SECTION, ROOT if root is None else root) or {}
     except (OSError, ValueError):
-        return ""
-    return str(section.get("telegram_token") or "").strip()
+        return {"api_id": 0, "api_hash": "", "session": ""}
+    try:
+        api_id = int(section.get("telegram_api_id") or 0)
+    except (TypeError, ValueError):
+        api_id = 0
+    return {"api_id": max(0, api_id),
+            "api_hash": str(section.get("telegram_api_hash") or "").strip(),
+            "session": str(section.get("telegram_session") or "").strip()}
+
+
+def credentials_from(root=None) -> dict:
+    return _credentials(root)
+
+
+def credentials_complete(doc) -> bool:
+    """Whether the saved login has all three parts the client needs."""
+    credentials = doc.get("credentials") or {}
+    return bool(credentials.get("api_id") and credentials.get("api_hash") and credentials.get("session"))
 
 
 def current(root=None) -> dict:
-    """The effective config: the normalized document plus "token", mtime-gated with last-good retention."""
+    """The effective config: the normalized document plus "credentials", mtime-gated with last-good retention."""
     root = ROOT if root is None else root
     with _lock:
         sig = (str(root), config.settings_mtime(root), config.messengers_mtime(root))
@@ -115,34 +131,42 @@ def current(root=None) -> dict:
         try:
             raw = config.load_messengers(root)
             doc = normalize(raw if raw is not None else DEFAULTS)
-            doc["token"] = _token(root)
+            doc["credentials"] = _credentials(root)
             _cache["sig"], _cache["doc"] = sig, doc
         except Exception as error:                    # a torn file: keep serving what worked
             print(f"[messengers] config unreadable, keeping last good: {type(error).__name__}: {error}")
-    return _cache["doc"] if _cache["doc"] is not None else {**copy.deepcopy(DEFAULTS), "token": ""}
+    if _cache["doc"] is not None:
+        return _cache["doc"]
+    return {**copy.deepcopy(DEFAULTS), "credentials": {"api_id": 0, "api_hash": "", "session": ""}}
 
 
 def public(doc) -> dict:
-    """The document as the page sees it: never the token, only whether one is saved."""
+    """The document as the page sees it: never the login, only whether one is saved."""
     telegram = {key: value for key, value in (doc.get("telegram") or {}).items()}
     return {"enabled": bool(doc.get("enabled")), "telegram": telegram,
-            "token_set": bool(doc.get("token"))}
+            "session_set": credentials_complete(doc)}
 
 
-def save(doc, token=None, root=None) -> dict:
-    """Validate and write config/messengers.json, and the token to settings.json when one is given."""
+def save(doc, root=None) -> dict:
+    """Validate and write config/messengers.json; the Telegram login in settings.json is left as it is."""
     root = ROOT if root is None else root
     clean = normalize(doc)
     config.write_messengers(clean, root)
-    if isinstance(token, str) and token.strip():
-        config.write_section(SECTION, {"telegram_token": token.strip()}, root)
     with _lock:
         _cache["sig"] = None
     return current(root)
 
 
-def token_from(root=None) -> str:
-    return _token(root)
+def write_credentials(api_id, api_hash, session, root=None) -> None:
+    """Save the userbot login in settings.json → messengers, keeping the section's other keys."""
+    root = ROOT if root is None else root
+    section = config.read_section(SECTION, root) or {}
+    section.update({"telegram_api_id": int(api_id),
+                    "telegram_api_hash": str(api_hash).strip(),
+                    "telegram_session": str(session).strip()})
+    config.write_section(SECTION, section, root)
+    with _lock:
+        _cache["sig"] = None
 
 
 def service_port(doc=None, root=None) -> int:
@@ -152,15 +176,15 @@ def service_port(doc=None, root=None) -> int:
 
 
 def channel_enabled(doc) -> bool:
-    """True when the stack should run the service: the master switch, the channel switch and a token."""
-    return bool(doc.get("enabled") and (doc.get("telegram") or {}).get("enabled") and doc.get("token"))
+    """True when the stack should run the service: the master switch, the channel switch and a saved login."""
+    return bool(doc.get("enabled") and (doc.get("telegram") or {}).get("enabled") and credentials_complete(doc))
 
 
-def redact(text, token=None) -> str:
-    """Scrub a bot token out of anything that may be printed, answered or put in a health row."""
+def redact(text, secret=None) -> str:
+    """Scrub the session (or a bot-token-shaped string) out of anything printed, answered or reported."""
     value = str(text or "")
-    if token:
-        value = value.replace(token, "<token>")
+    if secret:
+        value = value.replace(str(secret), "<session>")
     return _TOKEN_SHAPED.sub("<token>", value)
 
 

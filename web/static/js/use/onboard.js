@@ -1,6 +1,6 @@
 /* Hearthside — first launch: the welcome panel (who lives here, the model server), shown while /api/persona's
- * "onboarded" flag is false; the Settings tab carries the same server fields afterwards. */
-import { $, el, getJSON, postAction, setPersonaName, t, toast } from "./shared.js";
+ * "onboarded" flag is false; the Settings page carries the same server fields afterwards. */
+import { $, getJSON, postAction, setPersonaName, t, toast } from "./shared.js";
 
 // the welcome names her: the configured persona, never a hardcoded one — set again whenever the language changes
 function titleWith(name) {
@@ -55,6 +55,47 @@ async function chooseModel(url, apiKey) {
   return models[0] || "";
 }
 
+// ── the optional extras: her documents and the Telegram channel ──
+// Both exist on the Settings page too; here they are offered once, prefilled from what is saved, and written only
+// when the welcome changed them (a fresh install keeps the setup's defaults instead of rewriting them).
+const extras = { knowledge: null, messengers: null };
+
+function ids(value) {
+  return String(value || "").split(/[\s,;]+/).map((part) => part.trim()).filter(Boolean);
+}
+
+async function loadExtras() {
+  try { extras.knowledge = await getJSON("/api/knowledge"); } catch (_) { /* no brain yet */ }
+  try { extras.messengers = await getJSON("/api/messengers"); } catch (_) { /* no brain yet */ }
+  const knowledge = (extras.knowledge && extras.knowledge.config) || {};
+  $("obKb").checked = !!knowledge.enabled;
+  $("obKbFolder").value = (knowledge.folders || []).join(", ");
+  const telegram = (extras.messengers && extras.messengers.telegram) || {};
+  const channel = !!(extras.messengers && extras.messengers.enabled && telegram.enabled);
+  $("obTg").checked = channel;
+  $("obTgIds").value = (telegram.allowed_user_ids || []).join(", ");
+}
+
+async function saveExtras() {
+  const saved = (extras.knowledge && extras.knowledge.config) || {};
+  const enabled = $("obKb").checked;
+  const folders = $("obKbFolder").value.split(",").map((part) => part.trim()).filter(Boolean);
+  const wasFolders = (saved.folders || []).map(String);
+  if (enabled !== !!saved.enabled || folders.join("|") !== wasFolders.join("|")) {
+    await postAction("/api/knowledge/config", "knowledge-config",
+      { config: { enabled, ocr: saved.ocr !== false, folders } });
+  }
+  const before = extras.messengers || {};
+  const telegram = before.telegram || {};
+  const on = $("obTg").checked;
+  const allow = ids($("obTgIds").value);
+  const changed = on !== !!(before.enabled && telegram.enabled)
+    || allow.join(",") !== (telegram.allowed_user_ids || []).join(",");
+  if (!changed) return;
+  const config = { enabled: on, telegram: Object.assign({}, telegram, { enabled: on, allowed_user_ids: allow }) };
+  await postAction("/api/messengers/config", "messengers-config", { config });
+}
+
 async function save(event) {
   event.preventDefault();
   const button = $("obStart");
@@ -82,6 +123,12 @@ async function save(event) {
     const model = url ? await chooseModel(url, $("obLlmKey").value.trim()) : "";
     if (model === null) return;                 // the list is showing: the panel stays open for that one choice
     if (model) await postAction("/api/llm/use", "llm-use", { model });
+    // documents and Telegram: a failure here must not undo the identity that is already saved
+    try {
+      await saveExtras();
+    } catch (error) {
+      toast(t("onboard.failed", { error: error.message || error }), true);
+    }
     $("onboardPanel").hidden = true;
     toast(model ? t("onboard.llm_ready", { model }) : t("onboard.saved"));
   } catch (error) {
@@ -92,95 +139,6 @@ async function save(event) {
   }
 }
 
-// ── the model server, after the welcome ──
-// The same two routes as the panel, in the Settings tab: Detect records the address and key, Use applies the model.
-function llmStatus(text, bad) {
-  const line = $("llmStatus");
-  line.textContent = text || "";
-  line.style.color = bad ? "var(--err)" : "";
-}
-
-const ROLES = ["surface", "deep", "reflection", "memory_write"];
-const ROLE_LABEL = { surface: "use.set.role_surface", deep: "use.set.role_deep",
-  reflection: "use.set.role_reflection", memory_write: "use.set.role_memory_write" };
-
-function fillRoleModels(select, names, current) {
-  const list = (Array.isArray(names) ? names : []).map((name) => String(name || "").trim()).filter(Boolean);
-  select.replaceChildren(new Option(t("use.set.model_pick"), ""), ...list.map((name) => new Option(name, name)));
-  select.value = list.includes(current) ? current : "";
-}
-
-// one role, one provider: its own address, key and model
-function roleRow(role, info) {
-  const details = el("details", { class: "u-details", id: "role-" + role });
-  details.append(el("summary", { text: t(ROLE_LABEL[role] || role) }));
-  const url = el("input", { type: "url", placeholder: "http://127.0.0.1:1234/v1", autocomplete: "off" });
-  url.value = String(info.base_url || "");
-  const key = el("input", { type: "password", autocomplete: "off",
-    placeholder: info.key_saved ? t("use.set.key_saved") : "" });
-  const select = el("select");
-  fillRoleModels(select, info.models, info.model || "");
-  const detect = el("button", { type: "button", class: "u-btn", text: t("use.set.find_models") });
-  const use = el("button", { type: "button", class: "u-btn", text: t("use.set.use_model") });
-  detect.addEventListener("click", () => detectRole(role, { url, key }));
-  use.addEventListener("click", () => useRole(role, select));
-  details.append(
-    el("label", { class: "u-field" }, el("span", { text: t("onboard.llm_url") }), url),
-    el("label", { class: "u-field" }, el("span", { text: t("onboard.llm_key") }), key),
-    el("div", { class: "u-inline", style: "margin-bottom:10px" }, select, detect, use));
-  return details;
-}
-
-async function loadModelServer() {
-  let status;
-  try { status = await getJSON("/api/llm"); } catch (_) { return; }   // no brain yet: the fields stay empty
-  const roles = status.roles || {};
-  $("llmRoles").replaceChildren(...ROLES.map((role) => roleRow(role, roles[role] || {
-    base_url: status.base_url || "", key_saved: status.key_saved, model: "", models: [] })));
-  if (!status.base_url) return;
-  const down = status.reachable === false;
-  llmStatus(down ? t("use.set.llm_failed", { error: status.error || t("common.health.probe_failed") })
-                 : t("use.set.detected", { n: (status.models || []).length }), down);
-}
-
-async function detectRole(role, row) {
-  const url = row.url.value.trim();
-  if (!url) { row.url.focus(); return; }
-  llmStatus(t("common.checking"));
-  try {
-    const found = await postAction("/api/llm/detect", "llm-detect",
-      { base_url: url, api_key: row.key.value.trim(), role });
-    if (found.reachable !== true) {
-      llmStatus(t("use.set.llm_failed", { error: found.error || t("common.health.probe_failed") }), true);
-    } else {
-      const info = (found.roles || {})[role] || {};
-      llmStatus(t("use.set.detected", { n: (info.models || found.models || []).length }));
-    }
-    await loadModelServer();       // every role's provider and model list, as just saved
-  } catch (error) {
-    llmStatus(String(error.message || error), true);
-  }
-}
-
-async function useRole(role, select) {
-  const model = select.value;
-  if (!model) { select.focus(); return; }
-  try {
-    await postAction("/api/llm/use", "llm-use", { roles: { [role]: model } });
-    toast(t("use.set.model_used", { model }));
-    await loadModelServer();
-  } catch (error) {
-    toast(String(error.message || error), true);
-  }
-}
-
-async function initModelServer() {
-  if (!$("llmRoles")) return;
-  await loadModelServer();
-  window.addEventListener("oai18n:change", () => { if ($("llmRoles")) loadModelServer(); });
-}
-initModelServer();
-
 export async function initOnboard() {
   let persona;
   try { persona = await getJSON("/api/persona"); } catch (_) { return; }   // no brain yet: nothing to ask
@@ -190,6 +148,7 @@ export async function initOnboard() {
   $("obCity").value = persona.city || "";
   fillTimezones(persona);
   await fillLanguages(persona);
+  await loadExtras();
   $("obHer").placeholder = persona.persona_name || "";
   titleWith(persona.persona_name || "");
   window.addEventListener("oai18n:change", () => titleWith(persona.persona_name || ""));

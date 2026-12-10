@@ -116,7 +116,7 @@ for m in mods:
 if bad:                  # installed but not importable: the distributions (name==version) to put in place again
     try:
         import importlib.metadata as md
-        for dist in md.distributions:
+        for dist in md.distributions():
             files = {str(f).replace("\\", "/") for f in (dist.files or [])}
             for m in bad:
                 if m + "/__init__.py" in files or any(f.startswith(m + ".") and "/" not in f[len(m):] for f in files):
@@ -124,11 +124,12 @@ if bad:                  # installed but not importable: the distributions (name
     except Exception:
         logging.getLogger(__name__).debug("could not look up the broken modules' distributions", exc_info=True)
 cuda = False
+out["gpu"] = ""
 if "torch" in out:
     import torch
-    cuda = torch.cuda.is_available
+    cuda = torch.cuda.is_available()      # called: the function itself is not JSON serializable
+    out["gpu"] = torch.cuda.get_device_name(0) if cuda else ""
 out["cuda"] = cuda
-out["gpu"] = torch.cuda.get_device_name(0) if cuda else ""
 print(json.dumps({"ok": out, "bad": bad, "dists": dists}))
 """
 

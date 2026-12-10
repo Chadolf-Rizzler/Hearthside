@@ -5,6 +5,7 @@
 import { $, getJSON, postAction, t, toast } from "./shared.js";
 
 let saved = null;
+let folders = [];        // the paths shown in the editor, saved together with the switches
 
 function base64(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -18,17 +19,6 @@ function base64(buffer) {
 
 function collectionLabel(name) {
   return name === "general" ? t("use.kb.collection_general") : name;
-}
-
-function showPrivacy(body) {
-  const line = $("kbPrivacy");
-  if (!line) return;
-  const remote = !!(body && body.remote_llm);
-  const allowed = !!(body && body.excerpts_allowed);
-  let text = t("use.kb.privacy_unknown");
-  if (remote) text = allowed ? t("use.kb.privacy_remote") : t("use.kb.privacy_remote_off");
-  else if (body && body.status) text = t("use.kb.privacy_local");
-  line.textContent = text;
 }
 
 function showStatus(body) {
@@ -47,6 +37,35 @@ function showStatus(body) {
   }
   if (body.embedder && body.embedder.ok === false) line.textContent += " " + t("use.kb.embedder_down");
   if (status.indexed_at) line.textContent += " · " + new Date(status.indexed_at).toLocaleString();
+  const missing = body.missing_folders || [];
+  if (missing.length) line.textContent += " · " + t("use.kb.folder_missing", { folders: missing.join(", ") });
+}
+
+function renderFolders() {
+  const box = $("kbFolders");
+  if (!box) return;
+  box.textContent = "";
+  folders.forEach((value, index) => {
+    const line = document.createElement("div");
+    line.className = "u-inline";
+    line.style.cssText = "gap:8px;margin-bottom:6px;align-items:center";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = value;
+    input.autocomplete = "off";
+    input.maxLength = 400;
+    input.placeholder = t("use.kb.folder_ph");
+    input.setAttribute("aria-label", t("use.kb.folders"));
+    input.style.cssText = "flex:1;min-width:0";
+    input.addEventListener("input", () => { folders[index] = input.value; });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "u-btn";
+    remove.textContent = t("use.kb.remove_folder");
+    remove.addEventListener("click", () => { folders.splice(index, 1); renderFolders(); });
+    line.append(input, remove);
+    box.appendChild(line);
+  });
 }
 
 function showCollections(body) {
@@ -120,19 +139,22 @@ function showDocuments(body) {
     name.textContent = `${row.path} · ${row.chunks || 0}`;
     if (row.warnings && row.warnings.length) name.textContent += " ⚠";
     name.title = (row.warnings || []).join("\n");
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "u-btn";
-    remove.textContent = t("use.kb.delete");
-    remove.addEventListener("click", () => removeDocument(row.id));
-    line.append(name, remove);
+    if (row.removable) {          // only an upload lives here: her own files are never deleted from the page
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "u-btn";
+      remove.textContent = t("use.kb.delete");
+      remove.addEventListener("click", () => removeDocument(row.id));
+      line.append(name, remove);
+    } else {
+      line.append(name);
+    }
     list.appendChild(line);
   }
 }
 
 function render(body) {
   saved = body;
-  showPrivacy(body);
   showStatus(body);
   showCollections(body);
   fillPicker(body);
@@ -145,9 +167,9 @@ async function load() {
     const body = await getJSON("/api/knowledge");
     const config = body.config || {};
     $("kbEnabled").checked = !!config.enabled;
-    $("kbRemote").checked = !!config.send_to_remote_llm;
     $("kbOcr").checked = config.ocr !== false;
-    $("kbFolder").value = config.folder || "";
+    folders = Array.isArray(config.folders) ? config.folders.slice() : [];
+    renderFolders();
     render(body);
   } catch (_) {
     // no brain yet: the fields stay as they are
@@ -158,9 +180,8 @@ async function save() {
   const body = {
     config: {
       enabled: $("kbEnabled").checked,
-      send_to_remote_llm: $("kbRemote").checked,
       ocr: $("kbOcr").checked,
-      folder: $("kbFolder").value.trim(),
+      folders: folders.map((value) => String(value).trim()).filter(Boolean),
     },
   };
   try {
@@ -226,6 +247,7 @@ async function removeDocument(id) {
 function init() {
   if (!$("kbEnabled")) return;
   $("kbSave").addEventListener("click", save);
+  $("kbAddFolder").addEventListener("click", () => { folders.push(""); renderFolders(); });
   $("kbReindex").addEventListener("click", reindex);
   $("kbUpload").addEventListener("click", () => $("kbFile").click());
   $("kbFile").addEventListener("change", () => upload(Array.from($("kbFile").files || [])));

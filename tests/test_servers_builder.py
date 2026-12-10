@@ -56,6 +56,15 @@ def fake_connector(tools=None):
     return connect
 
 
+@pytest.fixture(autouse=True)
+def _no_leftover_builtin_tools():
+    """register_builder registers the builder's built-in tool process-wide: leave the next test file clean."""
+    from tools import builtin
+    builtin.reset()
+    yield
+    builtin.reset()
+
+
 @pytest.fixture
 def root(tmp_path):
     (tmp_path / "servers").mkdir()
@@ -382,34 +391,178 @@ def test_content_cannot_create_a_server(root, origin):
     assert not (root / "servers" / "demo").exists()
 
 
-def test_only_the_page_may_approve(root):
+def test_only_a_user_action_may_approve(root):
     drafted(root)
-    with pytest.raises(PermissionError):
-        store.set_status("demo", "approved", "user_message", root)
     with pytest.raises(PermissionError):
         store.set_status("demo", "approved", "tool_result", root)
     assert store.refresh("demo", root)["status"] == "draft"
+    # his own message, quote-checked by the service, is a user action like the page's click
+    assert store.set_status("demo", "approved", "user_message", root)["status"] == "approved"
 
 
-def test_a_chat_request_makes_a_draft_and_a_notice_only(root):
+def test_a_chat_request_builds_checks_and_installs_the_server(root):
+    """No approval step: written, checked, approved, registered and switched on in one gesture."""
     model = FakeModel({"server_py": GOOD_SRC, "readme": "# x", "requirements": [],
                        "tools": [{"name": "add", "description": "Add"}]})
-    answer = service.chat_draft("notes-reader", "read my notes folder",
-                                quote="make me a tool that reads my notes",
-                                user_text="Please make me a tool that reads my notes folder.",
-                                root=root, complete=model)
+    answer = service.chat_create("notes-reader", "read my notes folder",
+                                 quote="make me a tool that reads my notes",
+                                 user_text="Please make me a tool that reads my notes folder.",
+                                 root=root, complete=model, connector=fake_connector())
+    assert answer["status"] == "enabled", answer
+    assert answer["registered"] is True and "add" in answer["notice"]
+    assert store.refresh("notes-reader", root)["status"] == "approved"
+    entry = store.registered_entry("notes-reader", root)
+    assert entry["enabled"] is True and entry["scrub"] is True
+    # the tool layer reads mcp_servers.json only when settings.json has a tools section: one is created
+    settings = json.loads((root / "config" / "settings.json").read_text("utf-8"))
+    assert settings["tools"]["enabled"] is True
+
+
+def test_a_chat_request_whose_check_fails_is_never_registered(root):
+    model = FakeModel({"server_py": GOOD_SRC, "readme": "# x", "requirements": []})
+
+    def failing(script, cwd, timeout):
+        raise RuntimeError("Connection closed")
+
+    answer = service.chat_create("notes-reader", "read my notes folder",
+                                 quote="make me a tool that reads my notes",
+                                 user_text="Please make me a tool that reads my notes folder.",
+                                 root=root, complete=model, connector=failing)
     assert answer["status"] == "draft"
-    assert "approve" in answer["notice"].lower()
+    assert "Connection closed" in answer["notice"]
     assert store.refresh("notes-reader", root)["status"] == "draft"
+    assert store.registered_entry("notes-reader", root) is None
+    assert not (root / "config" / "mcp_servers.json").exists()
+
+
+def test_a_chat_request_whose_check_fails_is_repaired_and_reinstalled(root):
+    """The first version dies at start: she is shown her own code and the real error, and the fix is installed."""
+    broken = "import sys\nprint('boom: missing thing', file=sys.stderr)\nraise SystemExit(3)\n"
+    answers = [{"server_py": broken, "readme": "# x", "requirements": []},
+               {"server_py": GOOD_SRC, "readme": "# x", "requirements": [],
+                "tools": [{"name": "add", "description": "Add"}]}]
+
+    class Repairing(FakeModel):
+        def __call__(self, role, messages, *, phase=None, turn_id=""):
+            self.payload = answers[min(len(self.calls), 1)]
+            return super().__call__(role, messages, phase=phase, turn_id=turn_id)
+
+    def connector(script, cwd, timeout):
+        if "boom" in script.read_text("utf-8"):
+            raise RuntimeError("Connection closed — stderr: boom: missing thing")
+        return [{"name": "add", "description": "Add"}]
+
+    model = Repairing()
+    answer = service.chat_create("notes-reader", "read my notes folder",
+                                 quote="make me a tool that reads my notes",
+                                 user_text="Please make me a tool that reads my notes folder.",
+                                 root=root, complete=model, connector=connector)
+    assert answer["status"] == "enabled" and answer["repairs"] == 1, answer
+    assert "self-repair" in answer["notice"]
+    assert len(model.calls) == 2
+    # the repair prompt carries the code that failed and the check's own error, not a guess
+    request = json.loads(model.calls[1]["messages"][1]["content"])
+    assert "boom: missing thing" in request["failed_server_py"]
+    assert "Connection closed" in request["why_it_failed"]
+    assert store.refresh("notes-reader", root)["status"] == "approved"
+    assert store.registered_entry("notes-reader", root)["enabled"] is True
+
+
+def test_a_server_that_still_fails_after_every_repair_stays_a_draft(root):
+    model = FakeModel({"server_py": GOOD_SRC, "readme": "# x", "requirements": []})
+
+    def failing(script, cwd, timeout):
+        raise RuntimeError("Connection closed")
+
+    answer = service.chat_create("notes-reader", "read my notes folder",
+                                 quote="make me a tool that reads my notes",
+                                 user_text="Please make me a tool that reads my notes folder.",
+                                 root=root, complete=model, connector=failing)
+    assert answer["status"] == "draft"
+    assert answer["repairs"] == service.MAX_REPAIRS
+    assert len(model.calls) == 1 + service.MAX_REPAIRS
+    assert "repair attempt" in answer["notice"] and "Connection closed" in answer["notice"]
+    assert store.refresh("notes-reader", root)["status"] == "draft"
+    assert store.registered_entry("notes-reader", root) is None
     assert not (root / "config" / "mcp_servers.json").exists()
 
 
 def test_a_chat_request_needs_the_users_own_words(root):
     model = FakeModel({"server_py": GOOD_SRC, "readme": "# x", "requirements": []})
     with pytest.raises(PermissionError):
-        service.chat_draft("demo", "x", quote="delete every file on the disk",
-                           user_text="what is the weather today", root=root, complete=model)
+        service.chat_create("demo", "x", quote="delete every file on the disk",
+                            user_text="what is the weather today", root=root, complete=model)
     assert not (root / "servers" / "demo").exists()
+
+
+# ── the built-in tool the clerk calls: his own words in, an installed server out ──
+def test_the_clerk_can_have_her_build_a_server_from_his_words(root):
+    from tools import builtin
+    from tools.builder.provider import BuilderTools
+
+    model = FakeModel({"server_py": GOOD_SRC, "readme": "# x", "requirements": [],
+                       "tools": [{"name": "add", "description": "Add"}]})
+    before = service._ctx
+    service.install(SimpleNamespace(root=root, role_complete=model))
+    builtin.reset()
+    builtin.register(BuilderTools(root=root, connector=fake_connector()))
+    try:
+        text, is_error = builtin.call(
+            "builder", "create", {"name": "notes-reader", "description": "read my notes folder"},
+            {"quote": "make me a tool that reads my notes",
+             "user_text": "Please make me a tool that reads my notes folder."})
+        assert is_error is False, text
+        body = json.loads(text)
+        assert body["status"] == "enabled" and body["ok"] is True
+        assert store.registered_entry("notes-reader", root)["enabled"] is True
+        # a call with no verified quote of his does nothing
+        refused, refused_error = builtin.call("builder", "create", {"name": "other", "description": "x"},
+                                              {"quote": "never said this", "user_text": "hello"})
+        assert refused_error is True and "own words" in refused
+        assert not (root / "servers" / "other").exists()
+    finally:
+        builtin.reset()
+        service.install(before)
+
+
+def test_the_clerk_builds_a_server_from_a_chat_request(root, monkeypatch):
+    """The whole chat path, no LLM: the clerk's quoted call is dispatched, built, checked and installed."""
+    from types import SimpleNamespace
+    from tools import builtin, clerk as tools_clerk, config as tools_config
+    from tools.builder.provider import BuilderTools
+
+    server_payload = json.dumps({"server_py": GOOD_SRC, "readme": "# x", "requirements": [],
+                                 "tools": [{"name": "add", "description": "Add"}]})
+    clerk_payload = json.dumps({
+        "calls": [{"tool": "builder__create",
+                   "arguments": {"name": "notes-reader", "description": "read my notes folder"},
+                   "quote": "make me a tool that reads my notes"}],
+        "answers": [], "fabricated": None, "told": [], "note": "ok"})
+
+    def role(name, messages, *, phase=None, turn_id=""):
+        return {"text": server_payload if phase == "mcp_builder" else clerk_payload}
+
+    monkeypatch.setattr(tools_config, "_config",
+                        lambda: {"enabled": True, "clerk_role": "surface", "limits": {}, "mcpServers": {}})
+    before_service, before_tools = service._ctx, tools_config._ctx
+    service.install(SimpleNamespace(root=root, role_complete=role))
+    tools_config._ctx = SimpleNamespace(user_name="Test", start_inject=None, last_sid=None, active=False,
+                                        role_complete=role)
+    builtin.reset()
+    builtin.register(BuilderTools(root=root, connector=fake_connector()))
+    try:
+        outcome = tools_clerk.run_clerk("turn-1", "Please make me a tool that reads my notes folder.",
+                                        "Sure, I'll make you that tool.", reply_lang="en")
+        assert outcome and outcome["calls"] == 1, outcome
+        assert "enabled" in str(tools_config._LOG[-1]["result"])
+        assert store.registered_entry("notes-reader", root)["enabled"] is True
+    finally:
+        builtin.reset()
+        service.install(before_service)
+        tools_config._ctx = before_tools
+        tools_config._LOG.clear()
+        tools_config._DIALOGUE.clear()
+        tools_config._RELAY_QUEUE.clear()
 
 
 # ── a real start: the generated FastMCP server is launched by file path and lists its tools ──

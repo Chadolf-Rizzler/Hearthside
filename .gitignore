@@ -7,6 +7,9 @@
 /data/
 /downloads/
 
+# ── Your persona: install.py copies brain/persona_default/ here once ──
+/brain/persona/
+
 # ── Secrets in a dotenv file (never committed) ────────────────────────
 .env
 .env.*

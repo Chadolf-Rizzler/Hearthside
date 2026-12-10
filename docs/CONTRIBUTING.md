@@ -5,8 +5,8 @@ changes that keep it runnable on one machine.
 
 ## Before you start
 
-- Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the layout, the conventions and the extension recipes.
-- Read [docs/SECURITY.md](docs/SECURITY.md) before touching the tool layer, the messenger service or anything that
+- Read [docs/DEVELOPMENT.md](DEVELOPMENT.md) for the layout, the conventions and the extension recipes.
+- Read [docs/SECURITY.md](SECURITY.md) before touching the tool layer, the messenger service or anything that
   starts a process.
 - There is **no license yet**. Do not contribute code you cannot license under whatever the owner eventually
   chooses, and do not copy code from another project.
@@ -27,14 +27,14 @@ You do not need a GPU, a model server, a voice pack or a Live2D model to run the
 python -m pytest tests -q --ignore=tests/browser
 ruff check .
 python tests/check_i18n.py
-python -m contract --check-templates brain/persona
+python -m contract --check-templates brain/persona_default
 ```
 
 All four must pass. Run them before you open a change; a change that makes one fail is not ready. If you repair a
 failure, run the affected check again.
 
 Browser checks (`tests/browser/`) need Node.js 24 and pnpm and are not part of the default gate; see
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#running-the-checks).
+[docs/DEVELOPMENT.md](DEVELOPMENT.md#running-the-checks).
 
 ## Rules that are not negotiable
 

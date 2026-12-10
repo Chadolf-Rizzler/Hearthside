@@ -6,7 +6,7 @@ Everything below was observed in this repository, not guessed. Nothing here is a
 
 1. **The setup creates `data/voice/` and `data/model/` but installs no voice pack or Live2D model.** Both are yours
    to add (a `README.txt` in each folder says what goes there); the pre-flight rows `her voice` / `Live2D model` stay
-   red until you do. See [INSTALL.md](INSTALL.md#6-the-voice-pack-and-the-live2d-model).
+   red until you do. See [INSTALL.md](INSTALL.md#7-the-voice-pack-and-the-live2d-model).
 2. **No voice pack is shipped.** Without one, the voice server serves nothing usable and she stays silent even though
    the engine is installed.
 3. **The Hugging Face download is the slow part** (about 29 GB with the voice half). There is no resume UI and no
@@ -45,9 +45,11 @@ Everything below was observed in this repository, not guessed. Nothing here is a
 12. **The local API has no authentication.** Everything relies on loopback binding plus an origin/header guard for
     browser writes. Requests without an `Origin` are allowed by design. If you expose the page beyond localhost (for
     example through Tailscale), you are also exposing full control.
-13. **The builder's chat hook is exposed but nothing calls it.** `ctx.mcp_builder_draft` is set by
-    `register_builder`, but the turn loop does not use it: a tool server can only be created from Settings → My tools
-    today. A drafted server is useless until a human reads the code and approves it anyway.
+13. **A tool server asked for in chat is installed without review.** `builder__create` (tools/builder/provider.py)
+    writes, checks, approves, registers and switches the server on in one gesture; its only gate is the clerk's quote
+    check on your own words plus the start-up check. That is the requested behaviour, but it means a model-written
+    program runs with your permissions without a human reading it first. Create drafts from Settings → My tools if you
+    want the review step.
 14. **One dialog at a time.** A second tab no longer gets a refusal: it takes the dialog over and the older tab is
     disconnected (`evicted`, shown as "Hearthside opened in another tab"). The older tab stops its microphone and
     playback and does not reconnect, so the two cannot ping-pong; a reload of the same tab replaces its own socket
@@ -96,8 +98,8 @@ Everything below was observed in this repository, not guessed. Nothing here is a
 30. **Voice, speech recognition and barge-in were not exercised by ear.** The integration environment has no
     microphone; the parsers and the events are covered by the suite, but latency, echo, interruption and the
     ducking of her voice need a human run with the real engine.
-31. **Hermes and the real Telegram Bot API were never reached end to end here.** The Telegram channel is tested
-    against a local fake (`tests/_telegram_fake.py`), and Hermes only through its pre-flight rows and the tool
+31. **Hermes and the real Telegram userbot were never reached end to end here.** The Telegram channel is tested
+    against a fake Telethon client (`tests/_telegram_fake.py`), and Hermes only through its pre-flight rows and the tool
     layer's offline tests.
 32. **The `alert()` the QA run saw at load in headless Chromium is not in any shipped file.** `grep alert(` finds
     nothing in `web/static/js/` (including the three vendored bundles `live2dcubismcore.min.js`, `pixi-legacy.min.js`

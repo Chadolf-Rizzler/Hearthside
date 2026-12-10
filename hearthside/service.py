@@ -233,16 +233,21 @@ def speech_model_state(cfg):
         return 'err', f'could not check the speech model {model}: {error}'
 
 
-def messenger_token_set():
-    """Whether a bot token is saved (settings.json → messengers), without ever reading it out."""
+def messenger_credentials_set():
+    """Whether a Telethon userbot login is saved (api_id, api_hash, session), without reading it out."""
     try:
         section = read_section('messengers', state.ROOT) or {}
     except (OSError, ValueError):
         return False
-    return bool(str(section.get('telegram_token') or '').strip())
+    try:
+        api_id = int(section.get('telegram_api_id') or 0)
+    except (TypeError, ValueError):
+        return False
+    return bool(api_id and str(section.get('telegram_api_hash') or '').strip()
+                and str(section.get('telegram_session') or '').strip())
 
 
-def messenger_checks(services, token_set):
+def messenger_checks(services, credentials_set):
     """[(level, name, detail)] for Text her (Telegram): off is fine, misconfigured is an error with the fix."""
     label = 'text her (telegram)'
     try:
@@ -254,11 +259,10 @@ def messenger_checks(services, token_set):
     telegram = doc.get('telegram') if isinstance(doc.get('telegram'), dict) else {}
     if not telegram.get('enabled'):
         return [('ok', label, 'off (the Telegram channel is disabled)')]
-    if not token_set:
-        return [('err', label, 'no bot token saved — Settings → Text her (or settings.json → messengers '
-                                '"telegram_token")')]
+    if not credentials_set:
+        return [('err', label, 'no userbot login saved — run python -m messengers.login')]
     if not telegram.get('allowed_user_ids'):
-        return [('err', label, 'no allowed user id yet: nobody can message her — message the bot and add the id '
+        return [('err', label, 'no allowed user id yet: nobody can message her — message her account and add the id '
                                 'in Settings → Text her')]
     svc = next((s for s in services if s.name == 'messengers'), None)
     if svc is None:

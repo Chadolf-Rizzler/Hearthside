@@ -44,10 +44,14 @@ def find(server):
     return next((provider for provider in _PROVIDERS if provider.name == server), None)
 
 
-def call(server, tool, arguments):
+def call(server, tool, arguments, context=None):
+    """Run one built-in tool. `context` is the caller's trusted turn information (the user's words and the
+    verified quote), handed only to providers that declare `takes_context`."""
     provider = find(server)
     if provider is None:
         raise RuntimeError(f"no built-in tool server {server!r}")
+    if context is not None and getattr(provider, "takes_context", False):
+        return provider.call(tool, arguments, context)
     return provider.call(tool, arguments)
 
 

@@ -42,3 +42,18 @@ def messages(name: str, description: str) -> list:
     request = json.dumps({"slug": name, "request": description}, ensure_ascii=False)
     return [{"role": "system", "content": PROMPT},
             {"role": "user", "content": request}]
+
+
+def repair_messages(name: str, description: str, source: str, problem: str, attempt: int = 1) -> list:
+    """The prompt pair for a second try: the same contract, the version that failed, and why it failed.
+
+    The error is the check's own report (a start failure, its stderr tail, or "listed no tools"), never a guess:
+    that is what lets the model correct the real cause instead of rewriting blind.
+    """
+    request = json.dumps({"slug": name, "request": description, "failed_server_py": str(source or ""),
+                          "why_it_failed": str(problem or ""), "attempt": int(attempt)}, ensure_ascii=False)
+    note = ("The server above was started and did not work. Write the whole server.py again, corrected, under the "
+            "same rules: answer with one JSON object only. Fix the stated cause, keep what already worked, and add "
+            "nothing he did not ask for.")
+    return [{"role": "system", "content": PROMPT + "\n\n" + note},
+            {"role": "user", "content": request}]

@@ -1,21 +1,24 @@
 """The knowledge base's durable index (index.json) and its float32 vector sidecar (vectors.f32), under data/rag/.
 
-Layout of a knowledge folder:
+The documents are read where they live: `roots` is every folder she indexes, plus the upload inbox she owns.
 
-    inbox/            the documents, as the person drops or uploads them (scanned recursively)
-    index.json        one record per document and per chunk, plus the last index time
-    vectors.f32       one float32 row per chunk, in index.json's chunk order
-    vectors.json      the rows' ids, dimensions and sha256 (a torn pair is refused, never mixed)
+    <folder she names> any absolute folder, scanned in place and never modified (one collection per folder)
+    inbox/             the files added from the page (a top folder there is also a collection)
+    index.json         one record per document and per chunk, plus the last index time
+    vectors.f32        one float32 row per chunk, in index.json's chunk order
+    vectors.json       the rows' ids, dimensions and sha256 (a torn pair is refused, never mixed)
 
-A sync is incremental: a file whose size and mtime are unchanged is skipped without reading it, one whose
-sha256 is unchanged only has its mtime refreshed, a changed file is re-chunked and re-embedded, and a file that
-disappeared takes its chunks and vectors with it. Conversational memory lives elsewhere, so wiping one never
-touches the other.
+A scan skips hidden files and folders, links, caches (node_modules, __pycache__, .git…), credentials by name,
+and the index's own folder. A sync is incremental: a file whose size and mtime are unchanged is skipped without
+reading it, one whose sha256 is unchanged only has its mtime refreshed, a changed file is re-chunked and
+re-embedded, and a file that disappeared takes its chunks and vectors with it. Conversational memory lives
+elsewhere, so wiping one never touches the other.
 """
 
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import os
@@ -30,6 +33,23 @@ from . import extract
 
 VERSION = 1
 EMBED_BATCH = 32
+
+# Folders never descended into, whatever root they sit under: caches, build output, version control.
+SKIP_DIRS = frozenset({
+    "node_modules", "__pycache__", "venv", ".venv", "site-packages", "dist", "build", "target",
+    "bower_components", ".git", ".hg", ".svn", ".cache", ".tox", ".mypy_cache", ".pytest_cache",
+    ".gradle", ".m2", ".cargo", ".rustup", "snap", ".Trash", "Trash", "lost+found",
+})
+
+# A file named like a credential is never read, whatever its extension says.
+SECRET_PATTERNS = (
+    ".env", ".env.*", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore",
+    "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.kdbx", "*.kdb", "*.gpg", "*.pgp",
+    ".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass", ".htpasswd",
+    "credentials", "credentials.*", "secret.*", "secrets.*", "*.secret", "*.secrets",
+    "password.*", "passwords.*", "*.ovpn", "wallet.dat", "*.tfstate", "*.tfvars",
+    "service-account*.json",
+)
 
 try:
     import numpy as _np
@@ -133,19 +153,35 @@ class VectorTable:
 
 
 class KnowledgeStore:
-    """One knowledge folder: read/write the index, scan the inbox, and run the incremental sync."""
+    """The documents she answers from: read/write the index, scan every root, and run the incremental sync."""
 
-    def __init__(self, folder, settings):
-        self.folder = Path(folder)
-        self.inbox = self.folder / "inbox"
+    def __init__(self, roots, index_dir, settings):
+        self.roots = [Path(root) for root in roots]
+        self.index_dir = Path(index_dir)
+        self.inbox = self.index_dir / "inbox"
         self.settings = settings
-        self.index_path = self.folder / "index.json"
-        self.vectors_path = self.folder / "vectors.f32"
-        self.meta_path = self.folder / "vectors.json"
+        self.index_path = self.index_dir / "index.json"
+        self.vectors_path = self.index_dir / "vectors.f32"
+        self.meta_path = self.index_dir / "vectors.json"
+        self.collections = self._collection_names()
+
+    def _collection_names(self):
+        """One collection per root: its folder name, numbered when two roots share one."""
+        names, used = {}, set()
+        for root in self.roots:
+            if root == self.inbox:
+                continue
+            base = extract.collection_name(root.name)
+            name, counter = base, 2
+            while name in used:
+                name, counter = f"{base} {counter}", counter + 1
+            used.add(name)
+            names[str(root)] = name
+        return names
 
     # ── the durable files
     def ensure(self):
-        self.inbox.mkdir(parents=True, exist_ok=True)
+        self.index_dir.mkdir(parents=True, exist_ok=True)
 
     def read(self):
         """(state, vectors): a torn index reads as empty, a torn vector pair as no vectors; nothing is guessed."""
@@ -184,17 +220,53 @@ class KnowledgeStore:
                                                 ensure_ascii=False))
         _write_atomic(self.index_path, json.dumps(document, ensure_ascii=False, sort_keys=True))
 
-    # ── the inbox
+    # ── the folders she reads
+    def _skipped_dir(self, path: Path) -> bool:
+        """True for a folder never descended into: hidden, a cache, a link, or the index's own home."""
+        if path.is_symlink() or path.name.startswith(".") or path.name in SKIP_DIRS:
+            return True
+        try:
+            resolved = path.resolve()
+        except OSError:
+            return True
+        return resolved == self.index_dir or resolved == self.index_dir.parent
+
+    @staticmethod
+    def _secret(name: str) -> bool:
+        lowered = str(name or "").lower()
+        return any(fnmatch.fnmatch(lowered, pattern) for pattern in SECRET_PATTERNS)
+
+    def is_inbox_path(self, path) -> bool:
+        """True for a file this app wrote itself (the upload inbox), the only kind it may delete."""
+        try:
+            Path(str(path)).resolve().relative_to(self.inbox.resolve())
+            return True
+        except (ValueError, OSError):
+            return False
+
     def scan(self):
-        """[(relative posix path, file)] for every supported, non-hidden file under inbox/, sorted."""
+        """[(absolute posix path, file, collection)] for every supported file under the roots, sorted.
+
+        The folders are walked in place, links are never followed, and nothing is written into them.
+        """
         self.ensure()
         found = []
-        for path in sorted(self.inbox.rglob("*")):
-            if not path.is_file() or any(part.startswith(".") for part in path.relative_to(self.inbox).parts):
+        for root in self.roots:
+            if not root.is_dir():
                 continue
-            if extract.supported(path.name):
-                found.append((path.relative_to(self.folder).as_posix(), path))
-        return found
+            inbox = root == self.inbox
+            for here, dirnames, filenames in os.walk(root, followlinks=False):
+                base = Path(here)
+                dirnames[:] = [name for name in dirnames if not self._skipped_dir(base / name)]
+                for name in filenames:
+                    path = base / name
+                    if (path.is_symlink() or name.startswith(".") or self._secret(name)
+                            or not extract.supported(name)):
+                        continue
+                    collection = (extract.collection_of(path.relative_to(root).as_posix())
+                                  if inbox else self.collections.get(str(root), extract.GENERAL))
+                    found.append((path.as_posix(), path, collection))
+        return sorted(found, key=lambda row: row[0])
 
     def add_upload(self, name, data: bytes, collection=None) -> str:
         """Write one uploaded file into inbox/[collection]/ (a duplicate name gets -2, -3…), returning its path."""
@@ -214,20 +286,22 @@ class KnowledgeStore:
             target = directory / f"{stem}-{counter}{suffix}"
             counter += 1
         _write_atomic(target, bytes(data))
-        return target.relative_to(self.folder).as_posix()
+        return str(target)
 
-    def delete(self, document_id):
-        """Remove one document's file (and, through the next sync's bookkeeping, its chunks). Returns its path."""
+    def document(self, document_id):
+        """One indexed document's row, or None."""
         state, _vectors = self.read()
-        document = next((row for row in state["documents"] if row.get("id") == document_id), None)
-        if document is None:
-            return None
-        path = self.folder / str(document.get("path"))
+        return next((row for row in state["documents"] if row.get("id") == document_id), None)
+
+    def delete_file(self, path) -> bool:
+        """Remove an uploaded file from the inbox. A file in one of her own folders is never touched."""
+        if not self.is_inbox_path(path):
+            return False
         try:
-            path.unlink()
+            Path(str(path)).unlink()
         except OSError:
             pass
-        return document.get("path")
+        return True
 
     # ── the incremental sync
     def sync(self, state, vectors: VectorTable, embed_fn, settings=None):
@@ -243,9 +317,9 @@ class KnowledgeStore:
         seen = set()
         embedded = {}
         chunk_budget = int(settings["max_chunks"])
-        for relative, path in self.scan():
-            seen.add(relative)
-            existing = documents.get(relative)
+        for key, path, collection in self.scan():
+            seen.add(key)
+            existing = documents.get(key)
             try:
                 stat = path.stat()
                 if stat.st_size > int(settings["max_document_bytes"]):
@@ -274,17 +348,17 @@ class KnowledgeStore:
                             summary["truncated"] = True
                     summary["skipped"] += 1
                     continue
-                kind, text = extract.parse(relative, data, ocr=settings.get("ocr"),
+                kind, text = extract.parse(path.name, data, ocr=settings.get("ocr"),
                                            ocr_languages=settings.get("ocr_languages") or "")
                 pieces = extract.chunk_text(text, kind)[:int(settings["max_chunks_per_document"])]
-                document_id = "doc-" + hashlib.sha1(relative.encode("utf-8")).hexdigest()[:12]
+                document_id = "doc-" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
                 document_chunks = []
                 for index, chunk in enumerate(pieces):
                     if len(kept_chunks) >= chunk_budget:
                         summary["truncated"] = True
                         break
                     document_chunks.append(dict(chunk, id=f"{document_id}:{index:04d}", doc_id=document_id,
-                                                path=relative, name=path.name))
+                                                path=key, name=path.name, collection=collection))
                 embedded_digest = file_digest
                 warnings = []
                 if embed_fn is not None and document_chunks:
@@ -296,17 +370,17 @@ class KnowledgeStore:
                         embedded_digest = None
                         warnings.append(f"embedding failed ({type(error).__name__}: {str(error)[:200]}); "
                                         "it retries on the next sync")
-                document = {"id": document_id, "path": relative, "name": path.name, "kind": kind,
-                            "size": stat.st_size, "mtime": stat.st_mtime, "digest": file_digest,
-                            "embedded_digest": embedded_digest, "indexed_at": _now(),
-                            "chunks": len(document_chunks), "warnings": warnings}
+                document = {"id": document_id, "path": key, "name": path.name, "kind": kind,
+                            "collection": collection, "size": stat.st_size, "mtime": stat.st_mtime,
+                            "digest": file_digest, "embedded_digest": embedded_digest,
+                            "indexed_at": _now(), "chunks": len(document_chunks), "warnings": warnings}
                 kept_documents.append(document)
                 kept_chunks.extend(document_chunks)
                 summary["updated" if existing else "added"] += 1
             except extract.ParseError as error:
-                summary["errors"].append({"path": relative, "error": str(error)})
+                summary["errors"].append({"path": key, "error": str(error)})
             except OSError as error:
-                summary["errors"].append({"path": relative, "error": f"could not read: {type(error).__name__}"})
+                summary["errors"].append({"path": key, "error": f"could not read: {type(error).__name__}"})
         summary["removed"] = len(set(documents) - seen)
         summary["chunks"] = len(kept_chunks)
         state = {"version": VERSION, "documents": kept_documents, "chunks": kept_chunks,

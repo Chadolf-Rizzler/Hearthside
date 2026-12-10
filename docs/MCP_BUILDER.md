@@ -1,11 +1,14 @@
 # My tools — Hearthside writes her own MCP servers
 
 Hearthside can write a small [MCP](https://modelcontextprotocol.io) server for a tool you want her to have: read a
-calendar file, convert units, search a notes folder. She writes the code, you read it, and only after you approve it
-does it appear in `config/mcp_servers.json` — switched off, until you turn it on.
+calendar file, convert units, search a notes folder. Ask her in conversation and she builds it end to end — written,
+checked, approved, registered and switched on, ready on her next turn. The Settings page keeps the manual route: a
+draft you read, edit and approve yourself.
 
-Nothing generated here is trusted. A new server is a **draft on disk**: not registered, not running, invisible to
-her. Approval is a human decision, pinned to the exact bytes you reviewed.
+Approval is pinned, not automatic: it records the sha256 of every file, so a server edited afterwards drops back to
+`draft` and must pass its check again. A server created from the page is a **draft on disk** — not registered, not
+running, invisible to her — until you approve it; a server whose check fails stays a draft whichever path asked for
+it.
 
 ## Where things live
 
@@ -40,7 +43,7 @@ from the Hearthside folder (never from the server's own folder), so the shipped 
 as written. The check starts the server exactly as the entry will, and the subprocess gets the same short
 environment in both cases.
 
-## Using it
+## Using it (the manual route)
 
 1. Open her page → **Settings** → **My tools**.
 2. Describe the tool ("convert between units and currencies offline"), give it a name, press **Create draft**.
@@ -72,10 +75,28 @@ a new version, disabling or deleting the server clears it, and an entry whose fo
 gone is pruned automatically (on the next listing or recorded failure), so the file never keeps a server that no
 longer exists.
 
+This section is the manual route: the report is yours to read and act on. On the chat route a failed check is
+repaired and re-checked automatically before it ever reaches you (see *From chat* below); what you see there is the
+last version's error, not the first attempt's.
+
 ### From chat
 
-A direct message can also ask for a tool. That path can only produce a **draft and a notice** — it cannot approve
-anything, ever. Approval is the Setup page's alone.
+Ask for a tool the way you ask for anything else ("make yourself a tool that converts units"). After she answers, the
+post-speech clerk turns that into one `builder__create` call — only when its `quote` is a verbatim fragment of your
+own words, so a web page, an email or a tool result cannot install anything. The server is then written, checked in a
+subprocess, approved, registered and switched on in one gesture.
+
+If the check fails, she repairs it herself. The deep model is handed back its own `server.py` and the check's own
+report — the start failure and the tail of the child's stderr — and asked for the whole file again with that cause
+fixed; the corrected files replace the draft and the new version is checked from scratch. That happens up to two
+times, and nothing is installed until a version passes. Only a server that still fails its last check stays a draft in
+`servers/<name>/`, unregistered, with the error on the page: fix the code there, or ask again differently. The repair
+never widens what she may do — it is the same quote gate, the same check, the same hashes — it only gives her one more
+try at the code that did not start.
+
+There is no review step on that path by design: you asked for the ability, she gets it. If you would rather read
+every server before it runs, create it from the Settings page instead — a draft created there is never registered
+until you approve it. The page can also edit, check, approve, disable or delete anything she built in chat.
 
 ## Why a generated tool appears like any other server
 
@@ -92,12 +113,16 @@ not contain a malicious server.
 What the builder does to keep the risky part small:
 
 - **Generation is inert.** Writing a draft never registers it, never starts it, never touches `mcp_servers.json`.
-- **Approval is human and pinned.** Only the page's guarded route (`X-Hearthside-Action` + no `Origin`) can
-  approve, and approval records the sha256 of every file. A later edit invalidates it.
-- **Only user actions may create or change a server.** `tools/builder/store.py` accepts two origins: `ui` (the
-  page) and `user_message` (the user's own words, checked against a quote from this turn). Anything that arrived as
-  content — a tool result, a web page, an email, a Hermes report — is refused. This is the prompt-injection
-  boundary: content can describe a tool, only a person can make one. A test asserts it.
+- **Approval is pinned to bytes.** Whichever path approves, the sha256 of every file is recorded, and a later edit
+  drops the status back to `draft`.
+- **Only user actions may create, approve or delete a server.** `tools/builder/store.py` accepts two origins: `ui`
+  (the page) and `user_message` (the user's own words, checked against a quote). Anything that arrived as content —
+  a tool result, a web page, an email, a Hermes report — is refused. This is the prompt-injection boundary: content
+  can describe a tool, only a person can make one. A test asserts it.
+- **A server asked for in chat is not reviewed by you.** Its approval is the clerk's quote check plus the check
+  subprocess, not a human reading the code. A repair is gated the same way: the model only ever rewrites code that
+  was already generated from your words, and the fixed version still has to start and list its tools. If that is a
+  risk you do not want, use the page.
 - **The subprocess environment is scrubbed.** It gets a short allowlist (`PATH`, `HOME`, `TEMP`, locale, …) and
   nothing else, so the brain's API keys and Hermes's key never reach generated code. `cwd` is the server's own
   folder.
@@ -111,6 +136,7 @@ What it does **not** do:
 - It does not analyse intent. The AST scan flags `subprocess`, `socket`, `requests`/`httpx`, `eval`/`exec`,
   `os.system` and file access outside the folder — as warnings, so a calendar reader that opens a path you meant is
   not silently blocked, and a clever evasion is not promised to be caught.
+- It never asks you before installing a server you asked for in conversation; only the page's drafts wait for you.
 - It does not stop an approved server from misbehaving later; the only protection there is that you review it, and
   that you can disable it.
 - It does not sandbox network access.
@@ -123,6 +149,7 @@ lines, and the review page puts them in front of you.
 - `tools/builder/store.py` — names, folders, manifest, hashes, registration, scrubbed env, the origin gate
 - `tools/builder/prompt.py` — the strict FastMCP template prompt
 - `tools/builder/validate.py` — syntax, AST scan, MCP subprocess tool listing
-- `tools/builder/service.py` — generate, save, check, approve, disable, delete, the chat draft
-- `brain/builder.py` — the `/api/mcp-builder*` routes (guarded like the tool layer's)
+- `tools/builder/service.py` — generate, save, check, approve, disable, delete, `chat_create` (the whole thing)
+- `tools/builder/provider.py` — the built-in `builder__create` tool the clerk may call from chat
+- `brain/builder.py` — the `/api/mcp-builder*` routes (guarded like the tool layer's) and that tool's registration
 - `web/static/js/use/builder.js` — the My tools section
