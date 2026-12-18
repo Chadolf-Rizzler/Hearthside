@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import mimetypes
 import secrets
 import shlex
 from contextlib import asynccontextmanager
@@ -31,6 +32,10 @@ from .reminders import Repeat, Text, valid_zone
 from .settings import HHMM, Collection, SettingsStore, ToolServer
 from .telegram import TOKEN
 from .voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
+
+# The system's table may lack these (Windows, minimal Linux): WebAssembly only compiles streamed as application/wasm.
+for _type, _suffix in [("application/wasm", ".wasm"), ("text/javascript", ".mjs"), ("application/octet-stream", ".onnx")]:
+    mimetypes.add_type(_type, _suffix)
 
 WEB_DIR = Path(__file__).parent / "web"
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]

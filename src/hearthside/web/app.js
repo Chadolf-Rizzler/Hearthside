@@ -305,18 +305,72 @@ function resumeSpeaking() {
 const listener = { on: false, stream: null, ctx: null, lock: null };
 const FRAMES = { start: 8, end: 40, before: 15, longest: 1500 }; // 20 ms frames: 160 ms, 800 ms, 300 ms, 30 s
 
+const ORT = "/static/vendor/onnxruntime-web-1.31.1/";
+let vadModel = null, vadLoading = null;
+
+// Silero VAD in the page, loaded once; null if the model or WebAssembly is refused: the energy detector then stays.
+function loadSilero() {
+  vadLoading ??= (async () => {
+    const ort = await import(`${ORT}ort.wasm.min.mjs`);
+    ort.env.wasm.numThreads = 1; // threads need cross-origin isolation, which the page does not have
+    ort.env.wasm.wasmPaths = ORT;
+    vadModel = { ort, session: await ort.InferenceSession.create("/static/vendor/silero_vad-6.3.onnx") };
+  })().catch((e) => console.warn("Silero VAD unavailable, using the energy detector:", e));
+  return vadLoading;
+}
+
+// Speech or not for a 20 ms frame, from Silero's latest probability (16 kHz chunks of 512 samples plus 64 of context).
+// Returns null once the model has failed, so the caller falls back to energy.
+function sileroVoice({ ort, session }, rate) {
+  const sr = new ort.Tensor("int64", BigInt64Array.from([16000n]), []);
+  const step = rate / 16000, input = new Float32Array(576);
+  let state = new ort.Tensor("float32", new Float32Array(256), [2, 1, 128]);
+  let n = 64, pos = 0, prev = 0, prob = 0, broken = false, busy = Promise.resolve();
+  return (samples, inSpeech) => {
+    if (broken) return null;
+    // shortcut: linear resampling without a low-pass, enough for detection; filter first if noise above 8 kHz fools it.
+    for (; pos < samples.length - 1; pos += step) {
+      const i = Math.floor(pos), a = i < 0 ? prev : samples[i];
+      input[n++] = a + (samples[i + 1] - a) * (pos - i);
+      if (n < 576) continue;
+      const chunk = new ort.Tensor("float32", input.slice(), [1, 576]);
+      input.copyWithin(0, 512);
+      n = 64;
+      busy = busy.then(async () => {
+        const out = await session.run({ input: chunk, state, sr });
+        state = out.stateN;
+        prob = out.output.data[0];
+      }).catch((e) => { broken = true; console.warn("Silero VAD failed, using the energy detector:", e); });
+    }
+    pos -= samples.length;
+    prev = samples[samples.length - 1];
+    // Higher bar while she speaks (echo cancellation leaves some of her voice), lower to stay in speech.
+    const start = speaking() ? 0.85 : 0.5;
+    return prob > (inSpeech ? start - 0.15 : start);
+  };
+}
+
 // Energy detector: speech is louder than the room's noise floor, which it keeps learning.
-// The server's recognizer filters again (Silero VAD), so a cough or a door costs one empty request.
-function detector(rate, onStart, onEnd) {
-  let floor = 0.005, voiced = 0, silent = 0, speech = null, recent = [];
-  return (samples) => {
+function energyVoice() {
+  let floor = 0.005;
+  return (samples, inSpeech) => {
     let sum = 0;
     for (const x of samples) sum += x * x;
     const rms = Math.sqrt(sum / samples.length);
     // Higher bar while she speaks: echo cancellation leaves some of her voice in the microphone.
     const loud = rms > Math.max(floor * (speaking() ? 4 : 2.5), 0.01);
+    if (!inSpeech) floor += (rms - floor) * (rms < floor ? 0.1 : 0.01); // falls fast, rises slowly: steady noise becomes the floor
+    return loud;
+  };
+}
+
+// Silero when it loaded, else energy. The server's recognizer filters again (Silero VAD), so a miss costs one empty request.
+function detector(rate, onStart, onEnd) {
+  const silero = vadModel && sileroVoice(vadModel, rate), energy = energyVoice();
+  let voiced = 0, silent = 0, speech = null, recent = [];
+  return (samples) => {
+    const loud = silero?.(samples, Boolean(speech)) ?? energy(samples, Boolean(speech));
     if (!speech) {
-      floor += (rms - floor) * (rms < floor ? 0.1 : 0.01); // falls fast, rises slowly: steady noise becomes the floor
       recent.push(samples);
       if (recent.length > FRAMES.before + FRAMES.start) recent.shift(); // 300 ms before the first loud frame
       voiced = loud ? voiced + 1 : 0;
@@ -393,6 +447,7 @@ async function startListening() {
     } });
     listener.ctx = new AudioContext();
     await listener.ctx.audioWorklet.addModule("/static/mic-worklet.js");
+    await loadSilero();
   } catch {
     stopListening();
     voiceStatus("voice.error.mic_denied");

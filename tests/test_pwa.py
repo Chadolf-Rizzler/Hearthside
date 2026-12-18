@@ -36,6 +36,16 @@ def test_manifest_worker_and_offline_page(tmp_path):
         assert "Try again" in c.get("/offline").text
 
 
+def test_speech_detector_files_are_served_with_their_types(tmp_path):
+    ort = "/static/vendor/onnxruntime-web-1.31.1/"
+    with client(tmp_path) as c:
+        for path, kind in [(f"{ort}ort.wasm.min.mjs", "text/javascript"), (f"{ort}ort-wasm-simd-threaded.mjs", "text/javascript"),
+                           (f"{ort}ort-wasm-simd-threaded.wasm", "application/wasm"),
+                           ("/static/vendor/silero_vad-6.3.onnx", "application/octet-stream")]:
+            r = c.get(path)
+            assert r.status_code == 200 and r.headers["content-type"].startswith(kind), path
+
+
 def test_worker_version_follows_the_web_files(tmp_path, monkeypatch):
     web = tmp_path / "web"
     web.mkdir()
