@@ -38,7 +38,7 @@ import httpx
 from pydantic import Field, StringConstraints, TypeAdapter, ValidationError
 
 from .atomic import atomic_write
-from .content import Strict
+from .content.schemas import Strict
 
 Arg = Annotated[str, StringConstraints(min_length=1, max_length=4096)]
 MAX_RESTARTS, RESTART_WINDOW = 5, 600.0
@@ -174,7 +174,7 @@ Check = tuple[str, str, str]  # level (ok, warn, error), what, how to fix
 
 
 def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: int, running: bool = False) -> list[Check]:
-    from .content import Content
+    from .content.loader import Content
     from .settings import Settings
     out: list[Check] = [("ok", f"Python {sys.version.split()[0]}", "")]
     try:

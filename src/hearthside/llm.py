@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import Field, field_validator
 
-from .content import Strict
+from .content.schemas import Strict
 
 
 class Role(Strict):

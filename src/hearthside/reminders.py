@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, StringConstraints, TypeAdapter, ValidationError, field_validator
 
 from .atomic import atomic_write, load_json
-from .content import Strict
+from .content.schemas import Strict
 from .expression import spoken
 from .llm import LLMError, stream_chat
 from .memory import _data, operations, quoted, turn_words

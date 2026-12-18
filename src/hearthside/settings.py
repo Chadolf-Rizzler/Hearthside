@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, TypeAdapter
 
 from .atomic import atomic_write, load_json
-from .content import Strict
+from .content.schemas import Strict
 from .llm import Role
 
 log = logging.getLogger(__name__)

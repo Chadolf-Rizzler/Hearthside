@@ -29,7 +29,7 @@ import httpx
 from pydantic import Field, TypeAdapter
 
 from .atomic import atomic_write, load_json
-from .content import Strict
+from .content.schemas import Strict
 from .reminders import Fired, zone
 
 log = logging.getLogger(__name__)
