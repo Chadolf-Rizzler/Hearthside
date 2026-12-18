@@ -264,7 +264,11 @@ Le projet se veut un **moteur** : il fait le lien entre un modèle de langage br
 - Pas de validation humaine avant l'usage des outils.
 - Autorisations de l'agent accordées automatiquement.
 - Le texte de la conversation est envoyé au serveur de modèle choisi.
-- La messagerie constitue une seconde porte d'entrée.
+- La messagerie constitue une seconde porte d'entrée : quiconque écrit depuis un compte autorisé parle à la compagne, et quiconque a le jeton du bot est elle sur Telegram.
+- Les messages Telegram passent par les serveurs de Telegram (les conversations avec un bot ne sont pas chiffrées de bout en bout).
+- Les notifications de téléphone passent par le service de push du fabricant du navigateur (contenu chiffré, texte masquable).
+- L'accès à distance fait confiance à tout le réseau privé : tout appareil qui le joint a accès à l'application, sans mot de passe.
+- Les serveurs d'outils ne sont pas dans un bac à sable : en mode isolé, ils ne reçoivent pas les variables d'environnement, mais lisent tout ce que l'utilisateur peut lire.
 
 ---
 

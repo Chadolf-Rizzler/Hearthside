@@ -206,9 +206,10 @@ class Telegram:
                 or where.get("id") != uid:
             return  # groups, channels, bots: never answered
         if uid not in self.conf.allowed:  # a stranger: no answer, shown in the settings page
-            name = " ".join(str(sender.get(k, "")) for k in ("first_name", "last_name")).strip()
-            self.state.refused_id, self.state.refused_name = uid, name[:64]
-            self._save()
+            name = " ".join(str(sender.get(k, "")) for k in ("first_name", "last_name")).strip()[:64]
+            if (self.state.refused_id, self.state.refused_name) != (uid, name):  # a flood writes once
+                self.state.refused_id, self.state.refused_name = uid, name
+                self._save()
             return
         text = msg.get("text")
         if not isinstance(text, str) or FOREIGN & msg.keys():

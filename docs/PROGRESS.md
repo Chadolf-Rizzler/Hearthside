@@ -238,7 +238,7 @@ Fait :
 
 Pas fait (volontairement) : choix du jeu de niveaux dans la page (réglage `relationship` dans `settings.json`), éditeur des textes de niveaux dans la page (fichiers JSON), messagerie (étape 11 : elle appellera le même compte).
 
-## Étape 10 : messagerie, mobile, lanceur, installeur (sections 11, 12, 14, 15) — en cours
+## Étape 10 : messagerie, mobile, lanceur, installeur (sections 11, 12, 14, 15) — terminée
 
 Plan : 10a Telegram, 10b application installable et mobile, 10c lanceur, 10d installeur ; un commit par sous-étape, puis une relecture de sécurité de tout le projet. Choix de la personne : accès depuis le téléphone par un réseau privé (le serveur reste sur la boucle locale, le proxy du réseau privé fait le HTTPS) ; notifications par Web Push, en option.
 
@@ -305,6 +305,15 @@ Fait :
 
 Pas fait (volontairement) : installation des outils système (poppler, tesseract, git : signalés, jamais installés avec `sudo`), autres modèles de reconnaissance (seulement `small`, celui qui a été essayé), serveur de modèle de langue (au choix de la personne ; il s'ajoute à `data/launcher.json`), Windows et macOS (le script est en `sh`, le serveur de voix suppose `.venv/bin/python`). Limites : torch pour carte graphique suppose CUDA 12.1 (`cu121`) ; l'adresse `/v1/health` de fish-speech vient de son code source (1.5.1), pas d'un essai.
 
+### Relecture de sécurité de tout le projet — faite
+
+- **Points d'entrée** : le serveur web (boucle locale seulement, `127.0.0.1` et `::1`, jamais une adresse joker ; un proxy de réseau privé seulement si `HEARTHSIDE_REMOTE` le nomme), la messagerie (long polling sortant, pas de port ouvert), les programmes d'outils (lancés par argv, jamais par un shell) et le lanceur (pid vérifiés par leur ligne de commande). Aucun autre port n'écoute.
+- **Origine des requêtes** : toutes les routes d'écriture (POST, PUT, PATCH, DELETE) et le flux d'événements refusent une autre origine (`Origin`/`Referer` hors liste fixe, ou `Sec-Fetch-Site: cross-site`) ; tous les hôtes inconnus sont refusés, lectures comprises (contre le DNS rebinding). Vérifié par un test qui parcourt toutes les routes (`tests/test_security.py`). Aucune route GET ne change d'état, sauf `/api/events` (abonnement), elle aussi contrôlée. Pas d'en-têtes CORS : une autre page ne peut rien lire.
+- **Secrets** : clés des rôles et de la voix, variables des outils, jeton de la messagerie, clé privée VAPID. Tous sont dans des fichiers créés en 0600 (`data/settings.json`, `data/push.json`), jamais renvoyés (le test met chaque sorte de secret puis lit toutes les routes GET), jamais journalisés (le même test, journal au niveau DEBUG ; le journal `httpx`, qui écrit les URL, est réduit aux avertissements), erreurs en codes sans corps de réponse ni URL (adresses de push comprises : elles contiennent un jeton). Les erreurs de validation ne recopient jamais la valeur reçue.
+- **Texte non fiable** (extraits de documents, résultats d'outils, texte des rappels, pensées du muse, noms d'inconnus Telegram) : toujours en donnée dans une note du moteur, jamais dans l'historique comme mots de la personne, affiché en `textContent`. Les messages Telegram transférés ou passés par un bot ne sont pas acceptés comme mots de la personne ; les aperçus de liens sont désactivés.
+- **Corrigé pendant la relecture** : un flot de messages d'inconnus sur Telegram réécrivait `data/telegram.json` à chaque message (une écriture seulement quand l'inconnu change).
+- Limites reconnues mises à jour (FEATURES.md, section 14) : messagerie et notifications passent par des serveurs tiers, l'accès à distance fait confiance au réseau privé, les outils ne sont pas dans un bac à sable.
+
 ## Décisions
 
 - 2026-12-18 : les fichiers d'un élément (modèle, enregistrements, sons, fond) vivent dans `content/<catégorie>/<id>/`. Les chemins sont relatifs à ce dossier.
@@ -323,3 +332,8 @@ Pas fait (volontairement) : installation des outils système (poppler, tesseract
 - 2026-12-18 : client MCP écrit à la main (stdio, quatre méthodes) plutôt que le SDK `mcp` ; isolé par défaut.
 - 2026-12-18 : niveau de relation compté seulement dans `Chat.send()` (messages de la personne), modifiable seulement par la page ; textes et seuils dans `content/relationships/`.
 - 2026-12-18 : contrôle en amont structurel (longueur du message, mots rares des documents) plutôt qu'une liste de salutations, qui serait du contenu de langue.
+- 2026-12-18 : messagerie par l'API Bot de Telegram en long polling (httpx, sans dépendance ni webhook), comptes autorisés par identifiant numérique.
+- 2026-12-18 : accès depuis le téléphone par un proxy HTTPS de réseau privé nommé dans `HEARTHSIDE_REMOTE` ; le serveur n'écoute jamais sur le réseau.
+- 2026-12-18 : Web Push en option (extra `push`, pywebpush) ; une page cachée passe après le téléphone et la messagerie dans la cascade des rappels.
+- 2026-12-18 : services du lanceur dans `data/launcher.json` (configuration de la machine, pas du contenu) ; un pid n'est signalé que si sa ligne de commande correspond encore.
+- 2026-12-18 : modèles épinglés par révision et sha256 dans `install.py`, téléchargés en `.part` avec reprise.

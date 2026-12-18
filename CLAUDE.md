@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages), 4 (long-term memory), 5 (reminders), 6 (voice), 7 (avatar and scene, Live2D and VRM), 8 (reference documents) and 9 (MCP tools, muse, relationship level) are done, step 10 (Telegram, PWA, launcher, installer) is in progress; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
+Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages), 4 (long-term memory), 5 (reminders), 6 (voice), 7 (avatar and scene, Live2D and VRM), 8 (reference documents), 9 (MCP tools, muse, relationship level) and 10 (Telegram, PWA and phone notifications, launcher, installer) are done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
 
 ## Commands
 
@@ -56,4 +56,4 @@ The core design rule is **engine vs. content**. The engine provides conversation
 - **Security baseline**: local by default. Every state-changing request is checked against cross-site origins. Secrets never appear in logs or responses. Data files use atomic writes.
 - **Interface language and agent speaking language are separate settings.** A language is added with one JSON file that holds both UI strings and speech guidance, and missing keys fall back to a reference language.
 
-Accepted limitations (by design, don't "fix" without asking): no built-in auth or encryption, no human approval before tool use, auto-approved permissions for the external Hermes agent.
+Accepted limitations (by design, don't "fix" without asking): no built-in auth or encryption, no human approval before tool use, auto-approved permissions for the external Hermes agent, messaging and phone notifications through third-party servers (Telegram, browser push services), remote access that trusts the whole private network.
