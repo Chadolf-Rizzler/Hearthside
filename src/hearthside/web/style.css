@@ -74,3 +74,6 @@ body[data-mode="transcript"] #stage, body[data-mode="transcript"] #scene-control
 #other-tab { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; font-size: 1.3rem;
   background: rgb(0 0 0 / .85); }
 #other-tab[hidden] { display: none; }
+#documents-tools, #collections .warning { color: var(--color-warning); }
+.errors li { color: var(--color-error); }
+#collections textarea, #collection-folders { width: 100%; max-width: 40rem; }

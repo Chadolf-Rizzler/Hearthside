@@ -713,8 +713,107 @@ async function setupPacks() {
   });
 }
 
+// --- documents ------------------------------------------------------------
+const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolean);
+
+function showFieldErrors(list, res) {
+  list.replaceChildren(...(res.data.errors ?? [{ message: res.data.error ?? t("documents.failed") }]).map((e) => {
+    const li = document.createElement("li");
+    li.textContent = e.field ? `${e.field}: ${e.message}` : e.message;
+    return li;
+  }));
+}
+
+function collectionItem(c) {
+  const li = document.createElement("li");
+  const form = document.createElement("form");
+  const enabled = Object.assign(document.createElement("input"), { type: "checkbox", checked: c.enabled });
+  const name = Object.assign(document.createElement("input"), { value: c.name, maxLength: 100, required: true });
+  const folders = Object.assign(document.createElement("textarea"), { value: c.folders.join("\n"), rows: 2, required: true });
+  name.setAttribute("aria-label", t("documents.name"));
+  folders.setAttribute("aria-label", `${t("documents.folders")}: ${c.name}`);
+  const label = document.createElement("label");
+  label.append(enabled, ` ${t("documents.enabled")}`);
+  const save = Object.assign(document.createElement("button"), { type: "submit", textContent: t("documents.save") });
+  const remove = Object.assign(document.createElement("button"), { type: "button", textContent: t("documents.remove") });
+  const errors = Object.assign(document.createElement("ul"), { className: "errors" });
+  const summary = document.createElement("p");
+  const when = c.scanned_at ? new Date(c.scanned_at).toLocaleString() : t("documents.never");
+  summary.textContent = `${c.files} ${t("documents.files")}, ${c.chunks} ${t("documents.chunks")} — ${t("documents.scanned")} ${when}`;
+  const body = { name: () => name.value, folders: () => folderList(folders.value), enabled: () => enabled.checked };
+  const put = async () => {
+    const res = await sendJSON("PUT", `/api/documents/${c.id}`, { name: body.name(), folders: body.folders(), enabled: body.enabled() });
+    if (res.ok) showDocuments(res.data); else showFieldErrors(errors, res);
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); put(); });
+  enabled.addEventListener("change", put);
+  remove.addEventListener("click", async () => {
+    if (!confirm(t("documents.remove_confirm"))) return;
+    const res = await sendJSON("DELETE", `/api/documents/${c.id}`);
+    if (res.ok) showDocuments(res.data);
+  });
+  form.append(label, " ", name, " ", folders, " ", save, " ", remove, errors);
+  li.append(form, summary);
+  if (c.issue_count) {
+    const details = document.createElement("details");
+    const limited = c.issues.some((i) => LIMIT_REASONS.includes(i.reason));
+    const head = document.createElement("summary");
+    head.textContent = `${c.issue_count} ${t("documents.issues")}${limited ? ` — ${t("documents.limit_hit")}` : ""}`;
+    if (limited) head.className = "warning";
+    const list = document.createElement("ul");
+    list.append(...c.issues.map((i) => {
+      const item = document.createElement("li");
+      if (LIMIT_REASONS.includes(i.reason)) item.className = "warning";
+      item.textContent = `${i.path} — ${t(`documents.reason.${i.reason}`)}${i.limit ? ` (${i.limit})` : ""}`; // paths are data
+      return item;
+    }));
+    if (c.issue_count > c.issues.length) list.append(`… +${c.issue_count - c.issues.length}`);
+    details.append(head, list);
+    li.append(details);
+  }
+  return li;
+}
+
+const LIMIT_REASONS = ["too_large", "too_many_files", "too_many_chunks", "ocr_pages"];
+
+async function showDocuments(data) {
+  const list = $("collections");
+  if (!list) return;
+  try { data ??= await getJSON("/api/documents"); } catch { return; }
+  list.replaceChildren(...data.collections.map(collectionItem));
+  const missing = [!data.tools.pdf && t("documents.no_pdf"), !data.tools.ocr && t("documents.no_ocr")].filter(Boolean);
+  $("documents-tools").hidden = missing.length === 0;
+  $("documents-tools").textContent = missing.join(" ");
+  const l = data.limits;
+  $("documents-limits").textContent = `${t("documents.limits")} ${l.files} ${t("documents.files")} / ${t("documents.collection")}, `
+    + `${l.chunks} ${t("documents.chunks")}, ${Math.round(l.file / 1048576)} ${t("documents.mb_file")}, `
+    + `${Math.round(l.pdf / 1048576)} ${t("documents.mb_pdf")}, ${l.ocr_pages} ${t("documents.ocr_pages")}`;
+  $("documents-status").textContent = data.scanning ? t("documents.scanning") : "";
+  if (data.scanning) setTimeout(showDocuments, 2000);
+}
+
+async function setupDocuments() {
+  const form = $("collection-add");
+  if (!form) return;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await sendJSON("POST", "/api/documents", { name: form.elements.name.value, folders: folderList(form.elements.folders.value) });
+    if (!res.ok) { showFieldErrors($("collection-errors"), res); return; }
+    $("collection-errors").replaceChildren();
+    form.reset();
+    showDocuments(res.data);
+    setTimeout(showDocuments, 1000);
+  });
+  $("documents-scan").addEventListener("click", async () => {
+    await sendJSON("POST", "/api/documents/scan");
+    $("documents-status").textContent = t("documents.scanning");
+    setTimeout(showDocuments, 1000);
+  });
+  await showDocuments();
+}
+
 singleTab();
 const translated = translate();
 translated.then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(),
+  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(),
 ]));

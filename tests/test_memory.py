@@ -228,14 +228,14 @@ def test_corrupt_database_is_set_aside(content, tmp_path):
 def test_locked_database_is_left_alone_and_the_app_starts(content, tmp_path, monkeypatch):
     import sqlite3
     MemoryStore(tmp_path / "data" / "memory.db").close()
-    real = MemoryStore._connect
+    real = mem._connect
 
-    def locked(path):
+    def locked(path, *args):
         if path != ":memory:":
             raise sqlite3.OperationalError("database is locked")
-        return real(path)
+        return real(path, *args)
 
-    monkeypatch.setattr(MemoryStore, "_connect", staticmethod(locked))
+    monkeypatch.setattr(mem, "_connect", locked)
     app = create_app(content, PORT, tmp_path / "data", http=server([]))
     with TestClient(app, base_url=SAME) as client:
         assert client.get("/health").status_code == 200 and client.get("/api/memories").json() == []

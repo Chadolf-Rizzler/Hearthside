@@ -171,66 +171,102 @@ def _data(text: str) -> str:
     return json.dumps(text.translate(str.maketrans("[]{}<>", "()()‹›")), ensure_ascii=False)
 
 
+def cosine(vector: list[float], rows) -> list[tuple[float, int]]:
+    """(similarity, id) for (id, float32 blob) rows of the same dimension, most similar first."""
+    q = math.sqrt(math.sumprod(vector, vector)) or 1.0
+    scored = []
+    for rid, blob in rows:
+        v = array.array("f")
+        v.frombytes(blob)
+        if len(v) == len(vector):
+            norm = math.sqrt(math.sumprod(v, v)) or 1.0
+            scored.append((math.sumprod(v, vector) / (q * norm), rid))
+    return sorted(scored, reverse=True)
+
+
+def fuse(rankings: list[list[int]]) -> list[int]:
+    """Reciprocal rank fusion of several rankings of ids."""
+    score: dict[int, float] = {}
+    for ranking in rankings:
+        for rank, rid in enumerate(ranking):
+            score[rid] = score.get(rid, 0.0) + 1 / (60 + rank)
+    return sorted(score, key=score.get, reverse=True)
+
+
+def open_db(path: Path, schema: str, probes: tuple[str, ...]) -> sqlite3.Connection:
+    """A WAL, fully synced SQLite connection. A damaged or foreign file is quarantined and replaced;
+    a locked, full or unwritable one is left alone and the connection is in memory for this session."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            return _connect(path, schema, probes)
+        except Corrupt:
+            for p in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
+                if p.exists():
+                    quarantine(p)
+            return _connect(path, schema, probes)
+    except (OSError, sqlite3.Error, Corrupt) as e:
+        log.error("cannot open %s (%s): it is not saved this session", path.name, e)
+        return _connect(":memory:", schema, probes)
+
+
+def _connect(path, schema: str, probes: tuple[str, ...]) -> sqlite3.Connection:
+    """Raises Corrupt for a damaged or foreign file, sqlite3.Error for anything else."""
+    # check_same_thread off: the server answers from another thread; all use is from the event loop
+    # (routes that touch it are async def, never in the threadpool).
+    db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA synchronous=FULL")  # a commit survives a power cut
+        if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise Corrupt("integrity check failed")
+        db.executescript(schema)
+        try:  # a readable file of the wrong shape is corrupt too
+            for probe in probes:
+                db.execute(probe)
+        except sqlite3.OperationalError as e:
+            raise Corrupt(str(e)) from None
+        return db
+    except sqlite3.OperationalError:  # locked, I/O, cannot open: not the file's fault
+        db.close()
+        raise
+    except sqlite3.DatabaseError as e:  # not a database, malformed
+        db.close()
+        raise Corrupt(str(e)) from None
+    except BaseException:
+        db.close()
+        raise
+
+
+@contextlib.contextmanager
+def transaction(db: sqlite3.Connection):
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+    db.execute("COMMIT")
+
+
+PROBES = ("SELECT id, kind, basis, text, created_at, supersedes, superseded_by FROM memories LIMIT 0",
+          "SELECT memory_id, role, at, quote FROM quotes LIMIT 0",
+          "SELECT memory_id, model, vec FROM embeddings LIMIT 0")
+
+
 class MemoryStore:
     def __init__(self, path: Path):
+        # Unopenable: memory works for this session only; the cursor stays on disk, so nothing is
+        # lost on the next start.
         self.path = Path(path)
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                self.db = self._connect(self.path)
-            except Corrupt:
-                for p in (self.path, Path(f"{self.path}-wal"), Path(f"{self.path}-shm")):
-                    if p.exists():
-                        quarantine(p)
-                self.db = self._connect(self.path)
-        except (OSError, sqlite3.Error, Corrupt) as e:
-            # Locked, disk full, unwritable: not corruption, so the file is left alone. Memory works
-            # for this session only; the cursor stays on disk, so nothing is lost on the next start.
-            log.error("cannot open %s (%s): memory is not saved this session", self.path.name, e)
-            self.db = self._connect(":memory:")
-
-    @staticmethod
-    def _connect(path) -> sqlite3.Connection:
-        """Raises Corrupt for a damaged or foreign file, sqlite3.Error for anything else."""
-        # check_same_thread off: the server answers from another thread; all use is from the event loop
-        # (routes that touch it are async def, never in the threadpool).
-        db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
-        try:
-            db.row_factory = sqlite3.Row
-            db.execute("PRAGMA journal_mode=WAL")
-            db.execute("PRAGMA synchronous=FULL")  # a commit survives a power cut
-            if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                raise Corrupt("integrity check failed")
-            db.executescript(SCHEMA)
-            try:  # a readable file of the wrong shape is corrupt too
-                db.execute("SELECT id, kind, basis, text, created_at, supersedes, superseded_by FROM memories LIMIT 0")
-                db.execute("SELECT memory_id, role, at, quote FROM quotes LIMIT 0")
-                db.execute("SELECT memory_id, model, vec FROM embeddings LIMIT 0")
-            except sqlite3.OperationalError as e:
-                raise Corrupt(str(e)) from None
-            return db
-        except sqlite3.OperationalError:  # locked, I/O, cannot open: not the file's fault
-            db.close()
-            raise
-        except sqlite3.DatabaseError as e:  # not a database, malformed
-            db.close()
-            raise Corrupt(str(e)) from None
-        except BaseException:
-            db.close()
-            raise
+        self.db = open_db(self.path, SCHEMA, PROBES)
 
     def close(self) -> None:
         self.db.close()
 
-    @contextlib.contextmanager
     def _tx(self):
-        self.db.execute("BEGIN IMMEDIATE")
-        try:
-            yield
-        except BaseException:
-            self.db.execute("ROLLBACK")
-            raise
-        self.db.execute("COMMIT")
+        return transaction(self.db)
 
     # Cursor: how many history messages are done, and the last one's fingerprint. A mismatch means the
     # history was cleared or replaced: start over from its first message.
@@ -335,15 +371,8 @@ class MemoryStore:
 
     def nearest(self, vector: list[float], model: str, limit: int) -> list[int]:
         # shortcut: brute-force cosine over every vector, upgrade to an index past ~50k memories
-        q = math.sqrt(sum(x * x for x in vector)) or 1.0
-        scored = []
-        for mid, blob in self.db.execute("SELECT memory_id, vec FROM embeddings WHERE model = ?", (model,)):
-            v = array.array("f")
-            v.frombytes(blob)
-            if len(v) == len(vector):
-                norm = math.sqrt(sum(x * x for x in v)) or 1.0
-                scored.append((sum(a * b for a, b in zip(v, vector)) / (q * norm), mid))
-        return self.heads([mid for _, mid in sorted(scored, reverse=True)])[:limit]
+        rows = self.db.execute("SELECT memory_id, vec FROM embeddings WHERE model = ?", (model,))
+        return self.heads([mid for _, mid in cosine(vector, rows)])[:limit]
 
     def unembedded(self, model: str, limit: int) -> list[tuple[int, str]]:
         return [(r[0], r[1]) for r in self.db.execute(
@@ -398,11 +427,7 @@ class Memory:
         vectors, model = await self._vectors([text], timeout)
         if vectors:
             rankings.append(self.store.nearest(vectors[text], model, limit * 2))
-        score: dict[int, float] = {}
-        for ranking in rankings:
-            for rank, mid in enumerate(ranking):
-                score[mid] = score.get(mid, 0.0) + 1 / (60 + rank)
-        return sorted(score, key=score.get, reverse=True)[:limit]
+        return fuse(rankings)[:limit]
 
     async def recall(self, history: list) -> str:
         """The memory note for this turn. The query is the last few messages, so a follow-up like

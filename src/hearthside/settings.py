@@ -6,9 +6,9 @@ The file holds API keys: it is never sent to the page (see public()) nor logged.
 import logging
 from pathlib import Path
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, TypeAdapter
+from pydantic import Field, StringConstraints, TypeAdapter
 
 from .atomic import atomic_write, load_json
 from .content import Strict
@@ -23,6 +23,14 @@ class Roles(Strict):
     muse: Role = Field(default_factory=Role)
     memory: Role = Field(default_factory=Role)
     embeddings: Role = Field(default_factory=Role)  # /embeddings, for recall by meaning; optional
+
+
+class Collection(Strict):
+    """A group of the user's folders, indexed in place (documents.py). Never copied or moved."""
+    id: str = Field(pattern=r"^[a-z0-9]{1,16}$")
+    name: str = Field(min_length=1, max_length=100)
+    folders: list[Annotated[str, StringConstraints(min_length=1, max_length=4096)]] = Field([], max_length=50)
+    enabled: bool = True
 
 
 # Fields are only ever added: Settings is strict, so a renamed one would quarantine existing files.
@@ -40,6 +48,7 @@ class Settings(Strict):
     stt_model: str = Field("small", min_length=1, max_length=200)  # faster-whisper name or folder
     stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
     avatar: str = "default"  # content/avatars/<id>.json, the one on the scene
+    collections: list[Collection] = Field([], max_length=100)  # reference documents
 
 
 def _merge(base: dict, patch: dict) -> dict:

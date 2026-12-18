@@ -69,6 +69,24 @@
           <input data-field="timeout" type="number" min="1" max="600" step="1"></p>
       </fieldset>
     </template>
+    <h2 data-i18n="documents.title">Documents</h2>
+    <p data-i18n="documents.help">Folders she can answer from. Files stay where they are: nothing is copied or moved.</p>
+    <p id="documents-tools" class="warning" hidden></p>
+    <p id="documents-limits"></p>
+    <ul id="collections"></ul>
+    <p><button type="button" id="documents-scan" data-i18n="documents.scan">Rescan now</button>
+      <span id="documents-status" role="status" aria-live="polite"></span></p>
+    <form id="collection-add">
+      <fieldset>
+        <legend data-i18n="documents.add">Add a collection</legend>
+        <p><label for="collection-name" data-i18n="documents.name">Name</label>
+          <input id="collection-name" name="name" maxlength="100" required></p>
+        <p><label for="collection-folders" data-i18n="documents.folders">Folders (full paths, one per line)</label>
+          <textarea id="collection-folders" name="folders" rows="3" required placeholder="/home/me/Notes"></textarea></p>
+        <p><button type="submit" data-i18n="documents.add_button">Add</button></p>
+        <ul class="errors" id="collection-errors"></ul>
+      </fieldset>
+    </form>
     <h2 data-i18n="packs.title">Packs</h2>
     <form id="pack-export">
       <fieldset>

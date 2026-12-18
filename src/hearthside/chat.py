@@ -18,6 +18,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from .atomic import atomic_write, load_json
 from .content import Content
+from .documents import Documents, DocumentStore
 from .expression import ReplyParser, cut_to_heard, strip_reasoning, vocabulary
 from .llm import LLMError, Role, stream_chat
 from .memory import Memory, MemoryStore
@@ -68,9 +69,11 @@ class Chat:
         self._lock = asyncio.Lock()
         self.memory = Memory(MemoryStore(Path(data_dir) / "memory.db"), settings, content, http,
                              lambda: self.history, lambda: self.busy)
+        self.documents = Documents(DocumentStore(Path(data_dir) / "documents.db"), settings, self.memory._vectors,
+                                   lambda: self.busy)
         self.reminders = rem.Reminders(rem.ReminderStore(Path(data_dir) / "reminders.json",
                                                          lambda: self.settings.value.timezone), settings, http, self)
-        self._recalled = ""  # this turn's memory and reminders notes, shared by both stages
+        self._recalled = ""  # this turn's memory, documents and reminders notes, shared by both stages
         self._remind = False  # the reply asked the engine to change reminders ([remind])
 
     @property
@@ -204,10 +207,16 @@ class Chat:
         roles = self.settings.value.roles
         try:
             notes, self._remind = [], False
-            try:
-                notes.append(await self.memory.recall(self.history))
-            except Exception:  # memory is optional: a reply without it beats no reply
-                log.exception("memory recall failed")
+            asked = next((m.content for m in reversed(self.history) if m.role == "user"), "")
+            # Both at once: each may wait on the embeddings service. Either failing is optional.
+            for name, found in zip(("memory recall", "document search"), await asyncio.gather(
+                    self.memory.recall(self.history), self.documents.note(asked), return_exceptions=True)):
+                if isinstance(found, BaseException):
+                    if isinstance(found, asyncio.CancelledError):
+                        raise found
+                    log.error("%s failed", name, exc_info=found)
+                else:
+                    notes.append(found)
             notes.append(self.reminders.note())
             self._recalled = "\n\n".join(n for n in notes if n)
             # No considered stage after an empty reply: its instruction would follow the user's message.
