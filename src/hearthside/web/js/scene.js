@@ -31,8 +31,8 @@ window.Scene = (() => {
 
   async function live2d(canvas, a) {
     await loadScript("/api/live2d/core"); // the user's own copy: Cubism Core is not ours to ship
-    await loadScript("/static/vendor/pixi-6.5.10.min.js");
-    await loadScript("/static/vendor/pixi-live2d-display-0.4.0-cubism4.min.js");
+    await loadScript("/static/vendor/live2d/pixi-6.5.10.min.js");
+    await loadScript("/static/vendor/live2d/pixi-live2d-display-0.4.0-cubism4.min.js");
     const { Live2DModel, MotionPriority } = PIXI.live2d;
     Live2DModel.registerTicker(PIXI.Ticker);
     const app = new PIXI.Application({ view: canvas, backgroundAlpha: 0, antialias: true, autoDensity: true,

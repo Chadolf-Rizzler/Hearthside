@@ -2,7 +2,7 @@
 // A VRM has no motions: rest pose, breathing, blinking, a slight sway and the look are procedural.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { VRMLoaderPlugin, VRMUtils } from "/static/vendor/three-vrm-3.6.1.module.min.js";
+import { VRMLoaderPlugin, VRMUtils } from "/static/vendor/vrm/three-vrm-3.6.1.module.min.js";
 
 // A face from content/emotions drawn with the standard VRM expressions, for a model without its own.
 const faceWeights = (f) => ({

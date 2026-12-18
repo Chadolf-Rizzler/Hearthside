@@ -3,7 +3,7 @@
 const listener = { on: false, stream: null, ctx: null, lock: null };
 const FRAMES = { start: 8, end: 40, before: 15, longest: 1500 }; // 20 ms frames: 160 ms, 800 ms, 300 ms, 30 s
 
-const ORT = "/static/vendor/onnxruntime-web-1.31.1/";
+const ORT = "/static/vendor/vad/onnxruntime-web-1.31.1/";
 let vadModel = null, vadLoading = null;
 
 // Silero VAD in the page, loaded once; null if the model or WebAssembly is refused: the energy detector then stays.
@@ -12,7 +12,7 @@ function loadSilero() {
     const ort = await import(`${ORT}ort.wasm.min.mjs`);
     ort.env.wasm.numThreads = 1; // threads need cross-origin isolation, which the page does not have
     ort.env.wasm.wasmPaths = ORT;
-    vadModel = { ort, session: await ort.InferenceSession.create("/static/vendor/silero_vad-6.3.onnx") };
+    vadModel = { ort, session: await ort.InferenceSession.create("/static/vendor/vad/silero_vad-6.3.onnx") };
   })().catch((e) => console.warn("Silero VAD unavailable, using the energy detector:", e));
   return vadLoading;
 }
