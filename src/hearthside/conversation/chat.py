@@ -28,8 +28,8 @@ from ..actions import tools as tl
 from .muse import Muse
 from .relationship import Bonds
 from ..settings import SettingsStore
-from ..push import Push
-from ..telegram import Telegram
+from ..channels.push import Push
+from ..channels.telegram import Telegram
 
 log = logging.getLogger(__name__)
 

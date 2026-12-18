@@ -29,11 +29,11 @@ from .conversation.expression import spoken
 from .actions.hermes import HermesError
 from .conversation.llm import LLMError, Role, list_models
 from .content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
-from .push import Subscription
+from .channels.push import Subscription
 from .actions.reminders import Repeat, Text, valid_zone
 from .settings import HHMM, Collection, SettingsStore, ToolServer
-from .telegram import TOKEN
-from .voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
+from .channels.telegram import TOKEN
+from .channels.voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
 
 # The system's table may lack these (Windows, minimal Linux): WebAssembly only compiles streamed as application/wasm.
 for _type, _suffix in [("application/wasm", ".wasm"), ("text/javascript", ".mjs"), ("application/octet-stream", ".onnx")]:
