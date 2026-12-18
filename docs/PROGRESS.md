@@ -16,3 +16,7 @@ Fait :
 - `/health` donne le nombre d'erreurs et d'avertissements de personnalisation.
 
 Pas fait (volontairement) : packs, écran d'accueil, application des styles à l'interface, vérification que les fichiers d'avatar/voix référencés existent, IPv6 (`[::1]`).
+
+## Décisions
+
+- 2026-12-18 : pas d'alias pour les émotions. Chaque émotion a une seule clé (`id`) ; un champ `aliases` est refusé par la validation (voir FEATURES.md §3 et §16).

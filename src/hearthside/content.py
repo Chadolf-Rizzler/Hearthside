@@ -41,7 +41,6 @@ class Language(Strict):
 
 class Emotion(Strict):
     id: NonEmpty
-    aliases: list[str] = []
     expression: str | None = None
     voice: str | None = None
     sound: str | None = None

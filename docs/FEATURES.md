@@ -59,7 +59,7 @@ Le projet se veut un **moteur** : il fait le lien entre un modèle de langage br
 ### Expressivité
 
 - Un vocabulaire riche d'émotions, organisé en registres de langage différents.
-- Des alias et des tolérances : une émotion inconnue est ramenée à la plus proche, jamais refusée.
+- Des tolérances : une émotion inconnue est ramenée à la plus proche, jamais refusée. Pas d'alias : chaque émotion a une seule clé.
 - Des effets sonores (rires, soupirs, etc.) intégrés à la parole.
 - Un format de sortie commun permet de séparer ce qui est dit, ce qui est pensé et les émotions associées.
 - La documentation de ce format est générée automatiquement à partir des données.
@@ -312,7 +312,7 @@ Le projet se veut un **moteur** : il fait le lien entre un modèle de langage br
 - Les émotions, les registres de langage et les effets sonores sont définis dans un fichier JSON.
 - L'utilisateur peut créer ses propres émotions, regrouper les émotions dans des registres de son choix et déclarer de nouveaux effets sonores.
 - Chaque émotion peut être reliée à une expression de l'avatar, à une voix et à un effet sonore.
-- Les alias sont aussi définis dans ce fichier, pour que le modèle de langage puisse utiliser plusieurs mots pour une même émotion.
+- Pas d'alias : chaque émotion est désignée par une seule clé (son `id`), celle que le modèle de langage utilise. Un champ `aliases` est refusé par la validation.
 - Le vocabulaire donné au modèle de langage est généré à partir de ce fichier : ajouter une émotion suffit à ce que l'agent sache l'utiliser.
 
 ### Avatar

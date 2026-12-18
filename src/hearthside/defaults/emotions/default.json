@@ -1,9 +1,9 @@
 {
   "emotions": [
-    {"id": "neutral", "aliases": ["calm", "neutre"]},
-    {"id": "joy", "aliases": ["happy", "joie"]},
-    {"id": "sadness", "aliases": ["sad", "tristesse"]},
-    {"id": "surprise", "aliases": ["surprised"]}
+    {"id": "neutral"},
+    {"id": "joy"},
+    {"id": "sadness"},
+    {"id": "surprise"}
   ],
   "registers": {
     "calm": ["neutral"],
