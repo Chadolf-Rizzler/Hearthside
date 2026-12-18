@@ -25,6 +25,15 @@ TAG = re.compile(
 PARTIAL = re.compile(rf"(?:\[\s*(?:{_NAME}\s*(?:[:=]\s*[\w-]*\s*)?)?|\{{\s*[\w-]*\s*|<\s*/?\s*[A-Za-z]*\s*)$")
 
 
+# A reasoning server's thinking (unclosed: up to the end), not the companion's own <thought>.
+REASONING = re.compile(r"<\s*think(?:ing)?\s*>.*?(?:<\s*/\s*think(?:ing)?\s*>|$)", re.I | re.S)
+
+
+def strip_reasoning(text: str) -> str:
+    """Kept in history, but never re-sent: it would fill the model's context within a few turns."""
+    return REASONING.sub("", text)
+
+
 def _closest(name: str, choices: list[str]) -> str | None:
     match = difflib.get_close_matches(name, choices, n=1, cutoff=0.6)
     return match[0] if match else None

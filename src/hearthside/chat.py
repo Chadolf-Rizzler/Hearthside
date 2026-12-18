@@ -18,7 +18,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from .atomic import atomic_write, load_json
 from .content import Content
-from .expression import ReplyParser, vocabulary
+from .expression import ReplyParser, strip_reasoning, vocabulary
 from .llm import LLMError, Role, stream_chat
 from .settings import SettingsStore
 
@@ -100,11 +100,12 @@ class Chat:
         system = "\n\n".join(p for p in parts if p)
         recent: list[dict] = []
         for m in self.history[-CONTEXT_MESSAGES:]:
+            text = strip_reasoning(m.content) if m.role == "assistant" else m.content
             # Merged: a failed turn leaves two user messages in a row, which many chat templates refuse.
             if recent and recent[-1]["role"] == m.role:
-                recent[-1]["content"] += "\n\n" + m.content
+                recent[-1]["content"] += "\n\n" + text
             else:
-                recent.append({"role": m.role, "content": m.content})
+                recent.append({"role": m.role, "content": text})
         while recent and recent[0]["role"] == "assistant":  # the window may start mid-turn; templates refuse that
             recent.pop(0)
         return [{"role": "system", "content": system}, *recent]

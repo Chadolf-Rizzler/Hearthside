@@ -162,3 +162,14 @@ def test_history_and_format_routes(tmp_path):
             list(r.iter_lines())
         assert [m["said"] for m in client.get("/api/history").json()] == ["hi", "Hi!"]
         assert client.get("/api/format").text.startswith("How to write your replies")
+
+
+def test_reasoning_blocks_are_never_sent_back_to_the_model(tmp_path):
+    content = Content(tmp_path / "content")
+    chat = make_chat(content, tmp_path, None)
+    chat._add("user", "hi")
+    chat._add("assistant", "<think>long reasoning</think>[joy] Hello <thought>mine</thought>")
+    chat._add("user", "again")
+    chat._add("assistant", "Sure. <think>cut off mid-reasoning")
+    sent = [m["content"] for m in chat.prompt()[1:]]
+    assert sent == ["hi", "[joy] Hello <thought>mine</thought>", "again", "Sure. "]

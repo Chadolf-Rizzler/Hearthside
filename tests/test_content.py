@@ -99,16 +99,18 @@ def test_incomplete_language_is_reported_and_filled_from_english(content):
     assert de.speech.phrases["user_name"] == content.get("languages", "en").speech.phrases["user_name"]
 
 
-def test_reference_language_is_filled_from_the_built_in_one(content):
-    """A seeded en.json from an older version lacks keys added since: they come from the built-in en."""
-    path = content.content_dir / "languages" / "en.json"
-    data = json.loads(path.read_text())
-    del data["ui"]["settings.ui_language"]
-    path.write_text(json.dumps(data))
+def test_seeded_languages_get_new_keys_from_the_built_in_ones(content):
+    """Files seeded by an older version lack keys added since: they come silently from the
+    built-in language of the same id, not from English."""
+    for code in ("en", "fr"):
+        path = content.content_dir / "languages" / f"{code}.json"
+        data = json.loads(path.read_text())
+        del data["ui"]["settings.ui_language"]
+        path.write_text(json.dumps(data))
     content.reload()
-    [issue] = errors_for(content, "languages/en.json")
-    assert "settings.ui_language" in issue.message
+    assert content.issues == []
     assert content.get("languages", "en").ui["settings.ui_language"] == "Interface language"
+    assert content.get("languages", "fr").ui["settings.ui_language"] == "Langue de l'interface"
 
 
 def test_hot_reload_detects_change_add_and_delete(content):

@@ -273,25 +273,29 @@ def language_gaps(lang: Language, reference: Language) -> dict[str, list[str]]:
     }
 
 
-def fill_languages(languages: dict[str, Language], builtin: Language | None, root: Path) -> list[Issue]:
-    """Missing UI strings and phrases fall back to the reference language; each gap is reported.
-    The reference itself is first filled from the built-in one, so keys added by an update show up."""
+def fill_languages(languages: dict[str, Language], builtins: dict[str, Language], root: Path) -> list[Issue]:
+    """Missing UI strings and phrases come first, silently, from the built-in language of the same id
+    (a file seeded by an older version lacks keys added since), then from the reference language.
+    Each gap the reference fills is reported."""
     issues = []
     for lang_id in sorted(languages, key=lambda i: i != REFERENCE_LANGUAGE):  # the reference first
-        reference = builtin if lang_id == REFERENCE_LANGUAGE else languages.get(REFERENCE_LANGUAGE, builtin)
-        if reference is None:
-            continue
         lang = languages[lang_id]
-        gaps = language_gaps(lang, reference)
-        for field in ("ui", "speech.phrases"):
-            if missing := gaps[f"missing {field}"]:
-                issues.append(Issue(
-                    str(root / "languages" / f"{lang_id}.json"), field,
-                    f"incomplete, using '{REFERENCE_LANGUAGE}' for: {', '.join(missing)}", "warning",
-                ))
-        if gaps["missing ui"] or gaps["missing speech.phrases"]:
-            speech = lang.speech.model_copy(update={"phrases": {**reference.speech.phrases, **lang.speech.phrases}})
-            languages[lang_id] = lang.model_copy(update={"ui": {**reference.ui, **lang.ui}, "speech": speech})
+        for source in (builtins.get(lang_id), languages.get(REFERENCE_LANGUAGE)):
+            if source is None or source is lang:
+                continue
+            gaps = language_gaps(lang, source)
+            if source is not builtins.get(lang_id):
+                for field in ("ui", "speech.phrases"):
+                    if missing := gaps[f"missing {field}"]:
+                        issues.append(Issue(
+                            str(root / "languages" / f"{lang_id}.json"), field,
+                            f"incomplete, using '{REFERENCE_LANGUAGE}' for: {', '.join(missing)}", "warning",
+                        ))
+            if gaps["missing ui"] or gaps["missing speech.phrases"]:
+                phrases = {**source.speech.phrases, **lang.speech.phrases}
+                lang = lang.model_copy(update={"ui": {**source.ui, **lang.ui},
+                                               "speech": lang.speech.model_copy(update={"phrases": phrases})})
+        languages[lang_id] = lang
     return issues
 
 
@@ -335,7 +339,7 @@ class Content:
         for c in CATEGORIES:
             items[c], errs = load_dir(self.content_dir, c)
             issues += errs
-        issues += fill_languages(items["languages"], self.defaults["languages"].get(REFERENCE_LANGUAGE), self.content_dir)
+        issues += fill_languages(items["languages"], self.defaults["languages"], self.content_dir)
         issues += check_assets(self.content_dir, items)
         self.items, self.issues = items, issues  # swapped in one step: readers never see half a reload
         for i in issues:
