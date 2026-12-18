@@ -1,0 +1,75 @@
+"""Settings and the model list of a model server."""
+
+from collections.abc import Callable
+from typing import Literal
+
+import httpx
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+
+from ..conversation.chat import Chat
+from ..content.loader import Content
+from ..content.schemas import Strict
+from ..conversation.llm import LLMError, Role, list_models
+from ..actions.reminders import valid_zone
+from ..settings import SettingsStore
+
+from . import invalid
+
+class ModelsIn(Strict):
+    role: Literal["fast", "considered", "muse", "memory", "embeddings"] = "fast"
+    url: str = ""  # empty: the role's saved address
+    key: str | None = None  # None: the role's saved key, only if the address is the saved one
+
+
+def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.AsyncClient, scene_changed: Callable[[], None]) -> APIRouter:
+    api = APIRouter()
+
+    @api.get("/api/settings")
+    def get_settings():
+        names = lambda c: {i: content.get(c, i).name for i in content.ids(c)}  # noqa: E731
+        return {
+            **settings.public(), "first_launch": settings.first_launch, "busy": chat.busy,
+            **{c: names(c) for c in ("personalities", "languages", "styles", "voices", "avatars", "relationships")},
+        }
+
+    @api.put("/api/settings")
+    async def put_settings(patch: dict, force: bool = False):
+        patch.pop("tools", None)  # /api/tools only: the page never has the env values to send back
+        patch.pop("telegram", None)  # /api/telegram only: same for the token
+        patch.pop("hermes", None)  # /api/hermes only: same for the key
+        try:
+            value = settings.preview(patch)
+        except ValidationError as e:
+            return invalid(e.errors())
+        if value.timezone and not valid_zone(value.timezone):
+            return invalid([{"loc": ("timezone",), "msg": "unknown time zone"}])
+        # A model change mid-reply is refused; force stops the reply first.
+        if value.roles != settings.value.roles and chat.busy:
+            if not force:
+                return JSONResponse({"error": "busy"}, status_code=409)
+            await chat.stop()
+        try:
+            settings.save(value)
+        except OSError:
+            return JSONResponse({"error": "cannot save settings"}, status_code=500)
+        chat.reminders.wake()  # a new time zone moves every due instant
+        scene_changed()
+        return get_settings()
+
+    @api.post("/api/models")
+    async def models(req: ModelsIn):
+        saved = getattr(settings.value.roles, req.role)
+        try:
+            probe = Role(url=req.url or saved.url, timeout=min(saved.timeout, 15.0))
+        except ValidationError as e:
+            return invalid(e.errors())
+        # The saved key is only ever sent to the saved address.
+        probe.key = req.key if req.key is not None else (saved.key if probe.url == saved.url else "")
+        try:
+            return {"models": await list_models(http, probe)}
+        except LLMError as e:
+            return JSONResponse({"code": e.code, "detail": e.detail}, status_code=502)
+
+    return api

@@ -1,0 +1,127 @@
+"""MCP tool servers and the external Hermes agent."""
+
+import secrets
+import shlex
+from typing import Annotated
+
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from pydantic import Field, StringConstraints, ValidationError
+
+from ..conversation.chat import Chat
+from ..content.schemas import Strict
+from ..actions.hermes import HermesError
+from ..settings import SettingsStore, ToolServer
+
+from . import invalid
+
+class ToolIn(Strict):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    command: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8192)]
+    env: dict[str, Annotated[str, StringConstraints(max_length=4096)]] | None = Field(None, max_length=50)  # None: keep
+    enabled: bool = True
+    isolated: bool = True
+    off: list[Annotated[str, StringConstraints(max_length=200)]] = Field([], max_length=500)
+
+
+class HermesIn(Strict):
+    enabled: bool = False
+    url: str = Field("", max_length=500)
+    key: str | None = Field(None, max_length=500)  # None or empty: keep the saved one (the page never has it)
+
+
+class AnswerIn(Strict):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
+    api = APIRouter()
+
+    def _save_tools(servers: list[ToolServer]) -> JSONResponse | dict:
+        try:
+            settings.update({"tools": [x.model_dump() for x in servers]})
+        except OSError:
+            return JSONResponse({"error": "cannot save settings"}, status_code=500)
+        chat.tools.refresh()
+        return chat.tools.status()
+
+    def _tool_server(sid: str, t: ToolIn, old: ToolServer | None) -> ToolServer | JSONResponse:
+        try:
+            command = shlex.split(t.command)  # argv, never run by a shell
+        except ValueError:
+            return invalid([{"loc": ("command",), "msg": "unbalanced quotes"}])
+        env = old.env if old else {}
+        if t.env is not None:  # an empty value keeps the saved one (the page never sees them)
+            env = {k: v or env[k] for k, v in t.env.items() if v or k in env}
+        try:
+            return ToolServer(id=sid, name=t.name, command=command, env=env, enabled=t.enabled,
+                              isolated=t.isolated, off=t.off)
+        except ValidationError as e:
+            return invalid(e.errors())
+
+    @api.get("/api/tools")
+    def tools_status():
+        return chat.tools.status()
+
+    @api.post("/api/tools")
+    async def tool_add(t: ToolIn):
+        new = _tool_server(secrets.token_hex(4), t, None)
+        return new if isinstance(new, JSONResponse) else _save_tools([*settings.value.tools, new])
+
+    @api.put("/api/tools/{sid}")
+    async def tool_edit(sid: str, t: ToolIn):
+        old = next((x for x in settings.value.tools if x.id == sid), None)
+        if old is None:
+            return JSONResponse({"error": "no such tool server"}, status_code=404)
+        new = _tool_server(sid, t, old)
+        if isinstance(new, JSONResponse):
+            return new
+        return _save_tools([new if x.id == sid else x for x in settings.value.tools])
+
+    @api.delete("/api/tools/{sid}")
+    async def tool_remove(sid: str):
+        return _save_tools([x for x in settings.value.tools if x.id != sid])
+
+    @api.get("/api/hermes")
+    def hermes_status():
+        return chat.hermes.status()
+
+    @api.put("/api/hermes")
+    def hermes_put(h: HermesIn):
+        value = {**h.model_dump(exclude={"key"}), "url": h.url.strip(),
+                 "key": (h.key or "").strip() or settings.value.hermes.key}
+        try:
+            settings.update({"hermes": value})
+        except ValidationError as e:
+            return invalid(e.errors())
+        except OSError:
+            return JSONResponse({"error": "cannot save settings"}, status_code=500)
+        chat.hermes.changed()
+        return chat.hermes.status()
+
+    @api.post("/api/hermes/test")
+    async def hermes_test():
+        return {**await chat.hermes.test(), "status": chat.hermes.status()}
+
+    async def _hermes_do(action) -> JSONResponse | dict:
+        try:
+            await action
+        except HermesError as e:
+            return JSONResponse({"error": e.code}, status_code={"no_task": 404, "not_configured": 409}.get(e.code, 502))
+        return chat.hermes.status()
+
+    @api.post("/api/hermes/tasks/{job}/answer")
+    async def hermes_answer(job: str, a: AnswerIn):
+        return await _hermes_do(chat.hermes.answer(job, a.text))
+
+    @api.post("/api/hermes/tasks/{job}/stop")
+    async def hermes_stop(job: str):
+        return await _hermes_do(chat.hermes.stop(job))
+
+    @api.delete("/api/hermes/tasks/{job}")
+    def hermes_forget(job: str):
+        if not chat.hermes.forget(job):
+            return JSONResponse({"error": "no_task"}, status_code=404)
+        return chat.hermes.status()
+
+    return api

@@ -1,4 +1,4 @@
-// Service worker, served at /sw.js with the web files' fingerprint below (app.py): any change to them
+// Service worker, served at /sw.js with the web files' fingerprint below (routes/pages.py): any change to them
 // installs a new worker, which waits until the person accepts the update (no skipWaiting before that).
 // Pages and their files come from this version's cache, so a page never mixes two versions.
 // /api/* is never cached: conversation, settings and reminders are always live.
