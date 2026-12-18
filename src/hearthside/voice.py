@@ -13,7 +13,7 @@ import httpx
 
 from .content.loader import Content
 from .content.schemas import Voice
-from .llm import Role
+from .conversation.llm import Role
 
 log = logging.getLogger(__name__)
 

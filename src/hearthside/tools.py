@@ -29,9 +29,9 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from .knowledge.documents import SECRET, clean
-from .expression import spoken
+from .conversation.expression import spoken
 from .hermes import HermesError
-from .llm import LLMError, stream_chat
+from .conversation.llm import LLMError, stream_chat
 from .knowledge.quotes import data, operations, quoted, turn_words
 from .settings import ToolServer
 

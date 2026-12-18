@@ -26,8 +26,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from ..expression import spoken
-from ..llm import LLMError, Role, embed, stream_chat
+from ..conversation.expression import spoken
+from ..conversation.llm import LLMError, Role, embed, stream_chat
 from .quotes import MIN_QUOTE, data, operations
 from .store import cosine, fuse, open_db, transaction
 

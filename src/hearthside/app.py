@@ -21,13 +21,13 @@ from pydantic import Field, StringConstraints, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .content.avatar import ID, describe, import_avatar, remove_avatar, save_mapping
-from .chat import TERMINAL, Chat
+from .conversation.chat import TERMINAL, Chat
 from .atomic import atomic_write
 from .content.loader import Content, watch
 from .content.schemas import IMAGE_SUFFIXES, Strict, Style
-from .expression import spoken
+from .conversation.expression import spoken
 from .hermes import HermesError
-from .llm import LLMError, Role, list_models
+from .conversation.llm import LLMError, Role, list_models
 from .content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from .push import Subscription
 from .reminders import Repeat, Text, valid_zone

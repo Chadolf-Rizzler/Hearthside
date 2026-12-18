@@ -31,8 +31,8 @@ from pydantic import BaseModel, StringConstraints, TypeAdapter, ValidationError,
 
 from .atomic import atomic_write, load_json
 from .content.schemas import Strict
-from .expression import spoken
-from .llm import LLMError, stream_chat
+from .conversation.expression import spoken
+from .conversation.llm import LLMError, stream_chat
 from .knowledge.quotes import data, operations, quoted, turn_words
 
 log = logging.getLogger(__name__)
@@ -378,7 +378,7 @@ class Reminders:
         """A spontaneous message to the open pages; if none is on screen, a muse or tool one goes to
         messaging (which applies the person's consent, quiet hours and daily cap). `reply`: it answers
         something asked through messaging (tool results): it goes back there, without those limits."""
-        from .chat import TERMINAL
+        from .conversation.chat import TERMINAL
         self.broadcast({"type": "turn"})
         said, parts = [], []
         while (event := await events.get())["type"] not in TERMINAL:

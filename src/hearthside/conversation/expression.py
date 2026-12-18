@@ -10,7 +10,7 @@ An unknown emotion maps to the closest one, never refused."""
 import difflib
 import re
 
-from .content.schemas import EmotionSet
+from ..content.schemas import EmotionSet
 
 _NAME = r"[A-Za-z][\w-]*"
 _THINK = r"think|thinking|thought|thoughts"

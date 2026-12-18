@@ -16,20 +16,20 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, TypeAdapter
 
-from .atomic import atomic_write, load_json
-from .content.loader import Content
-from .knowledge.documents import Documents, DocumentStore
+from ..atomic import atomic_write, load_json
+from ..content.loader import Content
+from ..knowledge.documents import Documents, DocumentStore
 from .expression import ReplyParser, closest_emotion, cut_to_heard, strip_reasoning, vocabulary
-from .hermes import Hermes
+from ..hermes import Hermes
 from .llm import LLMError, Role, stream_chat
-from .knowledge.memory import Memory, MemoryStore
-from . import reminders as rem
-from . import tools as tl
+from ..knowledge.memory import Memory, MemoryStore
+from .. import reminders as rem
+from .. import tools as tl
 from .muse import Muse
 from .relationship import Bonds
-from .settings import SettingsStore
-from .push import Push
-from .telegram import Telegram
+from ..settings import SettingsStore
+from ..push import Push
+from ..telegram import Telegram
 
 log = logging.getLogger(__name__)
 

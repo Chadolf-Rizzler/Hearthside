@@ -3,7 +3,7 @@ out of a reply, and the check that a quote really is the person's own words of t
 
 import json
 
-from ..expression import strip_reasoning
+from ..conversation.expression import strip_reasoning
 
 MIN_QUOTE = 3
 

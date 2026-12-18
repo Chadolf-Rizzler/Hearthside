@@ -12,7 +12,7 @@ from pydantic import Field, StringConstraints, TypeAdapter
 
 from .atomic import atomic_write, load_json
 from .content.schemas import Strict
-from .llm import Role
+from .conversation.llm import Role
 
 log = logging.getLogger(__name__)
 
