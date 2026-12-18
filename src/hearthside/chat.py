@@ -21,13 +21,15 @@ from .content import Content
 from .expression import ReplyParser, strip_reasoning, vocabulary
 from .llm import LLMError, Role, stream_chat
 from .memory import Memory, MemoryStore
+from . import reminders as rem
 from .settings import SettingsStore
 
 log = logging.getLogger(__name__)
 
 CONTEXT_MESSAGES = 40  # recent messages sent as is; older ones reach the model through memory recall
 TERMINAL = {"done", "interrupted", "error"}  # last event of a turn
-# others: delta, emotion, sound, language (see expression.py), replied, considered
+# others: delta, emotion, sound, language (see expression.py), replied, considered,
+# reminders (changes made), turn (a new companion message starts in the same stream)
 PASS = "[PASS]"
 # Engine mechanism, not identity: how the considered role is asked for a follow-up. Sent as a final
 # user-role turn: a trailing assistant message is continued as a prefill by some servers, refused by others.
@@ -59,7 +61,10 @@ class Chat:
         self._lock = asyncio.Lock()
         self.memory = Memory(MemoryStore(Path(data_dir) / "memory.db"), settings, content, http,
                              lambda: self.history, lambda: self.busy)
-        self._recalled = ""  # this turn's memory note, shared by both stages
+        self.reminders = rem.Reminders(rem.ReminderStore(Path(data_dir) / "reminders.json",
+                                                         lambda: self.settings.value.timezone), settings, http, self)
+        self._recalled = ""  # this turn's memory and reminders notes, shared by both stages
+        self._remind = False  # the reply asked the engine to change reminders ([remind])
 
     @property
     def busy(self) -> bool:
@@ -100,7 +105,7 @@ class Chat:
         persona = self.content.get("personalities", s.personality)
         speech = self.content.get("languages", s.speech_language).speech
         name_line = speech.phrases.get("user_name", "").replace("{name}", s.user_name) if s.user_name else ""
-        parts = (persona.text, speech.instructions, speech.style, name_line, self.format_doc())
+        parts = (persona.text, speech.instructions, speech.style, name_line, self.format_doc(), rem.HOW)
         system = "\n\n".join(p for p in parts if p)
         recent: list[dict] = []
         for m in self.history[-CONTEXT_MESSAGES:]:
@@ -135,6 +140,26 @@ class Chat:
             self._task = asyncio.create_task(self._reply(events))
             return events
 
+    async def speak(self, note: str) -> asyncio.Queue | None:
+        """Starts a companion message nobody asked for (a reminder, a question), led by an engine note
+        that is never stored. None if a turn is in progress: a spontaneous message never interrupts."""
+        async with self._lock:
+            if self.busy:
+                return None
+            events: asyncio.Queue = asyncio.Queue()
+            self._task = asyncio.create_task(self._spontaneous(events, note))
+            return events
+
+    async def _spontaneous(self, events: asyncio.Queue, note: str) -> None:
+        try:
+            self._recalled = self.reminders.note()  # the previous turn's time and list would be stale
+            await self._fast(events, self.settings.value.roles.fast, note)
+            events.put_nowait({"type": "done"})
+            self.memory.kick()
+        except asyncio.CancelledError:
+            events.put_nowait({"type": "interrupted"})
+            raise
+
     async def stop(self) -> bool:
         task = self._task
         if task is None or task.done():
@@ -146,14 +171,18 @@ class Chat:
     async def _reply(self, events: asyncio.Queue) -> None:
         roles = self.settings.value.roles
         try:
+            notes, self._remind = [], False
             try:
-                self._recalled = await self.memory.recall(self.history)
+                notes.append(await self.memory.recall(self.history))
             except Exception:  # memory is optional: a reply without it beats no reply
                 log.exception("memory recall failed")
-                self._recalled = ""
+            notes.append(self.reminders.note())
+            self._recalled = "\n\n".join(n for n in notes if n)
             # No considered stage after an empty reply: its instruction would follow the user's message.
             if await self._fast(events, roles.fast) and roles.considered.url and roles.considered.model:
                 await self._consider(events, roles.considered)
+            if self._remind:
+                await self._steward(events, roles.fast)
             events.put_nowait({"type": "done"})
             # Runs once this task has ended (nothing awaits after it), so the writer doesn't see it busy.
             self.memory.kick()
@@ -161,11 +190,28 @@ class Chat:
             events.put_nowait({"type": "interrupted"})
             raise
 
+    async def _steward(self, events: asyncio.Queue, role: Role) -> None:
+        """After the reply (it never waits for tools): the reminder changes it announced."""
+        try:
+            changes, note = await self.reminders.steward(self.history, self.content.get("emotions"))
+        except Exception:  # never breaks the turn; the companion still says so
+            log.exception("reminder steward failed")
+            changes, note = [], rem.FAILED
+        if changes:
+            events.put_nowait({"type": "reminders", "changes": changes})
+        if note:  # ask which one, or own up to a failure
+            self._recalled = self.reminders.note()
+            events.put_nowait({"type": "turn"})
+            await self._fast(events, role, note)
+
     def _parser(self) -> ReplyParser:
         return ReplyParser(self.content.get("emotions"), self.content.ids("languages"))
 
     def _emit(self, events: asyncio.Queue, parsed: list[dict]) -> None:
         for event in parsed:
+            if event["type"] == "remind":
+                self._remind = True
+                continue
             if event["type"] == "language":  # kept for the next turns: the prompt is rebuilt from settings
                 try:
                     self.settings.update({"speech_language": event["language"]})
@@ -173,13 +219,15 @@ class Chat:
                     log.exception("cannot save the speaking language")
             events.put_nowait(event)
 
-    async def _fast(self, events: asyncio.Queue, role: Role) -> bool:
+    async def _fast(self, events: asyncio.Queue, role: Role, note: str = "") -> bool:
         """Streams the fast reply. Returns True if it produced text without error.
-        History keeps the raw reply, tags included: the model keeps seeing its own format."""
+        History keeps the raw reply, tags included: the model keeps seeing its own format.
+        A note (engine, not the person) is sent as a final user-role turn and never stored."""
         start, first, parts = time.monotonic(), None, []
         failure, cancelled, parser = None, False, self._parser()
         try:
-            async for text in stream_chat(self.http, role, self.prompt()):
+            prompt = [*self.prompt(), {"role": "user", "content": note}] if note else self.prompt()
+            async for text in stream_chat(self.http, role, prompt):
                 if first is None:
                     first = time.monotonic() - start
                 parts.append(text)

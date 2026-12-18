@@ -35,3 +35,6 @@ tr.warning td:first-child { color: var(--color-warning); }
 textarea, input, select, button { font: inherit; }
 fieldset { border: 1px solid var(--color-border); margin-bottom: 1rem; }
 #pack-items { list-style: none; padding: 0; }
+#reminder-notices { list-style: none; padding: 0; }
+#reminder-notices li { padding: var(--bubble-padding); border-radius: var(--bubble-radius); background: var(--color-surface); border-left: 3px solid var(--color-accent); }
+#reminder-notices li.missed { border-left-color: var(--color-warning); }

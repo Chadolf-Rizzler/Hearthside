@@ -3,16 +3,17 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import StringConstraints, ValidationError
+from pydantic import Field, StringConstraints, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .chat import TERMINAL, Chat
@@ -20,6 +21,7 @@ from .content import Content, Strict, watch
 from .expression import spoken
 from .llm import LLMError, Role, list_models
 from .packs import MAX_PACK, PackError, export_pack, import_pack
+from .reminders import Repeat, Text, valid_zone
 from .settings import SettingsStore
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -37,6 +39,20 @@ class ModelsIn(Strict):
     key: str | None = None  # None: the role's saved key, only if the address is the saved one
 
 
+class ReminderIn(Strict):
+    text: Text
+    due: datetime  # local wall time, "YYYY-MM-DDTHH:MM"
+    repeat: Repeat | None = None
+
+
+class PostponeIn(Strict):
+    due: datetime
+
+
+class DeliveredIn(Strict):
+    ids: list[int] = Field(max_length=100)
+
+
 def create_app(
     content: Content, port: int, data_dir: Path, http: httpx.AsyncClient | None = None,
     watch_interval: float = 1.0,
@@ -51,8 +67,11 @@ def create_app(
     async def lifespan(_app):
         task = asyncio.create_task(watch(content, watch_interval))
         chat.memory.kick()  # catches up on messages a crash or a failure left unprocessed
+        scheduler = asyncio.create_task(chat.reminders.run())
         yield
         task.cancel()
+        scheduler.cancel()
+        await chat.reminders.close()
         await chat.stop()
         await chat.memory.close()
         await http.aclose()
@@ -62,7 +81,8 @@ def create_app(
 
     @app.middleware("http")
     async def same_origin_only(request: Request, call_next):
-        if request.method in UNSAFE_METHODS:
+        # The event stream too: subscribing re-sends unconfirmed reminders to every open page.
+        if request.method in UNSAFE_METHODS or request.url.path == "/api/events":
             source = request.headers.get("origin") or request.headers.get("referer")
             cross_site = request.headers.get("sec-fetch-site") == "cross-site"
             if cross_site or (source and _origin(source) not in allowed_origins):
@@ -135,6 +155,57 @@ def create_app(
     async def forget_memory(memory_id: int):
         return {"forgotten": chat.memory.store.forget(memory_id)}
 
+    reminders = chat.reminders
+
+    def _saved(fn, *args):
+        try:
+            result = fn(*args)
+        except OSError:
+            raise HTTPException(500, "cannot save reminders") from None
+        reminders.wake()
+        return result
+
+    @app.get("/api/reminders")
+    def list_reminders():
+        return {"timezone": str(reminders.store.tz), "reminders": [reminders.store.public(r) for r in reminders.store.upcoming()]}
+
+    @app.post("/api/reminders")
+    def add_reminder(r: ReminderIn):
+        return reminders.store.public(_saved(reminders.store.add, r.text, r.due, r.repeat))
+
+    @app.patch("/api/reminders/{rid}")
+    def postpone_reminder(rid: int, p: PostponeIn):
+        return {"postponed": _saved(reminders.store.postpone, rid, p.due)}
+
+    @app.delete("/api/reminders/{rid}")
+    def cancel_reminder(rid: int):
+        return {"cancelled": _saved(reminders.store.cancel, rid)}
+
+    @app.post("/api/reminders/delivered")
+    async def reminders_delivered(d: DeliveredIn):
+        """The page confirms it showed fired reminders: only then do they leave the outbox."""
+        return {"delivered": _saved(reminders.delivered, d.ids)}
+
+    @app.get("/api/events")
+    async def page_events():
+        """Server-sent events to the open page: fired reminders and spontaneous companion messages."""
+        queue = reminders.subscribe()
+
+        async def stream():
+            try:
+                yield ": connected\n\n"
+                while True:
+                    try:
+                        event = await asyncio.wait_for(queue.get(), 15)
+                    except TimeoutError:
+                        yield ": keep-alive\n\n"
+                        continue
+                    yield f"data: {json.dumps(event)}\n\n"
+            finally:
+                reminders.unsubscribe(queue)
+
+        return StreamingResponse(stream(), media_type="text/event-stream", headers={"cache-control": "no-store"})
+
     @app.get("/api/timings")
     def timings():
         return list(chat.timings)
@@ -153,6 +224,8 @@ def create_app(
             value = settings.preview(patch)
         except ValidationError as e:
             return _invalid(e.errors())
+        if value.timezone and not valid_zone(value.timezone):
+            return _invalid([{"loc": ("timezone",), "msg": "unknown time zone"}])
         # A model change mid-reply is refused; force stops the reply first.
         if value.roles != settings.value.roles and chat.busy:
             if not force:
@@ -162,6 +235,7 @@ def create_app(
             settings.save(value)
         except OSError:
             return JSONResponse({"error": "cannot save settings"}, status_code=500)
+        chat.reminders.wake()  # a new time zone moves every due instant
         return get_settings()
 
     @app.get("/api/style")

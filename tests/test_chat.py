@@ -283,6 +283,7 @@ def test_consecutive_user_messages_are_merged_for_the_model(content, tmp_path):
 
     chat = asyncio.run(run())
     chat._add("user", "second")
+    chat._recalled = ""  # the turn's engine notes (time, reminders) are not under test here
     assert chat.prompt()[1:] == [{"role": "user", "content": "first\n\nsecond"}]
 
 

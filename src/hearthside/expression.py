@@ -105,6 +105,9 @@ class ReplyParser:
             if found:  # an unknown sound is dropped: it is never read out as text
                 out.append({"type": "sound", "sound": found})
             return
+        if not value and name.lower() == "remind":  # engine request: change reminders (reminders.HOW)
+            out.append({"type": "remind"})
+            return
         if value and name.lower() in ("lang", "language"):
             found = next((i for i in self.languages if i.lower() == value.lower()), None)
             if found:  # an unknown language is ignored

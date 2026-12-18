@@ -110,10 +110,23 @@ function onEvent(ev, msg) {
   if (ev.type === "error") { msg.note.textContent = errorText(ev); msg.li.classList.add("error"); }
 }
 
+// One stream may hold several companion messages: "turn" starts the next one.
+function turnHandler(first) {
+  let msg = first;
+  return (ev) => {
+    if (ev.type === "turn") {
+      msg = addMessage("assistant", "");
+      msg.li.setAttribute("aria-busy", "true");
+    } else if (ev.type === "reminders") showReminders();
+    else if (msg) onEvent(ev, msg); // a page opened mid-message has nothing to add to
+  };
+}
+
 async function send(text) {
   addMessage("user", text);
   const msg = addMessage("assistant", "");
   msg.li.setAttribute("aria-busy", "true"); // announce the reply once, not every word
+  const handle = turnHandler(msg);
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
     if (!r.ok) throw new Error(r.status);
@@ -125,7 +138,7 @@ async function send(text) {
       buffer += value;
       const lines = buffer.split("\n");
       buffer = lines.pop();
-      for (const line of lines) if (line) onEvent(JSON.parse(line), msg);
+      for (const line of lines) if (line) handle(JSON.parse(line));
     }
   } catch {
     onEvent({ type: "error", code: "network" }, msg);
@@ -159,6 +172,71 @@ async function setupChat() {
     const { ok } = await sendJSON("DELETE", "/api/history");
     if (ok) $("messages").replaceChildren();
   });
+}
+
+// --- reminders ------------------------------------------------------------
+const REPEATS = ["daily", "weekly", "monthly", "yearly"];
+const when = (due) => due.replace("T", " ");
+
+async function showReminders() {
+  const list = $("reminder-list");
+  if (!list) return;
+  let data;
+  try { data = await getJSON("/api/reminders"); } catch { return; }
+  $("reminders-none").hidden = data.reminders.length > 0;
+  list.replaceChildren(...data.reminders.map((r) => {
+    const li = document.createElement("li");
+    const text = document.createElement("span");
+    text.textContent = r.text; // textContent only: reminder text is data
+    const due = Object.assign(document.createElement("input"), { type: "datetime-local", value: r.due });
+    due.setAttribute("aria-label", `${t("reminders.postpone_to")}: ${r.text}`);
+    const postpone = Object.assign(document.createElement("button"), { type: "button", textContent: t("reminders.postpone") });
+    postpone.addEventListener("click", async () => { await sendJSON("PATCH", `/api/reminders/${r.id}`, { due: due.value }); showReminders(); });
+    const cancel = Object.assign(document.createElement("button"), { type: "button", textContent: t("reminders.cancel") });
+    cancel.addEventListener("click", async () => {
+      if (confirm(t("reminders.cancel_confirm"))) { await sendJSON("DELETE", `/api/reminders/${r.id}`); showReminders(); }
+    });
+    const repeat = REPEATS.includes(r.repeat) ? ` (${t(`reminders.repeat.${r.repeat}`)})` : "";
+    li.append(text, ` — ${when(r.due)}${repeat} `, due, " ", postpone, " ", cancel);
+    return li;
+  }));
+}
+
+function showNotice(ev) {
+  const li = document.createElement("li");
+  li.className = ev.kind;
+  const label = { due: "reminders.now", late: "reminders.late", missed: "reminders.missed" }[ev.kind];
+  const dismiss = Object.assign(document.createElement("button"), { type: "button", textContent: t("reminders.dismiss") });
+  dismiss.addEventListener("click", () => li.remove());
+  li.append(`${t(label)} `, ev.text, ` (${when(ev.due)}) `, dismiss); // append(string): text, never HTML
+  $("reminder-notices").append(li);
+}
+
+async function setupReminders() {
+  const form = $("reminder-form");
+  if (!form) return;
+  try {
+    const s = await getJSON("/api/settings");
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!s.timezone && zone) await sendJSON("PUT", "/api/settings", { timezone: zone });
+  } catch { /* the engine falls back to the system's zone */ }
+  showReminders();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { text: form.elements.text.value, due: form.elements.due.value, repeat: form.elements.repeat.value || null };
+    const { ok } = await sendJSON("POST", "/api/reminders", body);
+    $("reminder-status").textContent = t(ok ? "reminders.added" : "reminders.failed");
+    if (ok) { form.reset(); showReminders(); }
+  });
+  // The open page is the first delivery channel: fired reminders and spontaneous messages arrive here.
+  const handle = turnHandler(null);
+  new EventSource("/api/events").onmessage = (e) => {
+    const ev = JSON.parse(e.data);
+    if (ev.type !== "reminder") { handle(ev); return; }
+    showNotice(ev);
+    sendJSON("POST", "/api/reminders/delivered", { ids: [ev.id] }); // only now does it leave the outbox
+    showReminders();
+  };
 }
 
 // --- settings and welcome ------------------------------------------------
@@ -201,6 +279,7 @@ async function setupSettings() {
       form.elements.ui_language.prepend(new Option(t("settings.ui_language_auto"), "", false, !s.ui_language));
     }
     if (form.elements.style) fillSelect(form.elements.style, s.styles, s.style);
+    if (form.elements.timezone) form.elements.timezone.value = s.timezone;
     for (const role of roles) {
       const r = s.roles[role];
       field(role, "url").value = r.url;
@@ -242,6 +321,7 @@ async function setupSettings() {
     const patch = { user_name: form.user_name.value, personality: form.personality.value, speech_language: form.speech_language.value, roles: {} };
     if (form.elements.style) patch.style = form.elements.style.value;
     if (form.elements.ui_language) patch.ui_language = form.elements.ui_language.value;
+    if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
     for (const role of roles) {
       const r = { url: field(role, "url").value, model: field(role, "model").value, timeout: Number(field(role, "timeout").value) };
       if (field(role, "remove_key").checked) r.key = "";
@@ -314,5 +394,5 @@ async function setupPacks() {
 }
 
 translate().then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupSettings(), showTimings(), setupPacks(),
+  applyStyle(), showStatus(), showIssues(), setupChat(), setupReminders(), setupSettings(), showTimings(), setupPacks(),
 ]));

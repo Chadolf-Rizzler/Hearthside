@@ -31,6 +31,8 @@ class Settings(Strict):
     style: str = "default"
     user_name: str = Field("", max_length=100)
     ui_language: str = ""  # empty: follow the browser
+    # IANA name. Empty: the system's. Checked on PUT, not here: a bad value must not quarantine the file.
+    timezone: str = Field("", max_length=64)
 
 
 def _merge(base: dict, patch: dict) -> dict:

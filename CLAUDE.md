@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages) and 4 (long-term memory) are done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
+Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages), 4 (long-term memory) and 5 (reminders) are done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
 
 ## Commands
 
@@ -20,6 +20,7 @@ Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, lan
 - `llm.py`: OpenAI-compatible client and `Role` (url/key/model/timeout). `settings.py`: `data/settings.json`, the model roles. `chat.py`: turns (fast then optional considered draft), preemption, history, timings. `packs.py`: pack export/import.
 - `expression.py`: the reply format (`[emotion]`, `{sound}`, `<thought>`, `[lang:..]`), its streaming parser, and the format doc generated from the emotion set. `check_languages.py`: translation completeness (`uv run python -m hearthside.check_languages`).
 - `memory.py`: long-term memory in `data/memory.db` (SQLite + FTS5): the memory writer (background, cursor committed with the memories), quote grounding, corrections chain, forget, hybrid recall (keywords + optional `embeddings` role).
+- `reminders.py`: reminders in `data/reminders.json` (wall times in the user's zone, outbox until the page confirms), the scheduler, the delivery `Channel` cascade, the steward run after a reply containing `[remind]`. `Chat.speak()` makes the companion speak first; the page listens on `GET /api/events` (SSE).
 - An item's files live in `content/<category>/<id>/`; references are relative to that folder (`Strict.assets()`).
 
 ## What Hearthside is

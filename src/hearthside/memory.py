@@ -112,14 +112,19 @@ def fingerprint(m) -> str:
     return hashlib.sha256(f"{m.role}\n{m.at}\n{m.content}".encode()).hexdigest()[:16]
 
 
-def parse_ops(reply: str) -> list[Op]:
+def operations(reply: str):
+    """The model's {"operations": [...]} (or bare list), found in prose or code fences; None if absent."""
     text = strip_reasoning(reply)
     starts = [i for i in (text.find("{"), text.find("[")) if i >= 0]
     try:
         data, _ = json.JSONDecoder().raw_decode(text[min(starts):]) if starts else (None, 0)
     except ValueError:
         data = None
-    raw = data.get("operations") if isinstance(data, dict) else data
+    return data.get("operations") if isinstance(data, dict) else data
+
+
+def parse_ops(reply: str) -> list[Op]:
+    raw = operations(reply)
     if not isinstance(raw, list):
         raise BadReply("no operations list")
     ops = []

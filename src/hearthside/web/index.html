@@ -31,6 +31,28 @@
         <button type="button" id="chat-clear" data-i18n="chat.clear">Clear the conversation</button>
       </form>
     </section>
+    <section aria-labelledby="reminders-label">
+      <h2 id="reminders-label" data-i18n="reminders.title">Reminders</h2>
+      <ul id="reminder-notices" role="alert"></ul>
+      <p id="reminders-none" data-i18n="reminders.none">No reminders.</p>
+      <ul id="reminder-list"></ul>
+      <form id="reminder-form">
+        <p><label for="reminder-text" data-i18n="reminders.text">Remind me of</label>
+          <input id="reminder-text" name="text" maxlength="500" required></p>
+        <p><label for="reminder-due" data-i18n="reminders.due">When</label>
+          <input id="reminder-due" name="due" type="datetime-local" required></p>
+        <p><label for="reminder-repeat" data-i18n="reminders.repeat">Repeat</label>
+          <select id="reminder-repeat" name="repeat">
+            <option value="" data-i18n="reminders.repeat.none">Once</option>
+            <option value="daily" data-i18n="reminders.repeat.daily">Every day</option>
+            <option value="weekly" data-i18n="reminders.repeat.weekly">Every week</option>
+            <option value="monthly" data-i18n="reminders.repeat.monthly">Every month</option>
+            <option value="yearly" data-i18n="reminders.repeat.yearly">Every year</option>
+          </select></p>
+        <p><button type="submit" data-i18n="reminders.add">Add</button>
+          <span id="reminder-status" role="status" aria-live="polite"></span></p>
+      </form>
+    </section>
   </main>
 </body>
 </html>

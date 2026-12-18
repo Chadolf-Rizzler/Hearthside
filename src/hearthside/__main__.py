@@ -41,7 +41,9 @@ def main() -> None:
     port = int(os.environ.get("HEARTHSIDE_PORT", "8765"))
     content = Content(Path(os.environ.get("HEARTHSIDE_CONTENT", "content")))
     data_dir = Path(os.environ.get("HEARTHSIDE_DATA", "data"))
-    config = uvicorn.Config(create_app(content, port, data_dir), host="127.0.0.1", port=port)
+    # Bounded: an open page keeps its event stream alive forever, which would block the shutdown.
+    config = uvicorn.Config(create_app(content, port, data_dir), host="127.0.0.1", port=port,
+                            timeout_graceful_shutdown=3)
     uvicorn.Server(config).run(sockets=loopback_sockets(port))
 
 
