@@ -136,14 +136,15 @@ def test_deleted_category_folder_is_reseeded(tmp_path):
 
 
 def test_missing_referenced_file_is_a_warning_and_the_item_still_loads(content):
-    avatars = content.content_dir / "avatars"
-    (avatars / "luna.json").write_text(json.dumps({"name": "Luna", "type": "live2d", "model": "luna.model3.json"}))
+    styles = content.content_dir / "styles"
+    (styles / "night.json").write_text(json.dumps({"name": "Night", "background": "sky.png"}))
     content.reload()
-    [issue] = errors_for(content, "luna.json")
-    assert issue.level == "warning" and issue.field == "model" and "avatars/luna/luna.model3.json" in issue.message
-    assert content.get("avatars", "luna").name == "Luna"
-    (avatars / "luna").mkdir()
-    (avatars / "luna" / "luna.model3.json").write_text("{}")  # in the item's folder: not parsed as an avatar
+    [issue] = errors_for(content, "night.json")
+    assert issue.level == "warning" and issue.field == "background" and "styles/night/sky.png" in issue.message
+    assert content.get("styles", "night").name == "Night"
+    (styles / "night").mkdir()
+    (styles / "night" / "sky.png").write_bytes(b"png")
+    (styles / "night" / "extra.json").write_text("{}")  # in the item's folder: not parsed as a style
     content.reload()
     assert content.issues == []
 

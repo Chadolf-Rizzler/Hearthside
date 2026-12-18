@@ -4,7 +4,7 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -16,11 +16,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field, StringConstraints, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .avatar import ID, describe, import_avatar, remove_avatar, save_mapping
 from .chat import TERMINAL, Chat
-from .content import Content, Strict, watch
+from .atomic import atomic_write
+from .content import IMAGE_SUFFIXES, Content, Strict, Style, watch
 from .expression import spoken
 from .llm import LLMError, Role, list_models
-from .packs import MAX_PACK, PackError, export_pack, import_pack
+from .packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from .reminders import Repeat, Text, valid_zone
 from .settings import SettingsStore
 from .voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
@@ -41,6 +43,14 @@ class StopIn(Strict):
 class SayIn(Strict):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_SENTENCE)]
     emotion: str = Field("", max_length=64)
+
+
+class MappingIn(Strict):
+    expressions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
+    motions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
+
+
+MAX_CORE = 4 * 1024 * 1024  # Live2D Cubism Core is about 200 KB
 
 
 class ModelsIn(Strict):
@@ -72,10 +82,12 @@ def create_app(
     settings = SettingsStore(Path(data_dir) / "settings.json")
     http = http or httpx.AsyncClient()
     chat = Chat(content, settings, http, Path(data_dir))
+    core = Path(data_dir) / "vendor" / "live2dcubismcore.min.js"
+    scene_changed = lambda: chat.reminders.broadcast({"type": "avatar"})  # noqa: E731  the page redraws
 
     @asynccontextmanager
     async def lifespan(_app):
-        task = asyncio.create_task(watch(content, watch_interval))
+        task = asyncio.create_task(watch(content, watch_interval, scene_changed))
         chat.memory.kick()  # catches up on messages a crash or a failure left unprocessed
         scheduler = asyncio.create_task(chat.reminders.run())
         yield
@@ -118,6 +130,7 @@ def create_app(
     @app.post("/api/content/reload")
     def reload():
         content.reload()
+        scene_changed()
         return {"issues": len(content.issues)}
 
     @app.get("/api/i18n/{lang}")
@@ -263,7 +276,7 @@ def create_app(
         names = lambda c: {i: content.get(c, i).name for i in content.ids(c)}  # noqa: E731
         return {
             **settings.public(), "first_launch": settings.first_launch, "busy": chat.busy,
-            **{c: names(c) for c in ("personalities", "languages", "styles", "voices")},
+            **{c: names(c) for c in ("personalities", "languages", "styles", "voices", "avatars")},
         }
 
     @app.put("/api/settings")
@@ -284,6 +297,7 @@ def create_app(
         except OSError:
             return JSONResponse({"error": "cannot save settings"}, status_code=500)
         chat.reminders.wake()  # a new time zone moves every due instant
+        scene_changed()
         return get_settings()
 
     @app.get("/api/style")
@@ -294,11 +308,122 @@ def create_app(
         return {**s.model_dump(exclude={"background"}), "background": "" if s.is_image() else s.background,
                 "background_image": f"/api/style/background?v={image.stat().st_mtime_ns}" if image else ""}
 
+    def _set_background(value: str, blob: bytes = b"") -> JSONResponse | dict:
+        """The active style's background, set from the scene. Only a user style file can change."""
+        style_id = settings.value.style
+        item = content.content_dir / "styles" / f"{style_id}.json"
+        if not ID.match(style_id) or not item.is_file():
+            return JSONResponse({"error": "the active style is not a file in content/styles/"}, status_code=404)
+        try:
+            data = json.loads(item.read_text(encoding="utf-8"))
+            Style.model_validate({**data, "background": value})
+        except (ValueError, ValidationError):  # the style file is broken: not ours to rewrite
+            return JSONResponse({"error": "the active style file is invalid"}, status_code=422)
+        try:
+            if blob:
+                atomic_write(content.content_dir / "styles" / style_id / value, blob)
+            atomic_write(item, json.dumps({**data, "background": value}, ensure_ascii=False, indent=2))
+        except OSError:
+            return JSONResponse({"error": "cannot save the style"}, status_code=500)
+        content.reload()
+        return style()
+
+    @app.put("/api/style/background")
+    async def style_background_put(request: Request, name: str = Query(max_length=200)):
+        suffix = PurePosixPath(name).suffix.lower()
+        if suffix not in IMAGE_SUFFIXES:
+            return JSONResponse({"error": "not an image"}, status_code=422)
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_ENTRY:
+                return JSONResponse({"error": "too large"}, status_code=413)
+        if not body:
+            return JSONResponse({"error": "empty file"}, status_code=422)
+        return _set_background(f"background{suffix}", bytes(body))
+
+    @app.delete("/api/style/background")
+    def style_background_delete():
+        return _set_background("")
+
     @app.get("/api/style/background")
     def style_background():
         s = content.get("styles", settings.value.style)
         path = s.is_image() and content.asset("styles", settings.value.style, s.background)
         return FileResponse(path) if path else Response(status_code=404)
+
+    # --- avatars ---
+    @app.get("/api/avatar")
+    def active_avatar():
+        return describe(content, settings.value.avatar, core.is_file())
+
+    @app.get("/api/avatars/{avatar_id}")
+    def avatar_info(avatar_id: str):
+        """Any avatar, active or not: the import preview and the mapping editor use it."""
+        return describe(content, avatar_id, core.is_file())
+
+    @app.get("/api/avatars/{avatar_id}/files/{rel:path}")
+    def avatar_file(avatar_id: str, rel: str):
+        path = avatar_id in content.items.get("avatars", {}) and content.asset("avatars", avatar_id, rel)
+        return FileResponse(path, headers={"cache-control": "no-cache"}) if path else Response(status_code=404)
+
+    @app.post("/api/avatars/import")
+    async def avatar_import(request: Request, name: str = Query("", max_length=200), overwrite: bool = False):
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_PACK:
+                return JSONResponse({"error": "too large"}, status_code=413)
+        try:
+            result = await asyncio.to_thread(import_avatar, content, bytes(body), name, overwrite)
+        except PackError as e:
+            return JSONResponse(e.payload, status_code=e.status)
+        except OSError:
+            return JSONResponse({"error": "cannot write the avatar's files"}, status_code=500)
+        scene_changed()
+        return result
+
+    @app.delete("/api/avatars/{avatar_id}")
+    def avatar_remove(avatar_id: str):
+        try:
+            removed = remove_avatar(content, avatar_id)
+        except OSError:
+            return JSONResponse({"error": "cannot remove the avatar's files"}, status_code=500)
+        scene_changed()
+        return {"removed": removed}
+
+    @app.put("/api/avatars/{avatar_id}/mapping")
+    def avatar_mapping(avatar_id: str, m: MappingIn):
+        try:
+            if not save_mapping(content, avatar_id, m.expressions, m.motions):
+                return JSONResponse({"error": "not a valid user avatar"}, status_code=404)
+        except ValidationError as e:
+            return _invalid(e.errors())
+        except OSError:
+            return JSONResponse({"error": "cannot save the avatar"}, status_code=500)
+        scene_changed()
+        return describe(content, avatar_id, core.is_file())
+
+    @app.get("/api/live2d/core")
+    def live2d_core():
+        """Live2D Cubism Core is not ours to ship: the user drops their own copy, kept in data/vendor/."""
+        return FileResponse(core, media_type="text/javascript") if core.is_file() else Response(status_code=404)
+
+    @app.put("/api/live2d/core")
+    async def live2d_core_put(request: Request):
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_CORE:
+                return JSONResponse({"error": "too large"}, status_code=413)
+        if b"Live2DCubismCore" not in body:
+            return JSONResponse({"error": "not live2dcubismcore.min.js"}, status_code=422)
+        try:
+            atomic_write(core, bytes(body))
+        except OSError:
+            return JSONResponse({"error": "cannot save the file"}, status_code=500)
+        scene_changed()
+        return {"saved": True}
 
     @app.get("/api/packs/items")
     def pack_items():

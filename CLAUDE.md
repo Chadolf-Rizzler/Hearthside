@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages), 4 (long-term memory), 5 (reminders) and 6 (voice) are done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
+Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages), 4 (long-term memory), 5 (reminders), 6 (voice) and 7a (Live2D avatar and scene) are done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
 
 ## Commands
 
@@ -22,6 +22,7 @@ Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, lan
 - `memory.py`: long-term memory in `data/memory.db` (SQLite + FTS5): the memory writer (background, cursor committed with the memories), quote grounding, corrections chain, forget, hybrid recall (keywords + optional `embeddings` role).
 - `reminders.py`: reminders in `data/reminders.json` (wall times in the user's zone, outbox until the page confirms), the scheduler, the delivery `Channel` cascade, the steward run after a reply containing `[remind]`. `Chat.speak()` makes the companion speak first; the page listens on `GET /api/events` (SSE).
 - `voice.py`: speech synthesis (relayed to a fish-speech server's `/v1/tts`, `Settings.tts`) and recognition (faster-whisper, optional extra `voice`). The page owns all audio (mic, speech detection, playback, barge-in) in `web/app.js`; nothing voice-related is on a chat turn's path. `check_voice.py`: voice pack check (`uv run python -m hearthside.check_voice`).
+- `avatar.py`: emotion → expression/motion mapping (`resolve`: name or `Emotion.expression` hint, then the register, then the emotion's `face`), what the page needs to draw an avatar (`describe`), import of a model zip, removal, manual corrections. Model inspection (`inspect_live2d`, `check_avatars`) is in `content.py`. The page side is `web/scene.js` (one driver per model type behind `place/resize/emotion/mouth/destroy`); libraries in `web/vendor/`, Live2D Cubism Core supplied by the user into `data/vendor/`.
 - An item's files live in `content/<category>/<id>/`; references are relative to that folder (`Strict.assets()`).
 
 ## What Hearthside is

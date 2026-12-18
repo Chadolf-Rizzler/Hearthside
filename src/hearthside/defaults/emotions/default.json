@@ -1,28 +1,50 @@
 {
   "emotions": [
-    {"id": "neutral", "description": "calm, attentive"},
-    {"id": "content", "description": "quietly pleased"},
-    {"id": "tender", "description": "affectionate, gentle"},
-    {"id": "thoughtful", "description": "pondering"},
-    {"id": "joy", "description": "happy, bright", "sound": "laugh"},
-    {"id": "amusement", "description": "finds it funny", "sound": "giggle"},
-    {"id": "excitement", "description": "eager, enthusiastic"},
-    {"id": "pride", "description": "proud of someone"},
-    {"id": "curiosity", "description": "wants to know more"},
-    {"id": "surprise", "description": "did not expect that", "sound": "gasp"},
-    {"id": "teasing", "description": "playful mockery"},
-    {"id": "sadness", "description": "hurt, down", "sound": "sigh"},
-    {"id": "wistful", "description": "gentle nostalgia"},
-    {"id": "worry", "description": "concerned for you"},
-    {"id": "tired", "description": "low energy, sleepy", "sound": "yawn"},
-    {"id": "annoyance", "description": "mildly irritated", "sound": "huff"},
-    {"id": "embarrassment", "description": "flustered, shy"}
+    {"id": "neutral", "description": "calm, attentive", "expression": "neutral"},
+    {"id": "content", "description": "quietly pleased", "expression": "relaxed", "face": {"smile": 0.4}},
+    {"id": "tender", "description": "affectionate, gentle", "expression": "gentle", "face": {"smile": 0.5, "eyes": -0.2, "blush": 0.3}},
+    {"id": "thoughtful", "description": "pondering", "expression": "think", "face": {"brows": 0.2, "eyes": -0.2}},
+    {"id": "joy", "description": "happy, bright", "sound": "laugh", "expression": "happy", "face": {"smile": 1, "eyes": -0.3}},
+    {"id": "amusement", "description": "finds it funny", "sound": "giggle", "expression": "fun", "face": {"smile": 0.9, "eyes": -0.5}},
+    {"id": "excitement", "description": "eager, enthusiastic", "expression": "excited", "face": {"smile": 1, "eyes": 0.4, "brows": 0.4}},
+    {"id": "pride", "description": "proud of someone", "expression": "proud", "face": {"smile": 0.6, "brows": 0.2}},
+    {"id": "curiosity", "description": "wants to know more", "expression": "curious", "face": {"brows": 0.5, "eyes": 0.3}},
+    {"id": "surprise", "description": "did not expect that", "sound": "gasp", "expression": "surprised", "face": {"eyes": 1, "brows": 1}},
+    {"id": "teasing", "description": "playful mockery", "expression": "smug", "face": {"smile": 0.6, "eyes": -0.4, "brows": -0.2}},
+    {"id": "sadness", "description": "hurt, down", "sound": "sigh", "expression": "sad", "face": {"smile": -0.8, "brows": -0.6, "eyes": -0.3}},
+    {"id": "wistful", "description": "gentle nostalgia", "expression": "sorrow", "face": {"smile": 0.1, "eyes": -0.4, "brows": -0.3}},
+    {"id": "worry", "description": "concerned for you", "expression": "worried", "face": {"smile": -0.4, "brows": -0.8}},
+    {"id": "tired", "description": "low energy, sleepy", "sound": "yawn", "expression": "sleepy", "face": {"eyes": -0.7, "brows": -0.2}},
+    {"id": "annoyance", "description": "mildly irritated", "sound": "huff", "expression": "angry", "face": {"smile": -0.5, "brows": -1}},
+    {"id": "embarrassment", "description": "flustered, shy", "expression": "shy", "face": {"blush": 1, "smile": 0.2, "eyes": -0.2}}
   ],
   "registers": {
-    "calm": ["neutral", "content", "tender", "thoughtful"],
-    "bright": ["joy", "amusement", "excitement", "pride", "curiosity", "surprise"],
-    "playful": ["teasing", "amusement", "embarrassment"],
-    "low": ["sadness", "wistful", "worry", "tired", "annoyance"]
+    "calm": [
+      "neutral",
+      "content",
+      "tender",
+      "thoughtful"
+    ],
+    "bright": [
+      "joy",
+      "amusement",
+      "excitement",
+      "pride",
+      "curiosity",
+      "surprise"
+    ],
+    "playful": [
+      "teasing",
+      "amusement",
+      "embarrassment"
+    ],
+    "low": [
+      "sadness",
+      "wistful",
+      "worry",
+      "tired",
+      "annoyance"
+    ]
   },
   "sounds": {
     "laugh": "",

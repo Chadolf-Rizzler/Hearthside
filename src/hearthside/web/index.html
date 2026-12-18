@@ -6,6 +6,7 @@
   <title>Hearthside</title>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
+  <script src="/static/scene.js" defer></script>
 </head>
 <body>
   <nav aria-label="main">
@@ -13,8 +14,53 @@
     <a href="/settings" data-i18n="nav.settings">Settings</a>
     <a href="/errors" data-i18n="nav.errors">Customization problems</a>
   </nav>
-  <main>
+  <main id="home">
     <h1 data-i18n="app.title">Hearthside</h1>
+    <section id="scene" aria-labelledby="scene-label">
+      <h2 id="scene-label" data-i18n="scene.title">Avatar</h2>
+      <div id="stage" tabindex="0" role="img" aria-labelledby="scene-label" aria-describedby="scene-help">
+        <canvas aria-hidden="true"></canvas>
+        <p id="bubble" hidden></p>
+        <p id="subtitle" aria-hidden="true" hidden></p>
+        <p id="scene-note" role="status" hidden></p>
+        <p id="scene-drop" data-i18n="scene.drop_here">Drop it here</p>
+      </div>
+      <p id="scene-controls">
+        <button type="button" id="scene-recenter" data-i18n="scene.recenter">Recenter</button>
+        <button type="button" id="scene-lock" aria-pressed="false" data-i18n="scene.lock">Lock the position</button>
+        <button type="button" id="scene-fullscreen" data-i18n="scene.fullscreen">Full screen</button>
+        <button type="button" id="scene-transcript" aria-pressed="false" data-i18n="scene.transcript">Transcript only</button>
+        <label><input type="checkbox" id="scene-bubbles"> <span data-i18n="scene.bubbles">Speech bubbles</span></label>
+        <label><input type="checkbox" id="scene-subtitles"> <span data-i18n="scene.subtitles">Subtitles</span></label>
+      </p>
+      <details id="avatars">
+        <summary data-i18n="scene.avatars">Avatars</summary>
+        <p id="scene-help" data-i18n="scene.help">Drop a Live2D model folder or .zip onto the scene to import it, live2dcubismcore.min.js to install the Live2D runtime, or an image for the background. Drag the avatar to move it, scroll to zoom; with the scene focused, arrow keys and + / - do the same.</p>
+        <p><label for="avatar-file" data-i18n="scene.choose_file">Import a file (.zip, runtime, image)</label>
+          <input type="file" id="avatar-file" accept=".zip,.vrm,.js,image/*"></p>
+        <p><label for="avatar-folder" data-i18n="scene.choose_folder">Import a model folder</label>
+          <input type="file" id="avatar-folder" webkitdirectory></p>
+        <div id="import" hidden>
+          <p id="import-status" role="status" aria-live="polite"></p>
+          <ul id="import-issues"></ul>
+          <p id="import-actions" hidden><button type="button" id="import-keep" data-i18n="scene.keep">Use this avatar</button>
+            <button type="button" id="import-discard" data-i18n="scene.discard">Remove it</button></p>
+        </div>
+        <p><label for="avatar-select" data-i18n="scene.avatar">Avatar on the scene</label>
+          <select id="avatar-select"></select>
+          <button type="button" id="avatar-remove" data-i18n="scene.remove">Remove this avatar</button>
+          <button type="button" id="background-remove" data-i18n="scene.background_remove">Remove the background image</button>
+          <span id="avatar-status" role="status" aria-live="polite"></span></p>
+        <table id="avatar-mapping" hidden>
+          <caption data-i18n="scene.map_title">Emotions: what the avatar shows for each</caption>
+          <thead><tr><th scope="col" data-i18n="scene.map_emotion">Emotion</th><th scope="col" data-i18n="scene.map_expressions">Expression</th>
+            <th scope="col" data-i18n="scene.map_motions">Motion</th><th scope="col"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p><button type="button" id="avatar-mapping-save" hidden data-i18n="scene.map_save">Save the corrections</button></p>
+      </details>
+    </section>
+    <div id="side">
     <section aria-labelledby="status-label">
       <h2 id="status-label" data-i18n="status.label">Status</h2>
       <p id="status" role="status" aria-live="polite" data-i18n="status.checking">Checking…</p>
@@ -66,6 +112,11 @@
           <span id="reminder-status" role="status" aria-live="polite"></span></p>
       </form>
     </section>
+    </div>
   </main>
+  <div id="other-tab" role="alertdialog" aria-labelledby="other-tab-text" hidden>
+    <p id="other-tab-text" data-i18n="tab.other">Hearthside is open in another tab. This one is now inactive.</p>
+    <p><button type="button" id="other-tab-here" data-i18n="tab.here">Use it here</button></p>
+  </div>
 </body>
 </html>

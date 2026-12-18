@@ -39,6 +39,7 @@ class Settings(Strict):
     tts: Role = Field(default_factory=Role)  # fish-speech server, without /v1; model unused
     stt_model: str = Field("small", min_length=1, max_length=200)  # faster-whisper name or folder
     stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
+    avatar: str = "default"  # content/avatars/<id>.json, the one on the scene
 
 
 def _merge(base: dict, patch: dict) -> dict:

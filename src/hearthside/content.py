@@ -84,10 +84,15 @@ class Language(Strict):
 TagId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]*$")]
 
 
+FaceChannel = Literal["smile", "eyes", "brows", "blush"]
+
+
 class Emotion(Strict):
     id: TagId
     description: str = ""  # shown to the model next to the id
-    expression: str | None = None
+    expression: str | None = None  # a word to look for in an avatar's expression and motion names
+    # Drawn on an avatar that has no expression for this emotion: -1..1 (eyes: -1 closed, 1 wide).
+    face: dict[FaceChannel, Annotated[float, Field(ge=-1, le=1)]] = {}
     voice: str | None = None
     sound: str | None = None
 
@@ -147,11 +152,12 @@ class Style(Strict):
 class Avatar(Strict):
     name: NonEmpty
     type: Literal["live2d", "vrm"]
-    model: Asset = ""  # empty: no model file yet
-    expressions: dict[str, str] = {}
-
-    def assets(self):
-        return {"model": self.model}
+    model: Asset = ""  # empty: no avatar on the scene
+    # Manual corrections, emotion -> model expression / motion ("Group:index"); "" means none.
+    # Emotions left out are matched automatically (avatar.py).
+    expressions: dict[TagId, str] = {}
+    motions: dict[TagId, str] = {}
+    # check_avatars reports a missing model: it is an error there, not a warning.
 
 
 def _wav(v: str) -> str:
@@ -313,6 +319,121 @@ def check_voices(root: Path, voices: dict[str, BaseModel], emotions: EmotionSet 
     return issues
 
 
+@dataclass
+class ModelInfo:
+    """What an avatar's model offers. motions are "Group:index"; labels give each one's file name."""
+    expressions: list[str]
+    motions: list[str]
+    labels: dict[str, str]
+    idle: str | None  # motion group played at rest
+    lipsync: list[str]  # parameters the voice opens the mouth with
+    issues: list[tuple[str, str, str]]  # (field, message, level)
+
+
+def _model_file(folder: Path, base: Path, ref) -> Path | None:
+    """A file a model references, relative to the model file's own folder, if it stays in the item's folder."""
+    if not isinstance(ref, str) or not ref:
+        return None
+    try:
+        path = (base / _asset_path(ref)).resolve()
+    except ValueError:
+        return None
+    return path if path.is_relative_to(folder.resolve()) and path.is_file() else None
+
+
+def inspect_live2d(folder: Path, rel: str) -> ModelInfo:
+    """Cubism 3+ (.model3.json). Missing moc or textures: the model cannot be drawn (errors);
+    any other missing piece is a warning, and the scene completes it."""
+    info = ModelInfo([], [], {}, None, [], [])
+    err = lambda f, m: info.issues.append((f"model.{f}", m, "error"))  # noqa: E731
+    warn = lambda f, m: info.issues.append((f"model.{f}", m, "warning"))  # noqa: E731
+    path = folder / rel
+    if not rel.endswith(".model3.json"):
+        err("(file)", "a Live2D model must be a .model3.json file (Cubism 3 or later)")
+        return info
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        err("(file)", f"file not found: {rel}")
+        return info
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        err("(file)", "not a readable JSON file")
+        return info
+    refs = data.get("FileReferences") if isinstance(data, dict) else None
+    if not isinstance(refs, dict):
+        err("FileReferences", "missing: this is not a Live2D model file")
+        return info
+    base = path.parent
+    if not _model_file(folder, base, refs.get("Moc")):
+        err("FileReferences.Moc", "the .moc3 file is missing")
+    textures = refs.get("Textures")
+    if not isinstance(textures, list) or not textures:
+        err("FileReferences.Textures", "no textures listed")
+    for i, tex in enumerate(textures if isinstance(textures, list) else []):
+        if not _model_file(folder, base, tex):
+            err(f"FileReferences.Textures.{i}", "texture file missing")
+    for key in ("Physics", "Pose", "DisplayInfo"):
+        if refs.get(key) and not _model_file(folder, base, refs[key]):
+            warn(f"FileReferences.{key}", "file missing: ignored")
+    expressions = refs.get("Expressions")
+    for i, e in enumerate(expressions if isinstance(expressions, list) else []):
+        name = e.get("Name") if isinstance(e, dict) else None
+        if not isinstance(name, str) or not _model_file(folder, base, e.get("File")):
+            warn(f"FileReferences.Expressions.{i}", "expression file missing: ignored")
+        else:
+            info.expressions.append(name)
+    motions = refs.get("Motions")
+    for group, items in (motions.items() if isinstance(motions, dict) else []):
+        for i, m in enumerate(items if isinstance(items, list) else []):
+            file = m.get("File") if isinstance(m, dict) else None
+            if not _model_file(folder, base, file):
+                warn(f"FileReferences.Motions.{group}.{i}", "motion file missing: ignored")
+                continue
+            info.motions.append(f"{group}:{i}")
+            info.labels[f"{group}:{i}"] = PurePosixPath(file).name.removesuffix(".motion3.json")
+            if info.idle is None and "idle" in group.lower():
+                info.idle = group
+    groups = data.get("Groups")
+    info.lipsync = next((g["Ids"] for g in (groups if isinstance(groups, list) else [])
+                         if isinstance(g, dict) and g.get("Name") == "LipSync" and isinstance(g.get("Ids"), list)
+                         and all(isinstance(i, str) for i in g["Ids"])), [])
+    if not info.expressions:
+        warn("FileReferences.Expressions", "no expressions: faces are drawn from content/emotions")
+    if info.idle is None:
+        warn("FileReferences.Motions", "no idle motion: breathing and blinking only")
+    if not info.lipsync:
+        warn("Groups", "no LipSync group: the mouth moves through ParamMouthOpenY, if the model has it")
+    return info
+
+
+def inspect_avatar(folder: Path, avatar) -> ModelInfo:
+    if not avatar.model:
+        return ModelInfo([], [], {}, None, [], [])
+    if avatar.type == "vrm":
+        return ModelInfo([], [], {}, None, False, [("type", "VRM models are not supported yet", "error")])
+    return inspect_live2d(folder, avatar.model)
+
+
+def check_avatars(root: Path, avatars: dict[str, BaseModel], emotions: EmotionSet | None) -> list[Issue]:
+    """A model that cannot be drawn is an error and the item is dropped (the scene falls back);
+    a missing expression, motion or file is a warning."""
+    issues, known = [], {e.id for e in emotions.emotions} if emotions else set()
+    for avatar_id, avatar in list(avatars.items()):
+        file = str(root / "avatars" / f"{avatar_id}.json")
+        info = inspect_avatar(root / "avatars" / avatar_id, avatar)
+        issues += [Issue(file, f, m, level) for f, m, level in info.issues]
+        if any(level == "error" for *_, level in info.issues):
+            del avatars[avatar_id]
+            continue
+        for field, names in (("expressions", info.expressions), ("motions", info.motions)):
+            for emotion, name in getattr(avatar, field).items():
+                if known and emotion not in known:
+                    issues.append(Issue(file, f"{field}.{emotion}", f"unknown emotion '{emotion}'", "warning"))
+                elif name and name not in names:
+                    issues.append(Issue(file, f"{field}.{emotion}", f"the model has no '{name}': matched automatically", "warning"))
+    return issues
+
+
 def language_gaps(lang: Language, reference: Language) -> dict[str, list[str]]:
     """Keys of the reference missing from `lang`, and keys `lang` has that the reference lacks (likely typos)."""
     ui, ref_ui = lang.ui.keys(), reference.ui.keys()
@@ -393,6 +514,7 @@ class Content:
         issues += check_assets(self.content_dir, items)
         emotions = items["emotions"].get("default") or self.defaults["emotions"].get("default")
         issues += check_voices(self.content_dir, items["voices"], emotions)
+        issues += check_avatars(self.content_dir, items["avatars"], emotions)
         self.items, self.issues = items, issues  # swapped in one step: readers never see half a reload
         for i in issues:
             log.log(logging.ERROR if i.level == "error" else logging.WARNING, "%s: %s: %s", i.file, i.field, i.message)
@@ -427,10 +549,11 @@ class Content:
         return [asdict(i) for i in self.issues]
 
 
-async def watch(content: Content, interval: float = 1.0) -> None:
+async def watch(content: Content, interval: float = 1.0, on_change=None) -> None:
     while True:
         await asyncio.sleep(interval)
         try:
-            await asyncio.to_thread(content.check)
+            if await asyncio.to_thread(content.check) and on_change:
+                on_change()
         except Exception:  # a failed reload must not stop the watcher
             log.exception("content reload failed")

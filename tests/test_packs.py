@@ -35,7 +35,8 @@ def test_export_then_import_into_another_install(tmp_path):
     avatars = content.content_dir / "avatars"
     (avatars / "luna.json").write_text(json.dumps({"name": "Luna", "type": "live2d", "model": "luna.model3.json"}))
     (avatars / "luna").mkdir()
-    (avatars / "luna" / "luna.model3.json").write_text("{}")
+    (avatars / "luna" / "luna.model3.json").write_text(json.dumps({"FileReferences": {"Moc": "luna.moc3", "Textures": ["tex.png"]}}))
+    (avatars / "luna" / "luna.moc3").write_bytes(b"MOC3")
     (avatars / "luna" / "tex.png").write_bytes(b"png")
     (avatars / "luna" / ".DS_Store").write_bytes(b"x")  # files import would refuse are left out
     (avatars / "luna" / "notes.lab").write_text("x")
@@ -44,12 +45,12 @@ def test_export_then_import_into_another_install(tmp_path):
     r = client.get("/api/packs/export", params={"name": "luna pack", "item": ["avatars/luna", "personalities/kai"]})
     assert r.status_code == 200 and 'filename="luna_pack.zip"' in r.headers["content-disposition"]
     names = set(zipfile.ZipFile(io.BytesIO(r.content)).namelist())
-    assert names == {"pack.json", "avatars/luna.json", "avatars/luna/luna.model3.json", "avatars/luna/tex.png", "personalities/kai.md"}
+    assert names == {"pack.json", "avatars/luna.json", "avatars/luna/luna.model3.json", "avatars/luna/luna.moc3", "avatars/luna/tex.png", "personalities/kai.md"}
 
     other, client2 = client_for(tmp_path / "b")
     result = post(client2, r.content).json()
     assert result["imported"] == ["avatars/luna.json", "personalities/kai.md"]
-    assert other.get("avatars", "luna").name == "Luna" and other.issues == []
+    assert other.get("avatars", "luna").name == "Luna" and not [i for i in other.issues if i.level == "error"]
     assert (other.content_dir / "avatars" / "luna" / "tex.png").read_bytes() == b"png"
 
 

@@ -94,17 +94,20 @@ function addMessage(role, text) {
 }
 
 function onEvent(ev, msg) {
-  if (ev.type === "delta") { msg.body.textContent += ev.text; speakText(msg, ev.text); return; }
-  if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; flushSpeech(); speaker.emotion = ev.emotion; return; }
+  if (ev.type === "delta") { msg.body.textContent += ev.text; window.Scene?.bubble(msg.body.textContent); speakText(msg, ev.text); return; }
+  if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; flushSpeech(); speaker.emotion = ev.emotion; window.Scene?.emotion(ev.emotion); return; }
   if (ev.type === "sound") { flushSpeech(); speakItem({ sound: ev.sound, msg }); return; }
   if (ev.type === "language") return;
   msg.li.removeAttribute("aria-busy");
   flushSpeech();
+  window.Scene?.bubble(msg.body.textContent, true);
   if (ev.type === "replied") { msg.replied = true; msg.note.textContent = timingText(ev.timing); }
   if (ev.type === "considered") {
     const m = addMessage("assistant", ev.text);
     m.note.textContent = timingText(ev.timing);
     m.li.dataset.emotion = speaker.emotion = ev.emotion;
+    window.Scene?.emotion(ev.emotion);
+    window.Scene?.bubble(ev.text, true);
     speakText(m, ev.text);
     flushSpeech();
   }
@@ -227,6 +230,7 @@ function pump() {
       if (speaker.audio === audio) { speaker.audio = null; pump(); }
     };
     audio.onended = audio.onerror = next;
+    window.Scene?.speak(audio, blob, item.text, () => speaker.audio === audio);
     if (prefs.speaker && audio.setSinkId) await audio.setSinkId(prefs.speaker).catch(() => {});
     if (speaker.audio === audio && !speaker.held) audio.play().catch(next); // autoplay refused: skipped
   });
@@ -487,6 +491,27 @@ function showNotice(ev) {
   $("reminder-notices").append(li);
 }
 
+let events = null;
+
+// One page at a time: a second tab takes over, the first lets go of the microphone, the voice and the
+// event stream (two pages would show every reminder twice). A browser does not let a page close a tab it did not open.
+function singleTab() {
+  if (!$("messages") || !window.BroadcastChannel) return;
+  const channel = new BroadcastChannel("hearthside");
+  channel.postMessage("opened");
+  channel.onmessage = (e) => {
+    if (e.data !== "opened") return;
+    channel.close();
+    stopListening();
+    stopSpeaking();
+    events?.close();
+    window.Scene?.stop();
+    document.querySelector("main").inert = true;
+    $("other-tab").hidden = false;
+  };
+  $("other-tab-here")?.addEventListener("click", () => location.reload());
+}
+
 async function setupReminders() {
   const form = $("reminder-form");
   if (!form) return;
@@ -505,8 +530,10 @@ async function setupReminders() {
   });
   // The open page is the first delivery channel: fired reminders and spontaneous messages arrive here.
   const handle = turnHandler(null);
-  new EventSource("/api/events").onmessage = (e) => {
+  events = new EventSource("/api/events");
+  events.onmessage = (e) => {
     const ev = JSON.parse(e.data);
+    if (ev.type === "avatar") { window.Scene?.refresh(); return; } // another avatar, or its files changed
     if (ev.type !== "reminder") { handle(ev); return; }
     showNotice(ev);
     sendJSON("POST", "/api/reminders/delivered", { ids: [ev.id] }); // only now does it leave the outbox
@@ -686,6 +713,8 @@ async function setupPacks() {
   });
 }
 
+singleTab();
 translate().then(() => Promise.all([
+  window.Scene?.setup(),
   applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(),
 ]));
