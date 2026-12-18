@@ -62,7 +62,7 @@ def routes(content: Content, settings: SettingsStore, core: Path, scene_changed:
         style_id = settings.value.style
         item = content.content_dir / "styles" / f"{style_id}.json"
         if not ID.match(style_id) or not item.is_file():
-            return JSONResponse({"error": "the active style is not a file in content/styles/"}, status_code=404)
+            return JSONResponse({"error": "the active style is not a file in user-content/styles/"}, status_code=404)
         try:
             data = json.loads(item.read_text(encoding="utf-8"))
             Style.model_validate({**data, "background": value})

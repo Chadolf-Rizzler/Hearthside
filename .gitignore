@@ -2,6 +2,8 @@
 .venv/
 __pycache__/
 *.pyc
-# user content (seeded from hearthside/defaults on first launch) and runtime data
-/content/
+# user content (seeded from defaults/ on first launch) and runtime data
+/user-content/
 /data/
+*.egg-info/
+/build/

@@ -1,6 +1,6 @@
 """Voice pack check: `uv run python -m hearthside.content.check_voice [content_dir]`.
 
-For each voice in content/voices/: schema errors, missing or unreadable recordings, lengths and
+For each voice in user-content/voices/: schema errors, missing or unreadable recordings, lengths and
 sample rates, unknown emotions, and which emotions fall back to the main reference clip.
 Exits 1 if any voice has an error or a warning."""
 
@@ -28,7 +28,7 @@ def check(root: Path) -> tuple[list[str], bool]:
 
 
 def main() -> None:
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("HEARTHSIDE_CONTENT", "content"))
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("HEARTHSIDE_CONTENT", "user-content"))
     lines, ok = check(root)
     print("\n".join(lines) or f"no voice files in {root / 'voices'}")
     sys.exit(0 if ok else 1)

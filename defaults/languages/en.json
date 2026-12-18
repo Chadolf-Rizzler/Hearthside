@@ -192,7 +192,7 @@
     "scene.core_saved": "Live2D runtime installed.",
     "scene.core_refused": "This is not live2dcubismcore.min.js.",
     "scene.background_saved": "Background saved in the current style.",
-    "scene.background_refused": "The background could not be saved (the style must be a file in content/styles/).",
+    "scene.background_refused": "The background could not be saved (the style must be a file in user-content/styles/).",
     "scene.drop_unknown": "Unknown file: drop a model folder, a .zip, a .vrm, the Live2D runtime or an image.",
     "errors.error": "Error",
     "errors.warning": "Warning",

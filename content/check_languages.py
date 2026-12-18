@@ -25,7 +25,7 @@ def check(root: Path) -> tuple[list[str], bool]:
 
 
 def main() -> None:
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("HEARTHSIDE_CONTENT", "content"))
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("HEARTHSIDE_CONTENT", "user-content"))
     lines, ok = check(root)
     print("\n".join(lines) or f"no language files in {root / 'languages'}")
     sys.exit(0 if ok else 1)

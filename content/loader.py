@@ -1,6 +1,6 @@
 """User-editable content: loading, validation, fallback to built-in defaults, hot reload.
 
-Each item is one file in content/<category>/; its id is the file name without extension.
+Each item is one file in user-content/<category>/; its id is the file name without extension.
 An invalid or missing item never raises: get() falls back to the shipped defaults.
 """
 

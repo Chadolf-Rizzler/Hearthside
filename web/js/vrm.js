@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "/static/vendor/vrm/three-vrm-3.6.1.module.min.js";
 
-// A face from content/emotions drawn with the standard VRM expressions, for a model without its own.
+// A face from user-content/emotions drawn with the standard VRM expressions, for a model without its own.
 const faceWeights = (f) => ({
   happy: Math.max(f.smile ?? 0, 0),
   sad: Math.max(-(f.smile ?? 0), 0) * (1 - Math.max(-(f.brows ?? 0), 0)),

@@ -1,4 +1,4 @@
-"""Packs: a zip of content items with their own folders (content/<category>/<id>/), to save,
+"""Packs: a zip of content items with their own folders (user-content/<category>/<id>/), to save,
 share or exchange. Import is a trust boundary: every entry is checked, every item validated,
 and nothing is written unless the whole pack is valid. Existing files are only replaced on request."""
 

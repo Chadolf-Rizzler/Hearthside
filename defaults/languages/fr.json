@@ -192,7 +192,7 @@
     "scene.core_saved": "Moteur Live2D installé.",
     "scene.core_refused": "Ce n'est pas live2dcubismcore.min.js.",
     "scene.background_saved": "Fond enregistré dans le style actuel.",
-    "scene.background_refused": "Le fond n'a pas pu être enregistré (le style doit être un fichier de content/styles/).",
+    "scene.background_refused": "Le fond n'a pas pu être enregistré (le style doit être un fichier de user-content/styles/).",
     "scene.drop_unknown": "Fichier inconnu : déposez un dossier de modèle, un .zip, un .vrm, le moteur Live2D ou une image.",
     "errors.error": "Erreur",
     "errors.warning": "Avertissement",

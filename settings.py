@@ -83,13 +83,13 @@ class Settings(Strict):
     ui_language: str = ""  # empty: follow the browser
     # IANA name. Empty: the system's. Checked on PUT, not here: a bad value must not quarantine the file.
     timezone: str = Field("", max_length=64)
-    voice: str = "default"  # content/voices/<id>.json
+    voice: str = "default"  # user-content/voices/<id>.json
     tts: Role = Field(default_factory=Role)  # fish-speech server, without /v1; model unused
     stt_model: str = Field("small", min_length=1, max_length=200)  # faster-whisper name or folder
     stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
-    avatar: str = "default"  # content/avatars/<id>.json, the one on the scene
+    avatar: str = "default"  # user-content/avatars/<id>.json, the one on the scene
     collections: list[Collection] = Field([], max_length=100)  # reference documents
-    relationship: str = "default"  # content/relationships/<id>.json: the levels and their tone
+    relationship: str = "default"  # user-content/relationships/<id>.json: the levels and their tone
     muse_frequency: Literal["normal", "rare", "off"] = "normal"  # private thoughts after a silence (muse.py)
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)  # changed through /api/telegram only

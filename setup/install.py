@@ -316,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     components = [c.strip() for c in a.only.split(",") if c.strip()]
     if unknown := [c for c in components if c not in COMPONENTS]:
         p.error(f"unknown component(s): {', '.join(unknown)}")
-    project = Path(__file__).resolve().parents[2]
+    project = Path(__file__).resolve().parents[1]
     data_dir = Path(os.environ.get("HEARTHSIDE_DATA", project / "data")).absolute()
     installer = Installer(project, data_dir, Path(a.fish_dir).expanduser().absolute(), components, a.check, a.cpu, a.yes)
     try:

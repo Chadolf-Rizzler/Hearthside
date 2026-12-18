@@ -14,7 +14,7 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a typo in a field name is reported, not ignored
 
     def assets(self) -> dict[str, str]:
-        """Field -> file the item references, relative to its own folder content/<category>/<id>/."""
+        """Field -> file the item references, relative to its own folder user-content/<category>/<id>/."""
         return {}
 
 

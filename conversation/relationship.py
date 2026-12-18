@@ -1,5 +1,5 @@
 """Relationship level: how familiar she is with the person, from stranger to confidante. The levels,
-their names, thresholds and tone texts are content (content/relationships/<id>.json); the counts are
+their names, thresholds and tone texts are content (user-content/relationships/<id>.json); the counts are
 in data/relationship.json.
 
 A level needs both enough of the person's messages and enough distinct days of conversation (in the

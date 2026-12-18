@@ -462,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     port = int(os.environ.get("HEARTHSIDE_PORT", "8765"))
     data_dir = Path(os.environ.get("HEARTHSIDE_DATA", "data")).absolute()
-    content_dir = Path(os.environ.get("HEARTHSIDE_CONTENT", "content")).absolute()
+    content_dir = Path(os.environ.get("HEARTHSIDE_CONTENT", "user-content")).absolute()
     os.environ.update(HEARTHSIDE_DATA=str(data_dir), HEARTHSIDE_CONTENT=str(content_dir))  # services may cd elsewhere
     if a.action == "status":
         status(data_dir)

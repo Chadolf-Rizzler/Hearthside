@@ -88,7 +88,7 @@ def inspect_live2d(folder: Path, rel: str) -> ModelInfo:
                          if isinstance(g, dict) and g.get("Name") == "LipSync" and isinstance(g.get("Ids"), list)
                          and all(isinstance(i, str) for i in g["Ids"])), [])
     if not info.expressions:
-        warn("FileReferences.Expressions", "no expressions: faces are drawn from content/emotions")
+        warn("FileReferences.Expressions", "no expressions: faces are drawn from user-content/emotions")
     if info.idle is None:
         warn("FileReferences.Motions", "no idle motion: breathing and blinking only")
     if not info.lipsync:
@@ -141,7 +141,7 @@ def inspect_vrm(folder: Path, rel: str) -> ModelInfo:
     info.expressions = [n for n in names if n not in VRM_MECHANICS]
     info.lipsync = ["aa"] if "aa" in names else []
     if not info.expressions:
-        info.issues.append(("model.expressions", "no expressions: faces are drawn from content/emotions", "warning"))
+        info.issues.append(("model.expressions", "no expressions: faces are drawn from user-content/emotions", "warning"))
     if not info.lipsync:
         info.issues.append(("model.expressions.aa", "no 'aa' mouth shape: the mouth does not move", "warning"))
     if "blink" not in names:

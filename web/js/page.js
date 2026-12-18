@@ -1,5 +1,5 @@
 // Shared by every page: translations, requests, the style, the home page's status. Loaded first.
-// Texts come from content/languages/*.json; the HTML holds only English placeholders.
+// Texts come from user-content/languages/*.json; the HTML holds only English placeholders.
 let ui = {};
 const t = (key) => ui[key] ?? key;
 const $ = (id) => document.getElementById(id);
