@@ -91,10 +91,24 @@ def test_incomplete_language_is_reported_and_filled_from_english(content):
     (content.content_dir / "languages" / "de.json").write_text(json.dumps(
         {"name": "Deutsch", "ui": {"nav.home": "Start"}, "speech": {"instructions": "Sprich Deutsch."}}))
     content.reload()
-    [issue] = errors_for(content, "languages/de.json")
-    assert issue.level == "warning" and "settings.title" in issue.message
+    ui, phrases = errors_for(content, "languages/de.json")
+    assert ui.level == phrases.level == "warning" and "settings.title" in ui.message
+    assert phrases.field == "speech.phrases" and "user_name" in phrases.message
     de = content.get("languages", "de")
     assert de.ui["nav.home"] == "Start" and de.ui["settings.title"] == "Settings"
+    assert de.speech.phrases["user_name"] == content.get("languages", "en").speech.phrases["user_name"]
+
+
+def test_reference_language_is_filled_from_the_built_in_one(content):
+    """A seeded en.json from an older version lacks keys added since: they come from the built-in en."""
+    path = content.content_dir / "languages" / "en.json"
+    data = json.loads(path.read_text())
+    del data["ui"]["settings.ui_language"]
+    path.write_text(json.dumps(data))
+    content.reload()
+    [issue] = errors_for(content, "languages/en.json")
+    assert "settings.ui_language" in issue.message
+    assert content.get("languages", "en").ui["settings.ui_language"] == "Interface language"
 
 
 def test_hot_reload_detects_change_add_and_delete(content):

@@ -19,7 +19,8 @@ function applyText(root) {
 }
 
 async function translate() {
-  const lang = navigator.language.slice(0, 2);
+  let lang = navigator.language.slice(0, 2);
+  try { lang = (await getJSON("/api/settings")).ui_language || lang; } catch { /* the browser's language */ }
   try { ui = await getJSON(`/api/i18n/${encodeURIComponent(lang)}`); } catch { return; }
   document.documentElement.lang = lang;
   applyText(document);
@@ -94,9 +95,16 @@ function addMessage(role, text) {
 
 function onEvent(ev, msg) {
   if (ev.type === "delta") { msg.body.textContent += ev.text; return; }
+  // The avatar and voice will use these; for now the emotion is only marked on the message.
+  if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; return; }
+  if (ev.type === "sound" || ev.type === "language") return;
   msg.li.removeAttribute("aria-busy");
   if (ev.type === "replied") { msg.replied = true; msg.note.textContent = timingText(ev.timing); }
-  if (ev.type === "considered") addMessage("assistant", ev.text).note.textContent = timingText(ev.timing);
+  if (ev.type === "considered") {
+    const m = addMessage("assistant", ev.text);
+    m.note.textContent = timingText(ev.timing);
+    m.li.dataset.emotion = ev.emotion;
+  }
   // After "replied" the fast reply is complete: an interruption only dropped the considered draft.
   if (ev.type === "interrupted" && !msg.replied) msg.note.textContent = t("chat.interrupted");
   if (ev.type === "error") { msg.note.textContent = errorText(ev); msg.li.classList.add("error"); }
@@ -133,7 +141,7 @@ async function setupChat() {
     const s = await getJSON("/api/settings");
     companion = s.personalities[s.personality] ?? "";
     for (const m of await getJSON("/api/history")) {
-      addMessage(m.role, m.content).note.textContent = m.interrupted ? t("chat.interrupted") : "";
+      addMessage(m.role, m.said).note.textContent = m.interrupted ? t("chat.interrupted") : "";
     }
   } catch { /* the status line already reports an unreachable server */ }
   form.addEventListener("submit", (e) => {
@@ -188,6 +196,10 @@ async function setupSettings() {
     form.user_name.value = s.user_name;
     fillSelect(form.personality, s.personalities, s.personality);
     fillSelect(form.speech_language, s.languages, s.speech_language);
+    if (form.elements.ui_language) {
+      fillSelect(form.elements.ui_language, s.languages, s.ui_language);
+      form.elements.ui_language.prepend(new Option(t("settings.ui_language_auto"), "", false, !s.ui_language));
+    }
     if (form.elements.style) fillSelect(form.elements.style, s.styles, s.style);
     for (const role of roles) {
       const r = s.roles[role];
@@ -229,6 +241,7 @@ async function setupSettings() {
     e.preventDefault();
     const patch = { user_name: form.user_name.value, personality: form.personality.value, speech_language: form.speech_language.value, roles: {} };
     if (form.elements.style) patch.style = form.elements.style.value;
+    if (form.elements.ui_language) patch.ui_language = form.elements.ui_language.value;
     for (const role of roles) {
       const r = { url: field(role, "url").value, model: field(role, "model").value, timeout: Number(field(role, "timeout").value) };
       if (field(role, "remove_key").checked) r.key = "";

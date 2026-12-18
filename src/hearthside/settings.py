@@ -25,10 +25,11 @@ class Roles(Strict):
 # Fields are only ever added: Settings is strict, so a renamed one would quarantine existing files.
 class Settings(Strict):
     personality: str = "default"
-    speech_language: str = "en"  # separate from the interface language, which follows the browser
+    speech_language: str = "en"  # separate from ui_language; the model can switch it ([lang:..])
     roles: Roles = Field(default_factory=Roles)
     style: str = "default"
     user_name: str = Field("", max_length=100)
+    ui_language: str = ""  # empty: follow the browser
 
 
 def _merge(base: dict, patch: dict) -> dict:

@@ -53,8 +53,25 @@ Fait :
 
 Pas fait (volontairement) : comportement des rôles `muse` et `memory` (étapes à venir), réglages des documents et de la messagerie dans l'accueil (fonctions pas encore là), dispositions (`layout`) autres que `default`. Non vérifié dans un navigateur : les pages ont été testées par l'API et `node --check` seulement.
 
+## Étape 3 : émotions, registres, effets sonores et langues (sections 3 et 16) — terminée
+
+Fait :
+- **Format de sortie commun** (`expression.py`) : `[joie] texte dit {rire} <thought>pensée privée</thought> [lang:fr]`. Crochets = émotion (et `[lang:<code>]`), accolades = effet sonore, `<thought>` = pensée (jamais affichée ni envoyée à la page). Les crochets suivis de `(` (liens markdown) restent du texte.
+- **Parser tolérant et incrémental** : majuscules, espaces, `[emotion: joy]`, blocs `<think>` des modèles de raisonnement, pensée jamais fermée, balise coupée entre deux morceaux du flux (retenue jusqu'au morceau suivant). Un effet sonore inconnu est retiré, une langue inconnue ignorée.
+- **Émotion inconnue** : id exact, sinon orthographe la plus proche (`difflib`), sinon première émotion d'un registre de ce nom, sinon l'émotion par défaut (la première du fichier). Jamais refusée. Pas d'alias (décision du 2026-12-18, confirmée).
+- **Vocabulaire et documentation du format générés** depuis le fichier d'émotions (registres, descriptions, effets sonores) et la liste des langues ; ajoutés à la consigne système à chaque tour. `GET /api/format` montre ce texte. Ajouter une émotion dans le JSON suffit.
+- Émotions : champ `description` optionnel ; ids et noms d'effets sonores en minuscules (`a-z0-9_-`) pour être utilisables comme balises. `expression`, `voice` toujours non vérifiés. Jeu de départ : 17 émotions en 4 registres, 7 effets sonores déclarés sans fichier.
+- **Flux** : `delta` ne contient plus que le texte dit ; nouveaux événements `emotion` (au changement), `sound`, `language` ; `replied` et `considered` portent l'émotion finale. L'historique garde la réponse brute (le modèle revoit son propre format) ; `GET /api/history` ajoute `said`, le texte dit, affiché par la page.
+- **« Parle-moi en anglais »** : le modèle écrit `[lang:en]`, le moteur l'enregistre dans `speech_language` ; les tours suivants utilisent les consignes de cette langue. Une seconde étape `[neutral] [PASS]` est bien un abandon.
+- **Langue de l'interface** : réglage `ui_language` (vide = celle du navigateur), distinct de `speech_language`, choisi dans les réglages.
+- **Langue incomplète** : les `speech.phrases` manquantes retombent aussi sur l'anglais et sont signalées. L'anglais de l'utilisateur est lui-même complété par l'anglais intégré (clés ajoutées par une mise à jour).
+- **Contrôle des traductions** : `uv run python -m hearthside.check_languages [dossier]` liste les clés manquantes et en trop (`ui`, `speech.phrases`), code de sortie 1 si une langue est incomplète ou invalide.
+
+Pas fait (volontairement) : choix du jeu d'émotions dans les réglages (`default` est toujours utilisé), lecture des sons et expressions (voix et avatar à venir), affichage des pensées. Les contenus déjà copiés dans `content/` gardent l'ancien jeu d'émotions : supprimer `content/emotions/` pour recevoir le nouveau. Un crochet d'un seul mot dans le texte (`[Note]`) est lu comme une émotion. Non vérifié dans un navigateur ni avec un vrai modèle.
+
 ## Décisions
 
 - 2026-12-18 : les fichiers d'un élément (modèle, enregistrements, sons, fond) vivent dans `content/<catégorie>/<id>/`. Les chemins sont relatifs à ce dossier.
 - 2026-12-18 : les champs de `Settings` ne sont jamais renommés ni retirés, seulement ajoutés (le schéma est strict : un fichier ancien serait mis en quarantaine, clés comprises).
 - 2026-12-18 : pas d'alias pour les émotions. Chaque émotion a une seule clé (`id`) ; un champ `aliases` est refusé par la validation (voir FEATURES.md §3 et §16).
+- 2026-12-18 : format de sortie à balises (`[émotion]`, `{son}`, `<thought>`, `[lang:..]`) plutôt que JSON : il se diffuse en flux et un modèle qui s'en écarte donne quand même du texte lisible.

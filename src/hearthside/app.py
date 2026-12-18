@@ -10,13 +10,14 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import StringConstraints, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .chat import TERMINAL, Chat
 from .content import Content, Strict, watch
+from .expression import spoken
 from .llm import LLMError, Role, list_models
 from .packs import MAX_PACK, PackError, export_pack, import_pack
 from .settings import SettingsStore
@@ -110,7 +111,14 @@ def create_app(
 
     @app.get("/api/history")
     def history():
-        return chat.history
+        emotions = content.get("emotions")
+        return [{**m.model_dump(), "said": spoken(m.content, emotions) if m.role == "assistant" else m.content}
+                for m in chat.history]
+
+    @app.get("/api/format", response_class=PlainTextResponse)
+    def reply_format():
+        """The generated reply-format documentation, as the model receives it."""
+        return chat.format_doc()
 
     @app.delete("/api/history")
     async def clear_history():

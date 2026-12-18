@@ -18,13 +18,15 @@ from pydantic import BaseModel, TypeAdapter
 
 from .atomic import atomic_write, load_json
 from .content import Content
+from .expression import ReplyParser, vocabulary
 from .llm import LLMError, Role, stream_chat
 from .settings import SettingsStore
 
 log = logging.getLogger(__name__)
 
 CONTEXT_MESSAGES = 40  # shortcut: fixed window of recent messages, upgrade when long-term memory lands
-TERMINAL = {"done", "interrupted", "error"}  # last event of a turn; others: delta, replied, considered
+TERMINAL = {"done", "interrupted", "error"}  # last event of a turn
+# others: delta, emotion, sound, language (see expression.py), replied, considered
 PASS = "[PASS]"
 # Engine mechanism, not identity: how the considered role is asked for a follow-up. Sent as a final
 # user-role turn: a trailing assistant message is continued as a prefill by some servers, refused by others.
@@ -84,13 +86,18 @@ class Chat:
         self._save(self.timings_path, Timings.dump_json(list(self.timings)))
         return timing
 
+    def format_doc(self) -> str:
+        languages = {i: self.content.get("languages", i).name for i in self.content.ids("languages")}
+        return vocabulary(self.content.get("emotions"), languages, self.settings.value.speech_language)
+
     def prompt(self) -> list[dict]:
         s = self.settings.value
         # Read every turn: hot reload and fallback to the default personality come for free.
         persona = self.content.get("personalities", s.personality)
         speech = self.content.get("languages", s.speech_language).speech
         name_line = speech.phrases.get("user_name", "").replace("{name}", s.user_name) if s.user_name else ""
-        system = "\n\n".join(p for p in (persona.text, speech.instructions, speech.style, name_line) if p)
+        parts = (persona.text, speech.instructions, speech.style, name_line, self.format_doc())
+        system = "\n\n".join(p for p in parts if p)
         recent: list[dict] = []
         for m in self.history[-CONTEXT_MESSAGES:]:
             # Merged: a failed turn leaves two user messages in a row, which many chat templates refuse.
@@ -137,16 +144,30 @@ class Chat:
             events.put_nowait({"type": "interrupted"})
             raise
 
+    def _parser(self) -> ReplyParser:
+        return ReplyParser(self.content.get("emotions"), self.content.ids("languages"))
+
+    def _emit(self, events: asyncio.Queue, parsed: list[dict]) -> None:
+        for event in parsed:
+            if event["type"] == "language":  # kept for the next turns: the prompt is rebuilt from settings
+                try:
+                    self.settings.update({"speech_language": event["language"]})
+                except OSError:
+                    log.exception("cannot save the speaking language")
+            events.put_nowait(event)
+
     async def _fast(self, events: asyncio.Queue, role: Role) -> bool:
-        """Streams the fast reply. Returns True if it produced text without error."""
+        """Streams the fast reply. Returns True if it produced text without error.
+        History keeps the raw reply, tags included: the model keeps seeing its own format."""
         start, first, parts = time.monotonic(), None, []
-        failure, cancelled = None, False
+        failure, cancelled, parser = None, False, self._parser()
         try:
             async for text in stream_chat(self.http, role, self.prompt()):
                 if first is None:
                     first = time.monotonic() - start
                 parts.append(text)
-                events.put_nowait({"type": "delta", "text": text})
+                self._emit(events, parser.feed(text))
+            self._emit(events, parser.feed("", final=True))
         except asyncio.CancelledError:
             cancelled = True
             raise
@@ -160,7 +181,7 @@ class Chat:
             if parts:  # what was already shown is kept, marked if it was cut short
                 self._add("assistant", "".join(parts), interrupted=status != "done")
             timing = self._record("fast", role, start, first, status)
-        events.put_nowait({**(failure or {"type": "replied"}), "timing": timing})
+        events.put_nowait({**(failure or {"type": "replied", "emotion": parser.emotion}), "timing": timing})
         return failure is None and bool(parts)
 
     async def _consider(self, events: asyncio.Queue, role: Role) -> None:
@@ -173,7 +194,10 @@ class Chat:
                     first = time.monotonic() - start
                 parts.append(text)
             draft = "".join(parts).strip()
-            status = "passed" if not draft or draft.startswith(PASS) else "done"
+            parser = self._parser()
+            parsed = parser.feed(draft, final=True)
+            # Tolerant: "[neutral] [PASS]" or a reply with nothing said is a pass too.
+            status = "passed" if not parser.text or PASS.lower() in draft.lower() else "done"
         except asyncio.CancelledError:
             status = "abandoned"  # a newer message or stop: the draft is dropped, nothing written
             raise
@@ -185,4 +209,5 @@ class Chat:
             timing = self._record("considered", role, start, first, status)
         if status == "done":
             self._add("assistant", draft)
-            events.put_nowait({"type": "considered", "text": draft, "timing": timing})
+            self._emit(events, [e for e in parsed if e["type"] != "delta"])
+            events.put_nowait({"type": "considered", "text": parser.text, "emotion": parser.emotion, "timing": timing})

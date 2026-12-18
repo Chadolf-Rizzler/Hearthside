@@ -1,13 +1,36 @@
 {
   "emotions": [
-    {"id": "neutral"},
-    {"id": "joy"},
-    {"id": "sadness"},
-    {"id": "surprise"}
+    {"id": "neutral", "description": "calm, attentive"},
+    {"id": "content", "description": "quietly pleased"},
+    {"id": "tender", "description": "affectionate, gentle"},
+    {"id": "thoughtful", "description": "pondering"},
+    {"id": "joy", "description": "happy, bright", "sound": "laugh"},
+    {"id": "amusement", "description": "finds it funny", "sound": "giggle"},
+    {"id": "excitement", "description": "eager, enthusiastic"},
+    {"id": "pride", "description": "proud of someone"},
+    {"id": "curiosity", "description": "wants to know more"},
+    {"id": "surprise", "description": "did not expect that", "sound": "gasp"},
+    {"id": "teasing", "description": "playful mockery"},
+    {"id": "sadness", "description": "hurt, down", "sound": "sigh"},
+    {"id": "wistful", "description": "gentle nostalgia"},
+    {"id": "worry", "description": "concerned for you"},
+    {"id": "tired", "description": "low energy, sleepy", "sound": "yawn"},
+    {"id": "annoyance", "description": "mildly irritated", "sound": "huff"},
+    {"id": "embarrassment", "description": "flustered, shy"}
   ],
   "registers": {
-    "calm": ["neutral"],
-    "expressive": ["joy", "sadness", "surprise"]
+    "calm": ["neutral", "content", "tender", "thoughtful"],
+    "bright": ["joy", "amusement", "excitement", "pride", "curiosity", "surprise"],
+    "playful": ["teasing", "amusement", "embarrassment"],
+    "low": ["sadness", "wistful", "worry", "tired", "annoyance"]
   },
-  "sounds": {}
+  "sounds": {
+    "laugh": "",
+    "giggle": "",
+    "sigh": "",
+    "gasp": "",
+    "yawn": "",
+    "huff": "",
+    "hum": ""
+  }
 }

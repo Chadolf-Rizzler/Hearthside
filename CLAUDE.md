@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Steps 1 (engine skeleton) and 2 (text conversation) are done, with their leftovers; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
+Steps 1 (engine skeleton), 2 (text conversation) and 3 (emotions, reply format, languages) are done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
 
 ## Commands
 
@@ -18,6 +18,7 @@ Steps 1 (engine skeleton) and 2 (text conversation) are done, with their leftove
 - `src/hearthside/defaults/`: built-in fallback content, seeded into `content/` (gitignored) on first launch. A test requires it to load without errors.
 - `src/hearthside/app.py`: routes, origin and host checks. `atomic.py`: atomic writes and quarantine for every data file.
 - `llm.py`: OpenAI-compatible client and `Role` (url/key/model/timeout). `settings.py`: `data/settings.json`, the four roles. `chat.py`: turns (fast then optional considered draft), preemption, history, timings. `packs.py`: pack export/import.
+- `expression.py`: the reply format (`[emotion]`, `{sound}`, `<thought>`, `[lang:..]`), its streaming parser, and the format doc generated from the emotion set. `check_languages.py`: translation completeness (`uv run python -m hearthside.check_languages`).
 - An item's files live in `content/<category>/<id>/`; references are relative to that folder (`Strict.assets()`).
 
 ## What Hearthside is

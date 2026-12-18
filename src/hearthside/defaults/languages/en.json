@@ -78,7 +78,9 @@
     "packs.imported": "Imported:",
     "packs.cancelled": "Import cancelled, nothing was changed.",
     "packs.failed": "Not imported, nothing was changed:",
-    "timings.role": "Role"
+    "timings.role": "Role",
+    "settings.ui_language": "Interface language",
+    "settings.ui_language_auto": "Same as the browser"
   },
   "speech": {
     "instructions": "Speak natural, everyday English.",

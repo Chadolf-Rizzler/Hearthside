@@ -79,8 +79,13 @@ class Language(Strict):
     speech: Speech
 
 
+# Lowercase so the model's tag `[joy]` matches it; see expression.py.
+TagId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]*$")]
+
+
 class Emotion(Strict):
-    id: NonEmpty
+    id: TagId
+    description: str = ""  # shown to the model next to the id
     expression: str | None = None
     voice: str | None = None
     sound: str | None = None
@@ -89,7 +94,7 @@ class Emotion(Strict):
 class EmotionSet(Strict):
     emotions: Annotated[list[Emotion], Field(min_length=1)]
     registers: dict[str, list[str]] = {}
-    sounds: dict[str, Asset] = {}
+    sounds: dict[TagId, Asset] = {}  # empty file: declared, no recording yet
 
     def assets(self):
         return {f"sounds.{k}": v for k, v in self.sounds.items()}
@@ -258,17 +263,35 @@ def check_assets(root: Path, items: dict[str, dict[str, BaseModel]]) -> list[Iss
     return issues
 
 
-def fill_languages(languages: dict[str, Language], reference: Language, root: Path) -> list[Issue]:
-    """Missing UI strings fall back to the reference language; each gap is reported."""
+def language_gaps(lang: Language, reference: Language) -> dict[str, list[str]]:
+    """Keys of the reference missing from `lang`, and keys `lang` has that the reference lacks (likely typos)."""
+    ui, ref_ui = lang.ui.keys(), reference.ui.keys()
+    ph, ref_ph = lang.speech.phrases.keys(), reference.speech.phrases.keys()
+    return {
+        "missing ui": sorted(ref_ui - ui), "missing speech.phrases": sorted(ref_ph - ph),
+        "extra ui": sorted(ui - ref_ui), "extra speech.phrases": sorted(ph - ref_ph),
+    }
+
+
+def fill_languages(languages: dict[str, Language], builtin: Language | None, root: Path) -> list[Issue]:
+    """Missing UI strings and phrases fall back to the reference language; each gap is reported.
+    The reference itself is first filled from the built-in one, so keys added by an update show up."""
     issues = []
-    for lang_id, lang in languages.items():
-        missing = sorted(reference.ui.keys() - lang.ui.keys())
-        if missing:
-            issues.append(Issue(
-                str(root / "languages" / f"{lang_id}.json"), "ui",
-                f"incomplete, using '{REFERENCE_LANGUAGE}' for: {', '.join(missing)}", "warning",
-            ))
-            languages[lang_id] = lang.model_copy(update={"ui": {**reference.ui, **lang.ui}})
+    for lang_id in sorted(languages, key=lambda i: i != REFERENCE_LANGUAGE):  # the reference first
+        reference = builtin if lang_id == REFERENCE_LANGUAGE else languages.get(REFERENCE_LANGUAGE, builtin)
+        if reference is None:
+            continue
+        lang = languages[lang_id]
+        gaps = language_gaps(lang, reference)
+        for field in ("ui", "speech.phrases"):
+            if missing := gaps[f"missing {field}"]:
+                issues.append(Issue(
+                    str(root / "languages" / f"{lang_id}.json"), field,
+                    f"incomplete, using '{REFERENCE_LANGUAGE}' for: {', '.join(missing)}", "warning",
+                ))
+        if gaps["missing ui"] or gaps["missing speech.phrases"]:
+            speech = lang.speech.model_copy(update={"phrases": {**reference.speech.phrases, **lang.speech.phrases}})
+            languages[lang_id] = lang.model_copy(update={"ui": {**reference.ui, **lang.ui}, "speech": speech})
     return issues
 
 
@@ -312,9 +335,7 @@ class Content:
         for c in CATEGORIES:
             items[c], errs = load_dir(self.content_dir, c)
             issues += errs
-        reference = items["languages"].get(REFERENCE_LANGUAGE) or self.defaults["languages"].get(REFERENCE_LANGUAGE)
-        if reference:
-            issues += fill_languages(items["languages"], reference, self.content_dir)
+        issues += fill_languages(items["languages"], self.defaults["languages"].get(REFERENCE_LANGUAGE), self.content_dir)
         issues += check_assets(self.content_dir, items)
         self.items, self.issues = items, issues  # swapped in one step: readers never see half a reload
         for i in issues:
