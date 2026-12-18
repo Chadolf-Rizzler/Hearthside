@@ -156,6 +156,12 @@ async function send(text) {
   msg.li.removeAttribute("aria-busy");
 }
 
+async function showHistory() {
+  const history = await getJSON("/api/history");
+  $("messages").replaceChildren();
+  for (const m of history) addMessage(m.role, m.said).note.textContent = m.interrupted ? t("chat.interrupted") : "";
+}
+
 async function setupChat() {
   const form = $("chat-form");
   if (!form) return;
@@ -163,9 +169,7 @@ async function setupChat() {
   try {
     const s = await getJSON("/api/settings");
     companion = s.personalities[s.personality] ?? "";
-    for (const m of await getJSON("/api/history")) {
-      addMessage(m.role, m.said).note.textContent = m.interrupted ? t("chat.interrupted") : "";
-    }
+    await showHistory();
   } catch { /* the status line already reports an unreachable server */ }
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -504,6 +508,7 @@ function showNotice(ev) {
 }
 
 let events = null;
+let inactive = false; // another tab took over
 
 // One page at a time: a second tab takes over, the first lets go of the microphone, the voice and the
 // event stream (two pages would show every reminder twice). A browser does not let a page close a tab it did not open.
@@ -514,6 +519,7 @@ function singleTab() {
   channel.onmessage = (e) => {
     if (e.data !== "opened") return;
     channel.close();
+    inactive = true;
     stopListening();
     stopSpeaking();
     events?.close();
@@ -540,21 +546,109 @@ async function setupReminders() {
     $("reminder-status").textContent = t(ok ? "reminders.added" : "reminders.failed");
     if (ok) { form.reset(); showReminders(); }
   });
-  // The open page is the first delivery channel: fired reminders and spontaneous messages arrive here.
+  // A page nobody sees comes last in the reminder cascade: messaging or the phone get them first.
+  const visibility = () => sendJSON("POST", "/api/page", { visible: document.visibilityState === "visible" }).catch(() => {});
+  document.addEventListener("visibilitychange", visibility);
+  connectEvents(visibility);
+  // Back from a lost network, a sleeping phone or a restarted computer: reconnect, then catch up.
+  addEventListener("online", () => connectEvents(visibility));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) connectEvents(visibility); });
+}
+
+// The open page is the first delivery channel: fired reminders and spontaneous messages arrive here.
+let lostEvents = false;
+let retryEvents = null;
+function connectEvents(visibility, delay = 2000) {
+  if (inactive || (events && events.readyState !== EventSource.CLOSED)) return;
+  clearTimeout(retryEvents);
   const handle = turnHandler(null);
   events = new EventSource("/api/events");
-  // A page nobody sees comes last in the reminder cascade: messaging or the phone get them first.
-  const visibility = () => sendJSON("POST", "/api/page", { visible: document.visibilityState === "visible" });
-  events.onopen = visibility; // each (re)connection counts as visible on the engine side until told
-  document.addEventListener("visibilitychange", visibility);
+  events.onopen = () => {
+    visibility(); // each (re)connection counts as visible on the engine side until told
+    if (!lostEvents) return;
+    lostEvents = false;
+    showStatus();
+    showReminders();
+    if (!document.querySelector("#messages [aria-busy]")) showHistory().catch(() => {}); // not mid-reply
+  };
+  events.onerror = () => {
+    lostEvents = true;
+    if (events.readyState !== EventSource.CLOSED) return; // the browser retries by itself
+    retryEvents = setTimeout(() => connectEvents(visibility, Math.min(delay * 2, 60000)), delay);
+  };
   events.onmessage = (e) => {
     const ev = JSON.parse(e.data);
     if (ev.type === "avatar") { window.Scene?.refresh(); return; } // another avatar, or its files changed
     if (ev.type !== "reminder") { handle(ev); return; }
     showNotice(ev);
+    if (document.hidden) systemNotice(ev);
     sendJSON("POST", "/api/reminders/delivered", { ids: [ev.id] }); // only now does it leave the outbox
     showReminders();
   };
+}
+
+// --- installable app and notifications --------------------------------------
+let notifyHide = false;
+const workerReady = () => ("serviceWorker" in navigator ? navigator.serviceWorker.getRegistration() : Promise.resolve(null));
+
+// A reminder reached this page while nobody looks at it: a system notification too.
+async function systemNotice(ev) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const label = { due: "reminders.now", late: "reminders.late", missed: "reminders.missed" }[ev.kind];
+  const options = { body: notifyHide ? t("notify.hidden") : ev.text, tag: `reminder-${ev.id}`, icon: "/static/icon-192.png" };
+  const reg = await workerReady().catch(() => null);
+  if (reg) reg.showNotification(t(label), options);
+  else new Notification(t(label), options);
+}
+
+async function setupApp() {
+  // The offline page has no server to ask for its texts: it uses these.
+  localStorage.setItem("hearthside.offline", JSON.stringify({ lang: document.documentElement.lang, title: t("app.title"),
+    text: t("offline.text"), retry: t("offline.retry") }));
+  window.visualViewport?.addEventListener("resize", () => { // the phone keyboard opened: keep the field in sight
+    const el = document.activeElement;
+    if (el?.matches("textarea, input")) el.scrollIntoView({ block: "nearest" });
+  });
+  if (!("serviceWorker" in navigator)) return; // not a secure context (plain http on a network): a plain page
+  let reg;
+  try { reg = await navigator.serviceWorker.register("/sw.js"); } catch { return; }
+  // A new version installs in the background and waits: it only applies when the person says so.
+  const offer = () => { if (reg.waiting && navigator.serviceWorker.controller && $("update")) $("update").hidden = false; };
+  offer();
+  reg.addEventListener("updatefound", () => reg.installing?.addEventListener("statechange", offer));
+  let accepted = false;
+  $("update-apply")?.addEventListener("click", () => { accepted = true; reg.waiting?.postMessage("apply-update"); });
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (accepted) location.reload(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
+}
+
+async function setupNotifications() {
+  const box = $("notify");
+  if (!box || !("Notification" in window)) return;
+  box.hidden = false;
+  const status = $("notify-status");
+  const hide = $("notify-hide");
+  try { notifyHide = hide.checked = (await getJSON("/api/settings")).notify_hide_text; } catch { /* default: shown */ }
+  hide.addEventListener("change", async () => {
+    const { ok } = await sendJSON("PUT", "/api/settings", { notify_hide_text: hide.checked });
+    if (ok) notifyHide = hide.checked;
+  });
+  // With push (optional on the engine side), a reminder reaches this device even when the page is closed.
+  const subscribe = async () => {
+    const push = await getJSON("/api/push").catch(() => null);
+    const reg = await workerReady().catch(() => null);
+    if (!push?.installed || !reg?.pushManager) return false;
+    const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: push.key });
+    return (await sendJSON("POST", "/api/push", sub.toJSON())).ok;
+  };
+  const show = async () => {
+    const granted = Notification.permission === "granted";
+    $("notify-on").hidden = granted;
+    status.textContent = granted ? t((await subscribe().catch(() => false)) ? "notify.on_push" : "notify.on_page")
+      : Notification.permission === "denied" ? t("notify.denied") : "";
+  };
+  $("notify-on").addEventListener("click", async () => { await Notification.requestPermission(); show(); });
+  show();
 }
 
 // --- settings and welcome ------------------------------------------------
@@ -1031,5 +1125,5 @@ async function setupTelegram() {
 singleTab();
 const translated = translate();
 translated.then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(), setupBond(), setupTelegram(),
+  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(), setupBond(), setupTelegram(), setupApp(), setupNotifications(),
 ]));

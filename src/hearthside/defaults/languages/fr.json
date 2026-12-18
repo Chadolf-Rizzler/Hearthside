@@ -317,7 +317,17 @@
     "bond.per_day": "au plus par jour :",
     "bond.top": "C'est le dernier niveau.",
     "bond.fixed_note": "Fixé à la main.",
-    "bond.reached": "Nouveau niveau :"
+    "bond.reached": "Nouveau niveau :",
+    "app.update": "Une nouvelle version est prête.",
+    "app.update_apply": "Mettre à jour",
+    "offline.text": "L'ordinateur est injoignable. Cette page se reconnectera d'elle-même.",
+    "offline.retry": "Réessayer",
+    "notify.enable": "M'avertir sur cet appareil",
+    "notify.hide": "Masquer le texte des notifications",
+    "notify.hidden": "Tu as un rappel.",
+    "notify.on_push": "Notifications activées, même page fermée.",
+    "notify.on_page": "Notifications activées tant que la page est ouverte.",
+    "notify.denied": "Le navigateur bloque les notifications."
   },
   "speech": {
     "instructions": "Parle un français naturel et courant.",

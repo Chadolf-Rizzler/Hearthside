@@ -27,6 +27,7 @@ from . import tools as tl
 from .muse import Muse
 from .relationship import Bonds
 from .settings import SettingsStore
+from .push import Push
 from .telegram import Telegram
 
 log = logging.getLogger(__name__)
@@ -84,8 +85,9 @@ class Chat:
         self._speaking_until = 0.0
         self.bonds = Bonds(Path(data_dir) / "relationship.json", settings, content)
         self.telegram = Telegram(settings, http, self, Path(data_dir) / "telegram.json")
+        self.push = Push(settings, self, Path(data_dir) / "push.json")
         page_visible, page_hidden = self.reminders.channels
-        self.reminders.channels = [page_visible, self.telegram, page_hidden]
+        self.reminders.channels = [page_visible, self.push, self.telegram, page_hidden]
         self.reminders.relay = self.telegram.relay
         self._recalled = ""  # this turn's memory, documents and reminders notes, shared by both stages
         self._remind = False  # the reply asked the engine to change reminders ([remind])

@@ -42,7 +42,9 @@ def main() -> None:
     content = Content(Path(os.environ.get("HEARTHSIDE_CONTENT", "content")))
     data_dir = Path(os.environ.get("HEARTHSIDE_DATA", "data"))
     # Bounded: an open page keeps its event stream alive forever, which would block the shutdown.
-    config = uvicorn.Config(create_app(content, port, data_dir), host="127.0.0.1", port=port,
+    # Host names of a private-network HTTPS proxy (e.g. `tailscale serve`), comma-separated: for the phone.
+    remote = [h.strip() for h in os.environ.get("HEARTHSIDE_REMOTE", "").split(",") if h.strip()]
+    config = uvicorn.Config(create_app(content, port, data_dir, remote=remote), host="127.0.0.1", port=port,
                             timeout_graceful_shutdown=3)
     uvicorn.Server(config).run(sockets=loopback_sockets(port))
 

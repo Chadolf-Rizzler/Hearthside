@@ -81,3 +81,25 @@ body[data-mode="transcript"] #stage, body[data-mode="transcript"] #scene-control
 .light[data-state="ok"] { background: var(--color-ok, #6fcf6f); }
 .light[data-state="connecting"] { background: var(--color-warning); }
 .light[data-state="error"], .light[data-state="no_token"] { background: var(--color-error); }
+
+/* Installable app and phone. */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#stage { height: 70dvh; }
+#scene:fullscreen #stage { height: calc(100dvh - 6rem); }
+#update { position: sticky; top: 0; z-index: 2; margin: 0; padding: .5rem 1rem; background: var(--color-surface);
+  border-bottom: 2px solid var(--color-accent); }
+#update[hidden] { display: none; }
+#offline { max-width: 30rem; margin: 20dvh auto; text-align: center; }
+@media (max-width: 50rem) {
+  nav, main { padding: .75rem; }
+  #home > h1 { display: none; }
+  /* The switch between the scene and the conversation stays at hand. */
+  #scene-controls { position: sticky; top: 0; z-index: 1; padding: .25rem 0; background: var(--color-background); }
+  body[data-mode="transcript"] #scene-label, body[data-mode="transcript"] #avatars { display: none; }
+  #chat-form { position: sticky; bottom: 0; padding: .5rem 0 env(safe-area-inset-bottom); background: var(--color-background); }
+}
+@media (pointer: coarse) {
+  button, select, input, textarea, summary, nav a { min-height: 44px; }
+  input[type="checkbox"] { min-width: 1.5rem; min-height: 1.5rem; }
+  nav a { display: inline-flex; align-items: center; }
+}

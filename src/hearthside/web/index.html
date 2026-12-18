@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#1e1b18">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
   <title>Hearthside</title>
   <link rel="stylesheet" href="/static/style.css">
   <script type="importmap">{"imports": {"three": "/static/vendor/three/three.module.min.js", "three/addons/": "/static/vendor/three/addons/"}}</script>
@@ -10,6 +13,8 @@
   <script src="/static/scene.js" defer></script>
 </head>
 <body>
+  <p id="update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
+    <button type="button" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
   <nav aria-label="main">
     <a href="/" data-i18n="nav.home">Home</a>
     <a href="/settings" data-i18n="nav.settings">Settings</a>
@@ -100,6 +105,9 @@
     <section aria-labelledby="reminders-label">
       <h2 id="reminders-label" data-i18n="reminders.title">Reminders</h2>
       <ul id="reminder-notices" role="alert"></ul>
+      <p id="notify" hidden><button type="button" id="notify-on" data-i18n="notify.enable">Notify me on this device</button>
+        <label><input type="checkbox" id="notify-hide"> <span data-i18n="notify.hide">Hide the text in notifications</span></label>
+        <span id="notify-status" role="status" aria-live="polite"></span></p>
       <p id="reminders-none" data-i18n="reminders.none">No reminders.</p>
       <ul id="reminder-list"></ul>
       <form id="reminder-form">

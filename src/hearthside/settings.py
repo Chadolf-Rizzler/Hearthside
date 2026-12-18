@@ -85,6 +85,7 @@ class Settings(Strict):
     muse_frequency: Literal["normal", "rare", "off"] = "normal"  # private thoughts after a silence (muse.py)
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)  # changed through /api/telegram only
+    notify_hide_text: bool = False  # notifications say "a reminder", without its text (push.py, the page)
 
 
 def _merge(base: dict, patch: dict) -> dict:

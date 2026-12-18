@@ -1,6 +1,7 @@
 """Local web server: pages, chat, settings, health, content diagnostics, cross-site protection."""
 
 import asyncio
+import hashlib
 import json
 import secrets
 import shlex
@@ -25,6 +26,7 @@ from .content import IMAGE_SUFFIXES, Content, Strict, Style, watch
 from .expression import spoken
 from .llm import LLMError, Role, list_models
 from .packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
+from .push import Subscription
 from .reminders import Repeat, Text, valid_zone
 from .settings import HHMM, Collection, SettingsStore, ToolServer
 from .telegram import TOKEN
@@ -114,16 +116,23 @@ class TelegramIn(Strict):
     max_length: int = Field(2000, ge=1, le=4000)
 
 
+class UnsubscribeIn(Strict):
+    endpoint: str = Field(max_length=2000)
+
+
 class DeliveredIn(Strict):
     ids: list[int] = Field(max_length=100)
 
 
 def create_app(
     content: Content, port: int, data_dir: Path, http: httpx.AsyncClient | None = None,
-    watch_interval: float = 1.0,
+    watch_interval: float = 1.0, remote: list[str] = (),
 ) -> FastAPI:
+    """`remote`: host names of a private-network proxy that serves this app over HTTPS (e.g. `tailscale
+    serve`), as "name" or "name:port". The server still listens on loopback only; the proxy connects there."""
     # Fixed allowlist, not "Origin equals Host": a DNS-rebinding page controls both.
-    allowed_origins = {f"http://{h}:{port}" for h in LOCAL_HOSTS}
+    allowed_origins = {f"http://{h}:{port}" for h in LOCAL_HOSTS} | {f"https://{r}" for r in remote}
+    allowed_hosts = [*LOCAL_HOSTS, *(r.rsplit(":", 1)[0] if r.count(":") == 1 else r for r in remote)]
     settings = SettingsStore(Path(data_dir) / "settings.json")
     http = http or httpx.AsyncClient()
     chat = Chat(content, settings, http, Path(data_dir))
@@ -174,7 +183,7 @@ def create_app(
         return _invalid(exc.errors())
 
     # Added last so it runs first: rejects rebinding hosts on every request, reads included.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
     @app.get("/health")
     def health():
@@ -461,6 +470,29 @@ def create_app(
     async def tool_remove(sid: str):
         return _save_tools([x for x in settings.value.tools if x.id != sid])
 
+    @app.get("/api/push")
+    def push_status():
+        return chat.push.status()
+
+    @app.post("/api/push")
+    def push_subscribe(s: Subscription):
+        if not chat.push.status()["installed"]:
+            return JSONResponse({"error": "push not installed (uv sync --extra push)"}, status_code=409)
+        try:
+            chat.push.subscribe(s)
+        except OSError:
+            return JSONResponse({"error": "cannot save"}, status_code=500)
+        chat.reminders.wake()
+        return chat.push.status()
+
+    @app.delete("/api/push")
+    def push_unsubscribe(u: UnsubscribeIn):
+        try:
+            chat.push.unsubscribe(u.endpoint)
+        except OSError:
+            return JSONResponse({"error": "cannot save"}, status_code=500)
+        return chat.push.status()
+
     @app.get("/api/telegram")
     def telegram_status():
         return chat.telegram.status()
@@ -684,14 +716,45 @@ def create_app(
         except LLMError as e:
             return JSONResponse({"code": e.code, "detail": e.detail}, status_code=502)
 
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest():
+        ui = content.get("languages", settings.value.ui_language or "en").ui
+        style = content.get("styles", settings.value.style)
+        colour = lambda k, d: style.colors.get(k, d) if style.colors.get(k, d).startswith("#") else d  # noqa: E731
+        icons = [{"src": f"/static/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"}
+                 for n in (192, 512)]
+        return JSONResponse({
+            "name": ui.get("app.title", "Hearthside"), "short_name": ui.get("app.title", "Hearthside"),
+            "start_url": "/", "scope": "/", "display": "standalone", "icons": icons,
+            "background_color": colour("background", "#1e1b18"), "theme_color": colour("background", "#1e1b18"),
+        }, media_type="application/manifest+json")
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker():
+        """At the root, to control every page. Carries a fingerprint of the web files: any change makes
+        the browser install a new worker, which waits until the person accepts the update."""
+        return Response((WEB_DIR / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", _web_version()),
+                        media_type="text/javascript", headers={"cache-control": "no-cache"})
+
     @app.get("/", include_in_schema=False)
     def home():
         return RedirectResponse("/welcome") if settings.first_launch else FileResponse(WEB_DIR / "index.html")
 
-    for route, page in [("/welcome", "welcome.html"), ("/settings", "settings.html"), ("/errors", "errors.html")]:
+    for route, page in [("/welcome", "welcome.html"), ("/settings", "settings.html"), ("/errors", "errors.html"),
+                        ("/offline", "offline.html")]:
         app.add_api_route(route, _page(page), methods=["GET"], include_in_schema=False)
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     return app
+
+
+def _web_version() -> str:
+    """Names, sizes and modification times of the web files: cheap, and changes with any edit."""
+    h = hashlib.sha256()
+    for f in sorted(WEB_DIR.rglob("*")):
+        if f.is_file():
+            st = f.stat()
+            h.update(f"{f.relative_to(WEB_DIR)}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+    return h.hexdigest()[:16]
 
 
 def _invalid(errors: list[dict]) -> JSONResponse:

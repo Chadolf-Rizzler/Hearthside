@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1e1b18">
+  <title>Hearthside</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main id="offline">
+    <h1 id="offline-title">Hearthside</h1>
+    <p id="offline-text" role="status">The computer cannot be reached. This page will reconnect by itself.</p>
+    <p><button type="button" id="offline-retry">Try again</button></p>
+  </main>
+  <script>
+    // Shown by the service worker when the computer is out of reach: no server, so the texts are the
+    // ones the last open page saved, in its language.
+    const saved = JSON.parse(localStorage.getItem("hearthside.offline") || "{}");
+    if (saved.lang) document.documentElement.lang = saved.lang;
+    for (const k of ["title", "text", "retry"]) if (saved[k]) document.getElementById(`offline-${k}`).textContent = saved[k];
+    const retry = async () => {
+      try { if ((await fetch("/health", { cache: "no-store" })).ok) location.reload(); } catch { /* still away */ }
+    };
+    document.getElementById("offline-retry").addEventListener("click", retry);
+    addEventListener("online", retry);
+    setInterval(retry, 10000);
+  </script>
+</body>
+</html>

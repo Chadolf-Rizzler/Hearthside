@@ -8,8 +8,8 @@ Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, lan
 
 ## Commands
 
-- Install: `uv sync` (with speech recognition: `uv sync --extra voice`)
-- Run: `uv run python -m hearthside` (serves http://127.0.0.1:8765; env `HEARTHSIDE_PORT`, `HEARTHSIDE_CONTENT`, `HEARTHSIDE_DATA`)
+- Install: `uv sync` (with speech recognition: `uv sync --extra voice`; phone notifications: `--extra push`)
+- Run: `uv run python -m hearthside` (serves http://127.0.0.1:8765; env `HEARTHSIDE_PORT`, `HEARTHSIDE_CONTENT`, `HEARTHSIDE_DATA`, `HEARTHSIDE_REMOTE` for a private-network HTTPS proxy name)
 - Tests: `uv run pytest`
 
 ## Layout
@@ -28,6 +28,7 @@ Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, lan
 - `muse.py`: private thoughts (muse role). Runs after a silence (`Settings.muse_frequency`), never while busy or while the page says it is speaking (`POST /api/voice/speaking`, `Chat.speaking`), at most once per user message; journal in `data/muse.json`; hints/plan go with the next reply as an engine note; an urge to speak goes through `Chat.speak()`; `[muse]` from the considered stage runs it early.
 - `relationship.py`: relationship level. Levels (names, thresholds, tone, avatar reaction) are content (`content/relationships/`); counts in `data/relationship.json`. Counted only in `Chat.send()` (messages and distinct days, capped per day), never lowered by itself, changed otherwise only through `/api/relationship`. The tone goes in the system prompt with a fixed line that limits and safety rules do not change.
 - `telegram.py`: the messaging channel. Bot API long polling (`getUpdates`, never a webhook), `Settings.telegram` (changed through `/api/telegram` only: the token is in every request URL, so httpx's request log is silenced and errors are codes). Only allowed numeric ids in a private chat, own text only; turns go through `Chat.send()` and are mirrored to the page over SSE. A reminder `Channel` (cascade: visible page, messaging, hidden page; `POST /api/page` reports visibility) and the `relay` for muse/tool messages when no page is on screen (consent, quiet hours, daily cap). State in `data/telegram.json`.
+- `push.py`: Web Push (optional extra `push`): VAPID key and subscriptions in `data/push.json`, a reminder `Channel` after the visible page. `web/sw.js` is served at `/sw.js` with a fingerprint of the web files (`app._web_version`): a new version waits until the page's "Update now"; `/api/*` is never cached; `/offline` when the computer is unreachable.
 - An item's files live in `content/<category>/<id>/`; references are relative to that folder (`Strict.assets()`).
 
 ## What Hearthside is
