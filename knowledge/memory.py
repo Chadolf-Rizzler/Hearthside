@@ -28,8 +28,8 @@ from pydantic import BaseModel, ValidationError
 
 from conversation.expression import spoken
 from conversation.llm import LLMError, Role, embed, stream_chat
-from rag.quotes import MIN_QUOTE, data, operations
-from rag.store import cosine, fuse, open_db, transaction
+from knowledge.quotes import MIN_QUOTE, data, operations
+from knowledge.store import cosine, fuse, open_db, transaction
 
 log = logging.getLogger(__name__)
 

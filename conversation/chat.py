@@ -18,11 +18,11 @@ from pydantic import BaseModel, TypeAdapter
 
 from atomic import atomic_write, load_json
 from content.loader import Content
-from rag.documents import Documents, DocumentStore
+from knowledge.documents import Documents, DocumentStore
 from conversation.expression import ReplyParser, closest_emotion, cut_to_heard, strip_reasoning, vocabulary
 from actions.hermes import Hermes
 from conversation.llm import LLMError, Role, stream_chat
-from rag.memory import Memory, MemoryStore
+from knowledge.memory import Memory, MemoryStore
 from actions import reminders as rem
 from actions import tools as tl
 from conversation.muse import Muse
