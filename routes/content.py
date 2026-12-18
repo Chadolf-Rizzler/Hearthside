@@ -11,11 +11,11 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import Field, StringConstraints, ValidationError
 
 from content.avatar import ID, describe, import_avatar, remove_avatar, save_mapping
-from atomic import atomic_write
+from core.atomic import atomic_write
 from content.loader import Content
 from content.schemas import IMAGE_SUFFIXES, Strict, Style
 from content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
-from settings import SettingsStore
+from core.settings import SettingsStore
 
 from routes import invalid
 

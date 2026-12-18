@@ -43,11 +43,11 @@ from pydantic import Field, StringConstraints, TypeAdapter, ValidationError
 try:
     import psutil
 
-    import processes
+    from core import processes
 except ImportError:  # an install from before psutil: ./hearthside.sh never syncs
-    sys.exit("psutil manque : relancez " + ("install.bat" if os.name == "nt" else "./install.sh"))
+    sys.exit("psutil manque : relancez " + ("setup\\install.bat" if os.name == "nt" else "./setup/install.sh"))
 
-from atomic import atomic_write
+from core.atomic import atomic_write
 from content.schemas import Strict
 from setup.install import INSTALL, LAUNCH, install_hint
 
@@ -91,7 +91,8 @@ def load_config(data_dir: Path) -> Config:
 
 
 def app_service(port: int) -> Service:
-    return Service(name="hearthside", command=[sys.executable, str(Path(__file__).resolve().parents[1] / "hearthside.py")],
+    return Service(name="hearthside", command=[sys.executable, "-m", "core.hearthside"],
+                   cwd=str(Path(__file__).resolve().parents[1]),
                    health=f"http://127.0.0.1:{port}/health", start_timeout=60)
 
 
@@ -171,7 +172,7 @@ Check = tuple[str, str, str]  # level (ok, warn, error), what, how to fix
 
 def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: int, running: bool = False) -> list[Check]:
     from content.loader import Content
-    from settings import Settings
+    from core.settings import Settings
     out: list[Check] = [("ok", f"Python {sys.version.split()[0]}", "")]
     try:
         order(services)

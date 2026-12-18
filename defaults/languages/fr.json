@@ -136,7 +136,7 @@
     "voice.error.tts_timeout": "Le serveur de voix a mis trop de temps pour une phrase.",
     "voice.error.tts_auth": "Le serveur de voix a refusé la clé.",
     "voice.error.tts_failed": "Le serveur de voix n'a pas pu dire une phrase.",
-    "voice.error.stt_missing": "La reconnaissance vocale n'est pas installée (relancez ./install.sh --only voice).",
+    "voice.error.stt_missing": "La reconnaissance vocale n'est pas installée (relancez ./setup/install.sh --only voice).",
     "voice.error.stt_failed": "La reconnaissance vocale a échoué (voir le modèle dans les réglages).",
     "voice.error.too_long": "C'était trop long pour être transcrit d'un coup.",
     "voice.error.mic_denied": "Le micro n'est pas disponible ou a été refusé.",

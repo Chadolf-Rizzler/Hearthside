@@ -10,7 +10,7 @@ from pydantic import Field, StringConstraints
 
 from conversation.chat import Chat
 from content.schemas import Strict
-from settings import Collection, SettingsStore
+from core.settings import Collection, SettingsStore
 
 from routes import invalid
 

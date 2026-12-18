@@ -1,6 +1,6 @@
-"""Guided installer, started by ./install.sh (which brings uv):
+"""Guided installer, started by ./setup/install.sh (which brings uv):
 
-  ./install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+  ./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]
 
   --check  verify only: what is there, missing, partial or corrupt; writes nothing (exit 1 if incomplete)
   --cpu    no graphics card: CPU builds of torch, recognition and speech on the processor
@@ -27,7 +27,7 @@ from pathlib import Path
 
 import httpx
 
-from atomic import atomic_write
+from core.atomic import atomic_write
 
 HF = "https://huggingface.co/{repo}/resolve/{revision}/{name}"
 # Pinned: a file is accepted only if its sha256 matches.
@@ -59,7 +59,7 @@ TTS_PORT = 8080
 COMPONENTS = ("core", "voice", "tts", "push")
 CHUNK = 1 << 20
 MAC = sys.platform == "darwin"
-INSTALL, LAUNCH = ("install.bat", "hearthside.bat") if os.name == "nt" else ("./install.sh", "./hearthside.sh")
+INSTALL, LAUNCH = (r"setup\install.bat", "hearthside.bat") if os.name == "nt" else ("./setup/install.sh", "./hearthside.sh")
 
 
 def venv_python(venv: Path) -> Path:
@@ -360,7 +360,7 @@ class Installer:
 
     # --- what the app reads ---
     def settings(self, patch: dict, only_if_default: bool) -> None:
-        from settings import Settings, SettingsStore
+        from core.settings import Settings, SettingsStore
         store = SettingsStore(self.data_dir / "settings.json")
         default = Settings()
         if only_if_default:  # never overrides a choice the person made

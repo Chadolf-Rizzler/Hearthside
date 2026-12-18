@@ -20,7 +20,7 @@ from pathlib import Path
 import httpx
 from pydantic import Field, TypeAdapter
 
-from atomic import atomic_write, load_json
+from core.atomic import atomic_write, load_json
 from content.schemas import Strict
 
 log = logging.getLogger(__name__)

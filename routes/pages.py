@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from content.loader import Content
-from settings import SettingsStore
+from core.settings import SettingsStore
 
 
 WEB_DIR = Path(__file__).parent.parent / "web"

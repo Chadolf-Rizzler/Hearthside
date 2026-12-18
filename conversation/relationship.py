@@ -17,7 +17,7 @@ from pathlib import Path
 
 from pydantic import Field, TypeAdapter
 
-from atomic import atomic_write, load_json
+from core.atomic import atomic_write, load_json
 from content.schemas import Relationship, Strict
 from actions.reminders import wall, zone
 

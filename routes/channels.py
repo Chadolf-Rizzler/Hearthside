@@ -9,7 +9,7 @@ from pydantic import Field
 from conversation.chat import Chat
 from content.schemas import Strict
 from channels.push import Subscription
-from settings import HHMM, SettingsStore
+from core.settings import HHMM, SettingsStore
 from channels.telegram import TOKEN
 
 from routes import invalid
@@ -40,7 +40,7 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
     @api.post("/api/push")
     def push_subscribe(s: Subscription):
         if not chat.push.status()["installed"]:
-            return JSONResponse({"error": "push not installed (run ./install.sh --only push)"}, status_code=409)
+            return JSONResponse({"error": "push not installed (run ./setup/install.sh --only push)"}, status_code=409)
         try:
             chat.push.subscribe(s)
         except OSError:

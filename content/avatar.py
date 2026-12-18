@@ -12,7 +12,7 @@ import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
 
-from atomic import atomic_write
+from core.atomic import atomic_write
 from content.inspection import ModelInfo, inspect_avatar
 from content.loader import Content
 from content.schemas import Avatar, EmotionSet, Issue

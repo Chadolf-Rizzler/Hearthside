@@ -19,7 +19,7 @@ push = [
 [dependency-groups]
 dev = ["pytest>=8"]
 
-# An app run from its folder (`python hearthside.py`), not an installed package.
+# An app run from its folder (`python -m core.hearthside`), not an installed package.
 [tool.uv]
 package = false
 

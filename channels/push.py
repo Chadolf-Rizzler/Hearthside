@@ -1,6 +1,6 @@
 """Phone notifications (Web Push): reminders reach a phone or computer whose page is closed.
 
-Optional (`./install.sh --only push`, pywebpush): without it the channel is just unavailable. The
+Optional (`./setup/install.sh --only push`, pywebpush): without it the channel is just unavailable. The
 notification goes through the browser maker's push service (Google, Mozilla, Apple), encrypted end
 to end with the browser's keys; with `notify_hide_text`, the reminder's text is not even sent.
 
@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, StringConstraints, TypeAdapter, field_validator
 
-from atomic import atomic_write, load_json
+from core.atomic import atomic_write, load_json
 from content.schemas import Strict
 from actions.reminders import Fired
 

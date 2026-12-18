@@ -28,13 +28,13 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-import processes
+from core import processes
 from knowledge.documents import SECRET, clean
 from conversation.expression import spoken
 from actions.hermes import HermesError
 from conversation.llm import LLMError, stream_chat
 from knowledge.quotes import data, operations, quoted, turn_words
-from settings import ToolServer
+from core.settings import ToolServer
 
 log = logging.getLogger(__name__)
 

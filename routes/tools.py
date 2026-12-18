@@ -11,7 +11,7 @@ from pydantic import Field, StringConstraints, ValidationError
 from conversation.chat import Chat
 from content.schemas import Strict
 from actions.hermes import HermesError
-from settings import SettingsStore, ToolServer
+from core.settings import SettingsStore, ToolServer
 
 from routes import invalid
 

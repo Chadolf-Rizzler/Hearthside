@@ -15,7 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from content.loader import Content, watch
 from conversation.chat import Chat
-from settings import SettingsStore
+from core.settings import SettingsStore
 
 # The system's table may lack these (Windows, minimal Linux): WebAssembly only compiles streamed as application/wasm.
 for _type, _suffix in [("application/wasm", ".wasm"), ("text/javascript", ".mjs"), ("application/octet-stream", ".onnx")]:

@@ -27,19 +27,19 @@ Hearthside marche sous Linux, macOS et Windows, avec la même expérience : un s
 
 | Système | Installer | Lancer |
 |---|---|---|
-| Linux, macOS | `./install.sh` | `./hearthside.sh` |
-| Windows | `install.bat` (double-clic ou terminal) | `hearthside.bat` |
+| Linux, macOS | `./setup/install.sh` | `./hearthside.sh` |
+| Windows | `setup\install.bat` (double-clic ou terminal) | `hearthside.bat` |
 
 ```sh
-./install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]
-install.bat  [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+setup\install.bat  [--check] [--cpu] [--only core,voice,tts,push] [--yes]
 ```
 
 L'installateur installe uv s'il manque (après confirmation), puis l'environnement Python, les modèles (téléchargements vérifiés et reprenables) et le serveur de voix. On peut le relancer sans risque : il ne fait que ce qui manque.
 
 - `--check` vérifie seulement, sans rien écrire ;
 - `--cpu` pour une machine sans carte graphique (automatique si aucune carte NVIDIA n'est trouvée) ;
-- `--only` n'installe que certains composants : `core` (l'application), `voice` (reconnaissance vocale), `tts` (serveur de voix), `push` (notifications sur le téléphone). Par exemple `./install.sh --only voice` ;
+- `--only` n'installe que certains composants : `core` (l'application), `voice` (reconnaissance vocale), `tts` (serveur de voix), `push` (notifications sur le téléphone). Par exemple `./setup/install.sh --only voice` ;
 - `--yes` ne demande pas avant les gros téléchargements ;
 - `--fish-dir` change le dossier du serveur de voix (par défaut : `~/.local/share/fish-speech` sous Linux, `~/Library/Application Support/Hearthside/fish-speech` sous macOS, `%LOCALAPPDATA%\Hearthside\fish-speech` sous Windows).
 

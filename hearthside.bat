@@ -1,5 +1,5 @@
 @echo off
-rem Starts Hearthside and the services it uses. Installs nothing: that is install.bat.
+rem Starts Hearthside and the services it uses. Installs nothing: that is setup\install.bat.
 rem   hearthside.bat [check|stop|status]
 setlocal
 chcp 65001 >nul
@@ -19,7 +19,7 @@ rem --no-sync: a plain `uv run` would resync and drop the voice/push extras the 
 uv run --no-sync python -m setup.launch %action%
 goto end
 :missing
-echo Hearthside n'est pas installé : lancez d'abord install.bat 1>&2
+echo Hearthside n'est pas installé : lancez d'abord setup\install.bat 1>&2
 cmd /c exit 1
 :end
 set "code=%errorlevel%"

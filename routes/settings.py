@@ -13,7 +13,7 @@ from content.loader import Content
 from content.schemas import Strict
 from conversation.llm import LLMError, Role, list_models
 from actions.reminders import valid_zone
-from settings import SettingsStore
+from core.settings import SettingsStore
 
 from routes import invalid
 

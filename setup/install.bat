@@ -1,11 +1,11 @@
 @echo off
 rem Hearthside installer for Windows. Safe to run again. Options are passed on:
-rem   install.bat [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+rem   setup\install.bat [--check] [--cpu] [--only core,voice,tts,push] [--yes]
 rem A .bat, not a .ps1: a double-click works without changing PowerShell's execution policy.
 setlocal
 chcp 65001 >nul
 set "PYTHONUTF8=1"
-cd /d "%~dp0"
+cd /d "%~dp0.."
 set "CHECK="
 for %%a in (%*) do if "%%~a"=="--check" set "CHECK=1"
 where uv >nul 2>nul && goto have_uv
@@ -28,7 +28,7 @@ echo -- uv is not installed (https://docs.astral.sh/uv/)
 cmd /c exit 1
 goto end
 :refused
-echo Install uv, then run install.bat again.
+echo Install uv, then run setup\install.bat again.
 cmd /c exit 1
 :end
 set "code=%errorlevel%"

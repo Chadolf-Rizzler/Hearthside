@@ -11,7 +11,7 @@ from pydantic import Field, StringConstraints
 from conversation.chat import Chat
 from content.loader import Content
 from content.schemas import Strict
-from settings import SettingsStore
+from core.settings import SettingsStore
 from channels.voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
 
 

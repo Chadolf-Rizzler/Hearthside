@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, TypeAdapter
 
-from atomic import atomic_write, load_json
+from core.atomic import atomic_write, load_json
 from content.schemas import Strict
 from conversation.llm import Role
 

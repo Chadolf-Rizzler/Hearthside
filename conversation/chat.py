@@ -16,7 +16,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, TypeAdapter
 
-from atomic import atomic_write, load_json
+from core.atomic import atomic_write, load_json
 from content.loader import Content
 from knowledge.documents import Documents, DocumentStore
 from conversation.expression import ReplyParser, closest_emotion, cut_to_heard, strip_reasoning, vocabulary
@@ -27,7 +27,7 @@ from actions import reminders as rem
 from actions import tools as tl
 from conversation.muse import Muse
 from conversation.relationship import Bonds
-from settings import SettingsStore
+from core.settings import SettingsStore
 from channels.push import Push
 from channels.telegram import Telegram
 
