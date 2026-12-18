@@ -104,6 +104,7 @@ function onEvent(ev, msg) {
   if (ev.type === "replied") { msg.replied = true; msg.note.textContent = timingText(ev.timing); }
   if (ev.type === "considered") {
     const m = addMessage("assistant", ev.text);
+    m.silent = msg.silent;
     m.note.textContent = timingText(ev.timing);
     m.li.dataset.emotion = speaker.emotion = ev.emotion;
     window.Scene?.emotion(ev.emotion);
@@ -123,7 +124,8 @@ function turnHandler(first) {
     if (ev.type === "turn") {
       msg = addMessage("assistant", "");
       msg.li.setAttribute("aria-busy", "true");
-    } else if (ev.type === "reminders") showReminders();
+      msg.silent = ev.via === "telegram"; // the person is on their phone: not said aloud here
+    } else if (ev.type === "message") addMessage(ev.role, ev.text); // written on the phone else if (ev.type === "reminders") showReminders();
     else if (ev.type === "relationship") { showBond(ev, true); window.Scene?.emotion(ev.emotion); }
     else if (msg) onEvent(ev, msg); // a page opened mid-message has nothing to add to
   };
@@ -261,6 +263,7 @@ function flushSpeech() {
 }
 
 function speakText(msg, text) {
+  if (msg.silent) return;
   if (speaker.pendingMsg !== msg) { flushSpeech(); speaker.pendingMsg = msg; }
   speaker.pending += text;
   for (let m; (m = speaker.pending.match(SENTENCE)) || speaker.pending.length > LONGEST;) {
@@ -540,6 +543,10 @@ async function setupReminders() {
   // The open page is the first delivery channel: fired reminders and spontaneous messages arrive here.
   const handle = turnHandler(null);
   events = new EventSource("/api/events");
+  // A page nobody sees comes last in the reminder cascade: messaging or the phone get them first.
+  const visibility = () => sendJSON("POST", "/api/page", { visible: document.visibilityState === "visible" });
+  events.onopen = visibility; // each (re)connection counts as visible on the engine side until told
+  document.addEventListener("visibilitychange", visibility);
   events.onmessage = (e) => {
     const ev = JSON.parse(e.data);
     if (ev.type === "avatar") { window.Scene?.refresh(); return; } // another avatar, or its files changed
@@ -973,8 +980,56 @@ async function setupTools() {
   await showTools();
 }
 
+// --- messaging ------------------------------------------------------------
+async function showTelegram(data) {
+  const form = $("telegram-form");
+  if (!form) return;
+  try { data ??= await getJSON("/api/telegram"); } catch { return; }
+  const el = form.elements;
+  for (const k of ["enabled", "spontaneous"]) el[k].checked = data[k];
+  for (const k of ["quiet_start", "quiet_end", "daily_cap", "per_minute", "max_length"]) el[k].value = data[k];
+  el.allowed.value = data.allowed.join(", ");
+  el.token.value = "";
+  el.token.placeholder = data.has_token ? t("settings.key_saved") : "123456789:AA…";
+  $("telegram-light").dataset.state = data.state;
+  $("telegram-state").textContent = [t(`telegram.state.${data.state}`), data.error && t(`telegram.error.${data.error}`),
+    data.bot && `${t("telegram.bot")} @${data.bot}`, `${t("telegram.sent_today")} ${data.sent_today}`].filter(Boolean).join(" · ");
+  $("telegram-refused").hidden = !data.refused;
+  if (data.refused) $("telegram-refused-who").textContent = `${data.refused.name} (${data.refused.id})`; // a stranger's name: text only
+  form.dataset.refused = data.refused?.id ?? "";
+  if (data.state === "connecting") setTimeout(showTelegram, 2000);
+}
+
+async function setupTelegram() {
+  const form = $("telegram-form");
+  if (!form) return;
+  const el = form.elements;
+  const ids = () => el.allowed.value.split(/[\s,]+/).filter(Boolean).map(Number);
+  const save = async (allowed = ids()) => {
+    const body = { enabled: el.enabled.checked, spontaneous: el.spontaneous.checked, allowed, quiet_start: el.quiet_start.value,
+      quiet_end: el.quiet_end.value, daily_cap: Number(el.daily_cap.value), per_minute: Number(el.per_minute.value),
+      max_length: Number(el.max_length.value) };
+    if (el.token.value.trim()) body.token = el.token.value.trim(); // left empty: the saved token is kept
+    const res = await sendJSON("PUT", "/api/telegram", body);
+    if (!res.ok) { showFieldErrors($("telegram-errors"), res); return; }
+    $("telegram-errors").replaceChildren();
+    $("telegram-status").textContent = t("settings.saved");
+    showTelegram(res.data);
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); save(); });
+  $("telegram-allow").addEventListener("click", () => save([...ids(), Number(form.dataset.refused)]));
+  $("telegram-test").addEventListener("click", async () => {
+    $("telegram-status").textContent = "…";
+    const { data } = await sendJSON("POST", "/api/telegram/test");
+    $("telegram-status").textContent = data.error ? t(`telegram.error.${data.error}`)
+      : data.sent ? `${t("telegram.test_sent")} ${data.sent}` : t("telegram.test_none");
+    showTelegram(data.status);
+  });
+  await showTelegram();
+}
+
 singleTab();
 const translated = translate();
 translated.then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(), setupBond(),
+  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(), setupBond(), setupTelegram(),
 ]));

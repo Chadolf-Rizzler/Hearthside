@@ -48,6 +48,23 @@ class ToolServer(Strict):
     off: list[Annotated[str, StringConstraints(max_length=200)]] = Field([], max_length=500)  # tools turned off
 
 
+HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class TelegramSettings(Strict):
+    """The messaging channel (telegram.py). `token` is the bot account's whole identity: never sent to
+    the page, never logged. Changed through /api/telegram only."""
+    enabled: bool = False
+    token: str = Field("", max_length=100)
+    allowed: list[Annotated[int, Field(gt=0)]] = Field([], max_length=20)  # numeric account ids, never usernames
+    spontaneous: bool = False  # may she write first (muse, tool results)? Reminders always go out.
+    quiet_start: str = Field("22:00", pattern=HHMM)  # the person's time zone; equal to quiet_end: no quiet hours
+    quiet_end: str = Field("08:00", pattern=HHMM)
+    daily_cap: int = Field(3, ge=0, le=50)  # spontaneous messages a day
+    per_minute: int = Field(10, ge=1, le=60)  # messages accepted from one account
+    max_length: int = Field(2000, ge=1, le=4000)
+
+
 # Fields are only ever added: Settings is strict, so a renamed one would quarantine existing files.
 class Settings(Strict):
     personality: str = "default"
@@ -67,6 +84,7 @@ class Settings(Strict):
     relationship: str = "default"  # content/relationships/<id>.json: the levels and their tone
     muse_frequency: Literal["normal", "rare", "off"] = "normal"  # private thoughts after a silence (muse.py)
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
+    telegram: TelegramSettings = Field(default_factory=TelegramSettings)  # changed through /api/telegram only
 
 
 def _merge(base: dict, patch: dict) -> dict:
@@ -104,4 +122,5 @@ class SettingsStore:
             role["has_key"] = bool(role.pop("key"))
         for server in data["tools"]:
             server["env"] = sorted(server["env"])  # the names only
+        data["telegram"]["has_token"] = bool(data["telegram"].pop("token"))
         return data

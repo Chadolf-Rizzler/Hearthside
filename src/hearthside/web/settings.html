@@ -107,6 +107,33 @@
     <p id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>
     <ul id="muse-journal"></ul>
     <p><button type="button" id="muse-clear" data-i18n="muse.clear">Clear the journal</button></p>
+    <h2 data-i18n="telegram.title">Messaging (Telegram)</h2>
+    <p data-i18n="telegram.help">Write to her from Telegram.</p>
+    <p><span id="telegram-light" class="light" aria-hidden="true"></span> <span id="telegram-state" role="status" aria-live="polite"></span></p>
+    <p id="telegram-refused" hidden><span data-i18n="telegram.refused">Not allowed, wrote to her:</span> <span id="telegram-refused-who"></span>
+      <button type="button" id="telegram-allow" data-i18n="telegram.allow">Allow this account</button></p>
+    <form id="telegram-form">
+      <p><label><input type="checkbox" name="enabled"> <span data-i18n="telegram.enabled">Enabled</span></label></p>
+      <p><label for="telegram-token" data-i18n="telegram.token">Bot token</label>
+        <input id="telegram-token" name="token" type="password" autocomplete="off" maxlength="100"></p>
+      <p><label for="telegram-allowed" data-i18n="telegram.allowed">Allowed accounts</label>
+        <input id="telegram-allowed" name="allowed" inputmode="numeric" pattern="[0-9, ]*"></p>
+      <p><label><input type="checkbox" name="spontaneous"> <span data-i18n="telegram.spontaneous">She may write first</span></label></p>
+      <p><label for="telegram-quiet-start" data-i18n="telegram.quiet_start">Quiet from</label>
+        <input id="telegram-quiet-start" name="quiet_start" type="time" required>
+        <label for="telegram-quiet-end" data-i18n="telegram.quiet_end">until</label>
+        <input id="telegram-quiet-end" name="quiet_end" type="time" required></p>
+      <p><label for="telegram-cap" data-i18n="telegram.daily_cap">Messages a day</label>
+        <input id="telegram-cap" name="daily_cap" type="number" min="0" max="50" required></p>
+      <p><label for="telegram-rate" data-i18n="telegram.per_minute">Messages per minute</label>
+        <input id="telegram-rate" name="per_minute" type="number" min="1" max="60" required></p>
+      <p><label for="telegram-length" data-i18n="telegram.max_length">Longest message</label>
+        <input id="telegram-length" name="max_length" type="number" min="1" max="4000" required></p>
+      <p><button type="submit" data-i18n="telegram.save">Save</button>
+        <button type="button" id="telegram-test" data-i18n="telegram.test">Test</button>
+        <span id="telegram-status" role="status" aria-live="polite"></span></p>
+      <ul class="errors" id="telegram-errors"></ul>
+    </form>
     <h2 data-i18n="tools.title">Tools</h2>
     <p data-i18n="tools.help">Programs she can use for you (MCP servers).</p>
     <ul id="tool-servers"></ul>

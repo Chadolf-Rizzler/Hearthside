@@ -446,7 +446,7 @@ class Tools:
         if events is None:  # a turn started meanwhile
             self.results = items + self.results
         else:
-            self._spawn(self.chat.reminders.forward(events))
+            self._spawn(self.chat.reminders.forward(events, "tool"))
 
     def status(self) -> dict:
         now, servers = time.monotonic(), []

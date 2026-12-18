@@ -7,8 +7,9 @@ occurrence. Several occurrences missed while the app was down collapse into one.
 
 A fired occurrence goes to the outbox in the same save that advances the reminder, and leaves it
 only once a channel confirms delivery: a restart loses nothing (it may repeat an unconfirmed one).
-Delivery cascade: the page if it is open, else phone notification, else messaging, else it waits
-for the next connection. Only the page exists for now; phone and messaging plug in as Channel.
+Delivery cascade: the page if it is open and visible, else phone notification, else messaging, else
+a page open in the background, else it waits for the next connection. A forgotten background tab
+must not swallow every reminder.
 
 Reminder text is data, never instructions: it reaches the model as a neutralized JSON string inside
 an engine note that says so, and is never stored in the history as the person's words.
@@ -253,11 +254,11 @@ class Channel(Protocol):
 
 
 class Page:
-    def __init__(self, reminders: "Reminders"):
-        self.reminders = reminders
+    def __init__(self, reminders: "Reminders", visible_only: bool = False):
+        self.reminders, self.visible_only = reminders, visible_only
 
     def available(self) -> bool:
-        return bool(self.reminders.subscribers)
+        return self.reminders.present if self.visible_only else bool(self.reminders.subscribers)
 
     async def offer(self, item: Fired, kind: str) -> bool:
         self.reminders.broadcast({"type": "reminder", "id": item.id, "text": item.text,
@@ -283,9 +284,11 @@ class Op(BaseModel):
 class Reminders:
     def __init__(self, store: ReminderStore, settings, http, chat):
         self.store, self.settings, self.http, self.chat = store, settings, http, chat
-        # Cascade order: page, then phone notification, then messaging (to come, as Channel).
-        self.channels: list[Channel] = [Page(self)]
+        # Cascade order (Chat inserts phone notification and messaging): visible page first, hidden page last.
+        self.channels: list[Channel] = [Page(self, visible_only=True), Page(self)]
         self.subscribers: set[asyncio.Queue] = set()
+        self.visible = True  # the page says so on each visibility change (POST /api/page)
+        self.relay = None  # async callable(texts): spontaneous messages to messaging when no page sees them
         self._offered: set[int] = set()  # outbox ids handed to a channel, awaiting confirmation
         self._to_speak: list[Fired] = []
         self._wake = asyncio.Event()
@@ -302,6 +305,15 @@ class Reminders:
         self.wake()
         return q
 
+    @property
+    def present(self) -> bool:
+        """A page is open and on screen: someone is there to see it."""
+        return bool(self.subscribers) and self.visible
+
+    def seen(self, visible: bool) -> None:
+        self.visible = visible
+        self.wake()
+
     def unsubscribe(self, q: asyncio.Queue) -> None:
         self.subscribers.discard(q)
 
@@ -309,10 +321,12 @@ class Reminders:
         for q in self.subscribers:
             q.put_nowait(event)
 
-    def delivered(self, ids: list[int], now: datetime | None = None) -> int:
+    def delivered(self, ids: list[int], now: datetime | None = None, speak: bool = True) -> int:
+        """speak=False: the channel's own message was the whole delivery (messaging, phone notification)."""
         now = now or datetime.now(timezone.utc)
         done = self.store.delivered(ids)
-        self._to_speak += [f for f in done if lateness(f.at, now) != "missed"]  # old ones: flagged, not said
+        if speak:
+            self._to_speak += [f for f in done if lateness(f.at, now) != "missed"]  # old ones: flagged, not said
         self.wake()
         return len(done)
 
@@ -359,12 +373,24 @@ class Reminders:
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
 
-    async def forward(self, events: asyncio.Queue) -> None:
+    async def forward(self, events: asyncio.Queue, origin: Literal["reminder", "muse", "tool"] = "reminder") -> None:
+        """A spontaneous message to the open pages; if none is on screen, a muse or tool one goes to
+        messaging (which applies the person's consent, quiet hours and daily cap)."""
         from .chat import TERMINAL
         self.broadcast({"type": "turn"})
+        said, parts = [], []
         while (event := await events.get())["type"] not in TERMINAL:
             self.broadcast(event)
+            if event["type"] == "delta":
+                parts.append(event["text"])
+            elif event["type"] == "turn":
+                said, parts = [*said, "".join(parts)], []
+            elif event["type"] == "considered":
+                said.append(event["text"])
         self.broadcast(event)
+        said = [t for t in [*said, "".join(parts)] if t.strip()]
+        if origin != "reminder" and said and not self.present and self.relay:
+            await self.relay(said)
 
     async def close(self) -> None:
         for task in list(self._tasks):

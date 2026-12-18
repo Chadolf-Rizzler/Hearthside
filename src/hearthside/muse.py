@@ -142,7 +142,7 @@ class Muse:
             if events is not None:
                 entry.spoken = True
                 self._save()
-                task = asyncio.create_task(self.chat.reminders.forward(events))
+                task = asyncio.create_task(self.chat.reminders.forward(events, "muse"))
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
         return entry

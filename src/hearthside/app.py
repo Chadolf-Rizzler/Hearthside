@@ -26,7 +26,8 @@ from .expression import spoken
 from .llm import LLMError, Role, list_models
 from .packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from .reminders import Repeat, Text, valid_zone
-from .settings import Collection, SettingsStore, ToolServer
+from .settings import HHMM, Collection, SettingsStore, ToolServer
+from .telegram import TOKEN
 from .voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -97,6 +98,22 @@ class CollectionIn(Strict):
     enabled: bool = True
 
 
+class PageIn(Strict):
+    visible: bool
+
+
+class TelegramIn(Strict):
+    enabled: bool = False
+    token: str | None = Field(None, max_length=100)  # None or empty: keep the saved one (the page never has it)
+    allowed: list[Annotated[int, Field(gt=0)]] = Field([], max_length=20)
+    spontaneous: bool = False
+    quiet_start: str = Field("22:00", pattern=HHMM)
+    quiet_end: str = Field("08:00", pattern=HHMM)
+    daily_cap: int = Field(3, ge=0, le=50)
+    per_minute: int = Field(10, ge=1, le=60)
+    max_length: int = Field(2000, ge=1, le=4000)
+
+
 class DeliveredIn(Strict):
     ids: list[int] = Field(max_length=100)
 
@@ -121,7 +138,10 @@ def create_app(
         scanner = asyncio.create_task(chat.documents.run())
         tools = asyncio.create_task(chat.tools.run())
         muse = asyncio.create_task(chat.muse.run())
+        telegram = asyncio.create_task(chat.telegram.run())
         yield
+        telegram.cancel()
+        await chat.telegram.close()
         tools.cancel()
         muse.cancel()
         await chat.muse.close()
@@ -321,6 +341,12 @@ def create_app(
         """The page confirms it showed fired reminders: only then do they leave the outbox."""
         return {"delivered": _saved(reminders.delivered, d.ids)}
 
+    @app.post("/api/page")
+    def page_visibility(p: PageIn):
+        """Sent by the page when it is hidden or shown: a page nobody sees comes last in the reminder cascade."""
+        reminders.seen(p.visible)
+        return {"present": reminders.present}
+
     @app.get("/api/events")
     async def page_events():
         """Server-sent events to the open page: fired reminders and spontaneous companion messages."""
@@ -435,6 +461,26 @@ def create_app(
     async def tool_remove(sid: str):
         return _save_tools([x for x in settings.value.tools if x.id != sid])
 
+    @app.get("/api/telegram")
+    def telegram_status():
+        return chat.telegram.status()
+
+    @app.put("/api/telegram")
+    def telegram_put(t: TelegramIn):
+        if t.token and not TOKEN.match(t.token.strip()):
+            return _invalid([{"loc": ("token",), "msg": "not a bot token (digits:letters, from @BotFather)"}])
+        value = {**t.model_dump(exclude={"token"}), "token": (t.token or "").strip() or settings.value.telegram.token}
+        try:
+            settings.update({"telegram": value})
+        except OSError:
+            return JSONResponse({"error": "cannot save settings"}, status_code=500)
+        chat.telegram.changed()
+        return chat.telegram.status()
+
+    @app.post("/api/telegram/test")
+    async def telegram_test():
+        return {**await chat.telegram.test(), "status": chat.telegram.status()}
+
     @app.get("/api/timings")
     def timings():
         return list(chat.timings)
@@ -450,6 +496,7 @@ def create_app(
     @app.put("/api/settings")
     async def put_settings(patch: dict, force: bool = False):
         patch.pop("tools", None)  # /api/tools only: the page never has the env values to send back
+        patch.pop("telegram", None)  # /api/telegram only: same for the token
         try:
             value = settings.preview(patch)
         except ValidationError as e:

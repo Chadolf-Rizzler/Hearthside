@@ -45,7 +45,7 @@ SENSITIVE = ("id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.pem", "*.key",
              "*.kdb", "*.gpg", "*.asc", "*.keystore", "*.jks", "*.ppk", "*.ovpn", "*.env", "*credential*",
              "*secret*", "*password*", "*passwd*", "known_hosts", "authorized_keys", "wallet.dat")
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36}\b"
-                    r"|\bsk-[A-Za-z0-9_-]{20,}")
+                    r"|\bsk-[A-Za-z0-9_-]{20,}|\b\d{6,12}:AA[A-Za-z0-9_-]{30,}")  # the last: Telegram bot tokens
 # Volume limits: each one hit is listed in the collection's issues, shown in the settings page.
 MAX_FILE = 20 * 1024 * 1024  # text, code, HTML
 MAX_PDF = 200 * 1024 * 1024

@@ -238,6 +238,28 @@ Fait :
 
 Pas fait (volontairement) : choix du jeu de niveaux dans la page (réglage `relationship` dans `settings.json`), éditeur des textes de niveaux dans la page (fichiers JSON), messagerie (étape 11 : elle appellera le même compte).
 
+## Étape 10 : messagerie, mobile, lanceur, installeur (sections 11, 12, 14, 15) — en cours
+
+Plan : 10a Telegram, 10b application installable et mobile, 10c lanceur, 10d installeur ; un commit par sous-étape, puis une relecture de sécurité de tout le projet. Choix de la personne : accès depuis le téléphone par un réseau privé (le serveur reste sur la boucle locale, le proxy du réseau privé fait le HTTPS) ; notifications par Web Push, en option.
+
+### 10a : Telegram (section 11) — terminée
+
+Essayé sur le serveur lancé avec un faux jeton : Telegram répond « refusé », le voyant passe à « problème » (`auth`), le jeton n'apparaît nulle part dans le journal. Page non essayée dans un navigateur (pas de Chromium sur la machine) ; pas essayé avec un vrai bot.
+
+Fait :
+- **Canal** (`telegram.py`, API Bot par httpx, aucune dépendance) : long polling `getUpdates` (25 s, `allowed_updates: ["message"]`), jamais de webhook ni de port ouvert. Désactivé par défaut. Un compte Telegram dédié : un bot créé avec @BotFather.
+- **Qui et quoi** : seulement une conversation privée, avec un compte autorisé par son identifiant numérique (jamais un nom d'utilisateur, qui change), pas un bot, dont la conversation est bien la sienne, et un texte écrit par la personne : transferts (`forward_*`), messages passés par un bot en ligne (`via_bot`), photos, autocollants, voix, etc. reçoivent une courte réponse fixe (« texte seulement »). Groupes, canaux et bots : aucune réponse. Inconnus : aucune réponse ; le dernier est affiché dans la page des réglages avec « Autoriser ce compte » (c'est ainsi qu'on trouve son identifiant). `/start` reçoit un bonjour fixe.
+- **Limites** : messages par minute et par compte (10), longueur (2000 caractères), réglables ; au-delà, une réponse fixe (une fois par minute pour la fréquence). Les réponses sont découpées à 4096 caractères (limite de Telegram).
+- **Même conversation** : chaque message passe par `Chat.send()` (même historique, même mémoire, compté pour le niveau de relation ; le plus récent interrompt la réponse en cours, d'où qu'elle vienne). La réponse rapide part dès qu'elle est finie, la suite réfléchie ensuite. Texte brut, sans `parse_mode`, aperçus de liens désactivés (sinon les serveurs de Telegram iraient chercher toute adresse écrite par le modèle, qu'un document pourrait avoir glissée). La page ouverte voit le tour (événements `message` et `turn` avec `via: telegram`) et ne le dit pas à voix haute.
+- **Pas de double réponse** : la position (`offset`) est écrite dans `data/telegram.json` avant de répondre : après une panne, un message est au pire sans réponse, jamais répondu deux fois.
+- **Messages qu'elle commence** : les pensées privées et les résultats d'outils vont à Telegram seulement si aucune page n'est à l'écran, si la personne l'a autorisé, hors des heures calmes (dans son fuseau, y compris à cheval sur minuit) et sous un plafond par jour (3).
+- **Rappels** : un canal de la cascade, jamais limité ni retenu par les heures calmes. Ordre : page visible, messagerie, page cachée. La page signale sa visibilité (`POST /api/page`) : un onglet oublié en arrière-plan n'avale plus les rappels. Livré par Telegram, un rappel est confirmé aussitôt et n'est pas annoncé de nouveau sur la page.
+- **Jeton** : dans `data/settings.json` (créé en 0600), jamais renvoyé à la page (`has_token`), jamais journalisé (le journal `httpx` écrit l'URL, qui contient le jeton : il est réduit aux avertissements), erreurs en codes. Laissé vide dans la page, il est gardé. Changé seulement par `PUT /api/telegram` (`PUT /api/settings` ignore `telegram`). La forme des jetons de bot est ajoutée aux secrets reconnus (documents ignorés, masquage).
+- **Page des réglages** : section « Messagerie » : activer, jeton, comptes autorisés, autoriser le dernier inconnu, messages spontanés, heures calmes, plafond, limites, bouton « Essayer » (`getMe` puis un message d'essai à chaque compte autorisé) et voyant d'état (désactivée, pas de jeton, connexion, connectée, problème avec sa cause traduite). Un jeton refusé arrête les essais jusqu'au prochain changement de réglages.
+- Tests (`tests/test_telegram.py`) : filtrage (inconnu, groupe, bot, conversation d'un autre, transfert, photo, bot en ligne), limites, position écrite avant la réponse, la page voit le tour, jeton absent des journaux (niveau DEBUG), des erreurs, des réponses et des réglages, heures calmes et plafond, rappels qui passent une page cachée malgré plafond et heures calmes, API (jeton gardé, jeton invalide, origine refusée), boucle arrêtée par un jeton refusé puis relancée.
+
+Pas fait (volontairement) : messages vocaux et photos (texte seulement, comme demandé), édition du message au fil de l'écriture (un message par réponse complète), plusieurs personnes distinctes (les comptes autorisés partagent la même conversation). Limites : les messages passent par les serveurs de Telegram (les conversations avec un bot ne sont pas chiffrées de bout en bout) ; quiconque a le jeton est elle sur Telegram ; un message reçu pendant une panne entre l'écriture de la position et la réponse reste sans réponse.
+
 ## Décisions
 
 - 2026-12-18 : les fichiers d'un élément (modèle, enregistrements, sons, fond) vivent dans `content/<catégorie>/<id>/`. Les chemins sont relatifs à ce dossier.

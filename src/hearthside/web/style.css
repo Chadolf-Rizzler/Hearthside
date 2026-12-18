@@ -77,3 +77,7 @@ body[data-mode="transcript"] #stage, body[data-mode="transcript"] #scene-control
 #documents-tools, #collections .warning { color: var(--color-warning); }
 .errors li { color: var(--color-error); }
 #collections textarea, #collection-folders { width: 100%; max-width: 40rem; }
+.light { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; background: var(--color-border); vertical-align: middle; }
+.light[data-state="ok"] { background: var(--color-ok, #6fcf6f); }
+.light[data-state="connecting"] { background: var(--color-warning); }
+.light[data-state="error"], .light[data-state="no_token"] { background: var(--color-error); }
