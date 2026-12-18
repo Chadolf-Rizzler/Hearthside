@@ -8,12 +8,12 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import Field, StringConstraints, ValidationError
 
-from ..conversation.chat import Chat
-from ..content.schemas import Strict
-from ..actions.hermes import HermesError
-from ..settings import SettingsStore, ToolServer
+from conversation.chat import Chat
+from content.schemas import Strict
+from actions.hermes import HermesError
+from settings import SettingsStore, ToolServer
 
-from . import invalid
+from routes import invalid
 
 class ToolIn(Strict):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]

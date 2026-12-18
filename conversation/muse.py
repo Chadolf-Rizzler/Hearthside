@@ -17,11 +17,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
-from ..atomic import atomic_write, load_json
-from ..content.schemas import Strict
-from .llm import LLMError, stream_chat
-from ..knowledge.quotes import data, first_json
-from ..knowledge.memory import fingerprint
+from atomic import atomic_write, load_json
+from content.schemas import Strict
+from conversation.llm import LLMError, stream_chat
+from knowledge.quotes import data, first_json
+from knowledge.memory import fingerprint
 
 log = logging.getLogger(__name__)
 

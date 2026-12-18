@@ -6,13 +6,13 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import Field
 
-from ..conversation.chat import Chat
-from ..content.schemas import Strict
-from ..channels.push import Subscription
-from ..settings import HHMM, SettingsStore
-from ..channels.telegram import TOKEN
+from conversation.chat import Chat
+from content.schemas import Strict
+from channels.push import Subscription
+from settings import HHMM, SettingsStore
+from channels.telegram import TOKEN
 
-from . import invalid
+from routes import invalid
 
 class TelegramIn(Strict):
     enabled: bool = False

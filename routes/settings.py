@@ -8,14 +8,14 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from ..conversation.chat import Chat
-from ..content.loader import Content
-from ..content.schemas import Strict
-from ..conversation.llm import LLMError, Role, list_models
-from ..actions.reminders import valid_zone
-from ..settings import SettingsStore
+from conversation.chat import Chat
+from content.loader import Content
+from content.schemas import Strict
+from conversation.llm import LLMError, Role, list_models
+from actions.reminders import valid_zone
+from settings import SettingsStore
 
-from . import invalid
+from routes import invalid
 
 class ModelsIn(Strict):
     role: Literal["fast", "considered", "muse", "memory", "embeddings"] = "fast"

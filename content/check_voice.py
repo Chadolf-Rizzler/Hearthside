@@ -1,4 +1,4 @@
-"""Voice pack check: `uv run python -m hearthside.content.check_voice [content_dir]`.
+"""Voice pack check: `uv run python -m content.check_voice [content_dir]`.
 
 For each voice in user-content/voices/: schema errors, missing or unreadable recordings, lengths and
 sample rates, unknown emotions, and which emotions fall back to the main reference clip.
@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from .loader import DEFAULTS_DIR, check_assets, check_voices, load_dir
+from content.loader import DEFAULTS_DIR, check_assets, check_voices, load_dir
 
 
 def check(root: Path) -> tuple[list[str], bool]:

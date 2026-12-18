@@ -8,7 +8,7 @@ import math
 import sqlite3
 from pathlib import Path
 
-from ..atomic import quarantine
+from atomic import quarantine
 
 log = logging.getLogger(__name__)
 

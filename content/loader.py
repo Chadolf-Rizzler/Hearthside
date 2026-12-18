@@ -15,8 +15,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
-from .inspection import check_avatars
-from .schemas import Avatar, EmotionSet, Issue, Language, Personality, Relationship, Style, Voice
+from content.inspection import check_avatars
+from content.schemas import Avatar, EmotionSet, Issue, Language, Personality, Relationship, Style, Voice
 
 log = logging.getLogger(__name__)
 

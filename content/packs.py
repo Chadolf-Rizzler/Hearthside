@@ -10,9 +10,9 @@ import zlib
 from dataclasses import asdict
 from pathlib import Path
 
-from ..atomic import atomic_write
-from .loader import CATEGORIES, Content, read_item
-from .schemas import Issue
+from atomic import atomic_write
+from content.loader import CATEGORIES, Content, read_item
+from content.schemas import Issue
 
 MANIFEST = "pack.json"
 FORMAT = 1

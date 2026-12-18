@@ -10,14 +10,14 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import Field, StringConstraints, ValidationError
 
-from ..content.avatar import ID, describe, import_avatar, remove_avatar, save_mapping
-from ..atomic import atomic_write
-from ..content.loader import Content
-from ..content.schemas import IMAGE_SUFFIXES, Strict, Style
-from ..content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
-from ..settings import SettingsStore
+from content.avatar import ID, describe, import_avatar, remove_avatar, save_mapping
+from atomic import atomic_write
+from content.loader import Content
+from content.schemas import IMAGE_SUFFIXES, Strict, Style
+from content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
+from settings import SettingsStore
 
-from . import invalid
+from routes import invalid
 
 MAX_CORE = 4 * 1024 * 1024  # Live2D Cubism Core is about 200 KB
 

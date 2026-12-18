@@ -14,4 +14,4 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 # --inexact: never removes what an earlier, fuller install added.
 case " $* " in *" --check "*) ;; *) uv sync --inexact;; esac
-exec uv run --inexact python -m hearthside.setup.install "$@"
+exec uv run --inexact python -m setup.install "$@"

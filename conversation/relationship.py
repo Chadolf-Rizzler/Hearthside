@@ -17,9 +17,9 @@ from pathlib import Path
 
 from pydantic import Field, TypeAdapter
 
-from ..atomic import atomic_write, load_json
-from ..content.schemas import Relationship, Strict
-from ..actions.reminders import wall, zone
+from atomic import atomic_write, load_json
+from content.schemas import Relationship, Strict
+from actions.reminders import wall, zone
 
 log = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 """Guided installer. Started by ./install.sh (which brings uv), or directly:
 
-  uv run python -m hearthside.setup.install [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+  uv run python -m setup.install [--check] [--cpu] [--only core,voice,tts,push] [--yes]
 
   --check  verify only: what is there, missing, partial or corrupt; writes nothing (exit 1 if incomplete)
   --cpu    no graphics card: CPU builds of torch, recognition and speech on the processor
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import httpx
 
-from ..atomic import atomic_write
+from atomic import atomic_write
 
 HF = "https://huggingface.co/{repo}/resolve/{revision}/{name}"
 # Pinned: a file is accepted only if its sha256 matches.
@@ -263,7 +263,7 @@ class Installer:
         self.service({"name": "tts", "command": command, "cwd": str(d), "health": f"http://127.0.0.1:{TTS_PORT}/v1/health",
                       "start_timeout": 600, "restart": True, "optional": True})
         self.settings({"tts": {"url": f"http://127.0.0.1:{TTS_PORT}"}}, only_if_default=True)
-        self.out("  ok the launcher starts it (uv run python -m hearthside.setup.launch start)")
+        self.out("  ok the launcher starts it (uv run python -m setup.launch start)")
 
     def push(self) -> None:
         self.out("[5] Phone notifications")
@@ -272,7 +272,7 @@ class Installer:
 
     # --- what the app reads ---
     def settings(self, patch: dict, only_if_default: bool) -> None:
-        from ..settings import Settings, SettingsStore
+        from settings import Settings, SettingsStore
         store = SettingsStore(self.data_dir / "settings.json")
         default = Settings()
         if only_if_default:  # never overrides a choice the person made
@@ -282,7 +282,7 @@ class Installer:
             store.update(patch)
 
     def service(self, entry: dict) -> None:
-        from .launch import Config, Service
+        from setup.launch import Config, Service
         path = self.data_dir / "launcher.json"
         config = json.loads(path.read_text()) if path.exists() else {"services": []}
         config["services"] = [s for s in config.get("services", []) if s.get("name") != entry["name"]] + [entry]
@@ -301,12 +301,12 @@ class Installer:
         elif self.missing:
             self.out(f"Done, except: {', '.join(self.missing)}. Run again to finish.")
         else:
-            self.out("Done. Start it with: uv run python -m hearthside.setup.launch start")
+            self.out("Done. Start it with: uv run python -m setup.launch start")
         return not self.missing
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="python -m hearthside.setup.install", description="Install or check Hearthside.")
+    p = argparse.ArgumentParser(prog="python -m setup.install", description="Install or check Hearthside.")
     p.add_argument("--check", action="store_true", help="verify only, change nothing")
     p.add_argument("--cpu", action="store_true", help="no graphics card")
     p.add_argument("--only", default=",".join(COMPONENTS), help=f"some of: {', '.join(COMPONENTS)}")

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import uvicorn
 
-from .routes import create_app
-from .content.loader import Content
+from routes import create_app
+from content.loader import Content
 
 log = logging.getLogger("hearthside")
 

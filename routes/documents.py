@@ -8,11 +8,11 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import Field, StringConstraints
 
-from ..conversation.chat import Chat
-from ..content.schemas import Strict
-from ..settings import Collection, SettingsStore
+from conversation.chat import Chat
+from content.schemas import Strict
+from settings import Collection, SettingsStore
 
-from . import invalid
+from routes import invalid
 
 class CollectionIn(Strict):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]

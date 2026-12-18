@@ -5,5 +5,3 @@ __pycache__/
 # user content (seeded from defaults/ on first launch) and runtime data
 /user-content/
 /data/
-*.egg-info/
-/build/

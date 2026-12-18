@@ -11,9 +11,9 @@ import threading
 
 import httpx
 
-from ..content.loader import Content
-from ..content.schemas import Voice
-from ..conversation.llm import Role
+from content.loader import Content
+from content.schemas import Voice
+from conversation.llm import Role
 
 log = logging.getLogger(__name__)
 

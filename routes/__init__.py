@@ -13,9 +13,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from ..content.loader import Content, watch
-from ..conversation.chat import Chat
-from ..settings import SettingsStore
+from content.loader import Content, watch
+from conversation.chat import Chat
+from settings import SettingsStore
 
 # The system's table may lack these (Windows, minimal Linux): WebAssembly only compiles streamed as application/wasm.
 for _type, _suffix in [("application/wasm", ".wasm"), ("text/javascript", ".mjs"), ("application/octet-stream", ".onnx")]:
@@ -89,7 +89,7 @@ def create_app(
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
     # Imported here: each route module imports invalid() from this package.
-    from . import channels as channels_routes, chat as chat_routes, content as content_routes, \
+    from routes import channels as channels_routes, chat as chat_routes, content as content_routes, \
         documents as documents_routes, pages, reminders as reminders_routes, settings as settings_routes, \
         tools as tools_routes, voice as voice_routes
 

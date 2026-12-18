@@ -26,10 +26,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from ..conversation.expression import spoken
-from ..conversation.llm import LLMError, Role, embed, stream_chat
-from .quotes import MIN_QUOTE, data, operations
-from .store import cosine, fuse, open_db, transaction
+from conversation.expression import spoken
+from conversation.llm import LLMError, Role, embed, stream_chat
+from knowledge.quotes import MIN_QUOTE, data, operations
+from knowledge.store import cosine, fuse, open_db, transaction
 
 log = logging.getLogger(__name__)
 

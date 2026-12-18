@@ -7,12 +7,12 @@ from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import Field, StringConstraints
 
-from ..conversation.chat import TERMINAL, Chat
-from ..content.loader import Content
-from ..content.schemas import Strict
-from ..conversation.expression import spoken
+from conversation.chat import TERMINAL, Chat
+from content.loader import Content
+from content.schemas import Strict
+from conversation.expression import spoken
 
-from . import invalid
+from routes import invalid
 
 class ChatIn(Strict):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)]

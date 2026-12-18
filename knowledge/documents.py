@@ -29,8 +29,8 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
-from .quotes import data
-from .store import cosine, fuse, open_db, transaction
+from knowledge.quotes import data
+from knowledge.store import cosine, fuse, open_db, transaction
 
 log = logging.getLogger(__name__)
 

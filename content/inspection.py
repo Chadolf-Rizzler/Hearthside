@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 
 from pydantic import BaseModel
 
-from .schemas import EmotionSet, Issue, _asset_path
+from content.schemas import EmotionSet, Issue, _asset_path
 
 @dataclass
 class ModelInfo:

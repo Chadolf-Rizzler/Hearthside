@@ -18,18 +18,6 @@ push = [
 [dependency-groups]
 dev = ["pytest>=8"]
 
-[build-system]
-requires = ["setuptools>=69"]
-build-backend = "setuptools.build_meta"
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-
-# The repository root is the package: its code is installed as `hearthside`.
-[tool.setuptools]
-package-dir = {"hearthside" = "."}
-packages = ["hearthside", "hearthside.actions", "hearthside.channels", "hearthside.content", "hearthside.conversation",
-            "hearthside.knowledge", "hearthside.routes", "hearthside.setup"]
-
-[tool.setuptools.package-data]
-hearthside = ["web/**/*", "defaults/**/*"]
+# An app run from its folder (`python hearthside.py`), not an installed package.
+[tool.uv]
+package = false

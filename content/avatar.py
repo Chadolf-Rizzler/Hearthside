@@ -12,11 +12,11 @@ import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
 
-from ..atomic import atomic_write
-from .inspection import ModelInfo, inspect_avatar
-from .loader import Content
-from .schemas import Avatar, EmotionSet, Issue
-from .packs import ASSET_SUFFIXES, MAX_ENTRIES, MAX_ENTRY, MAX_PACK, PackError, _issues
+from atomic import atomic_write
+from content.inspection import ModelInfo, inspect_avatar
+from content.loader import Content
+from content.schemas import Avatar, EmotionSet, Issue
+from content.packs import ASSET_SUFFIXES, MAX_ENTRIES, MAX_ENTRY, MAX_PACK, PackError, _issues
 
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 

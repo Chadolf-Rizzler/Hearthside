@@ -1,4 +1,4 @@
-"""Translation completeness: `uv run python -m hearthside.content.check_languages [content_dir]`.
+"""Translation completeness: `uv run python -m content.check_languages [content_dir]`.
 
 Compares every language file with the reference language (the folder's own, else the built-in one)
 and lists missing and extra keys (extra keys are usually typos). Exits 1 if a language is
@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from .loader import DEFAULTS_DIR, REFERENCE_LANGUAGE, language_gaps, load_dir
+from content.loader import DEFAULTS_DIR, REFERENCE_LANGUAGE, language_gaps, load_dir
 
 
 def check(root: Path) -> tuple[list[str], bool]:

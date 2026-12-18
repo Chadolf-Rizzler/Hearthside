@@ -8,9 +8,9 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import Field
 
-from ..conversation.chat import Chat
-from ..content.schemas import Strict
-from ..actions.reminders import Repeat, Text
+from conversation.chat import Chat
+from content.schemas import Strict
+from actions.reminders import Repeat, Text
 
 
 class ReminderIn(Strict):
