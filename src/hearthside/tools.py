@@ -28,11 +28,11 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from .documents import SECRET, clean
+from .knowledge.documents import SECRET, clean
 from .expression import spoken
 from .hermes import HermesError
 from .llm import LLMError, stream_chat
-from .memory import _data, operations, quoted, turn_words
+from .knowledge.quotes import data, operations, quoted, turn_words
 from .settings import ToolServer
 
 log = logging.getLogger(__name__)
@@ -423,10 +423,10 @@ class Tools:
     def announcement(self, items: list[dict]) -> str:
         lines = []
         for r in items:
-            head = f"- {r['tool']}, for the person's words {_data(r['quote'].strip())}"
+            head = f"- {r['tool']}, for the person's words {data(r['quote'].strip())}"
             if kind := r.get("hermes"):
                 says = AGENT_SAYS[kind].format(clean(r["text"][:MAX_RESULT]))
-                lines.append(f"- the agent you gave the task {_data(r['task'])} {says}")
+                lines.append(f"- the agent you gave the task {data(r['task'])} {says}")
             elif r.get("failed") and r["tool"].startswith(f"{AGENT}."):
                 lines.append(f"{head}: the agent could not be reached or refused; say so briefly.")
             elif r.get("failed"):

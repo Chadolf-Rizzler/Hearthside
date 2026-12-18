@@ -29,7 +29,8 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
-from .memory import _data, cosine, fuse, open_db, transaction
+from .quotes import data
+from .store import cosine, fuse, open_db, transaction
 
 log = logging.getLogger(__name__)
 
@@ -381,11 +382,11 @@ class DocumentStore:
 
 def clean(text: str) -> str:
     """Document text as one quoted line of data: no control or invisible characters, no chat-template
-    tokens, no format tags (memory._data), no fake engine note."""
+    tokens, no format tags (quotes.data), no fake engine note."""
     text = TEMPLATE.sub(" ", text)
     text = "".join(ch for ch in text if ch in "\n\t" or unicodedata.category(ch) not in ("Cc", "Cf", "Co", "Cs"))
     text = re.sub(r"(?i)engine[\s_-]*note", "engine-note", text)
-    return _data(re.sub(r"\n{3,}", "\n\n", text).strip())
+    return data(re.sub(r"\n{3,}", "\n\n", text).strip())
 
 
 class Documents:

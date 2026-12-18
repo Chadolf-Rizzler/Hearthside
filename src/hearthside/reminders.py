@@ -33,7 +33,7 @@ from .atomic import atomic_write, load_json
 from .content.schemas import Strict
 from .expression import spoken
 from .llm import LLMError, stream_chat
-from .memory import _data, operations, quoted, turn_words
+from .knowledge.quotes import data, operations, quoted, turn_words
 
 log = logging.getLogger(__name__)
 
@@ -401,7 +401,7 @@ class Reminders:
     def announcement(self, items: list[Fired], now: datetime) -> str:
         lines = []
         for f in items:
-            line = f"- due {f.due:%H:%M}: {_data(f.text)}"
+            line = f"- due {f.due:%H:%M}: {data(f.text)}"
             if lateness(f.at, now) == "late":
                 minutes = int((now - f.at).total_seconds() // 60)
                 line += f" ({minutes} minutes ago: you could not say it on time, apologize briefly)"
@@ -410,7 +410,7 @@ class Reminders:
 
     # conversation
     def _listed(self) -> list[str]:
-        return [f"- id {r.id}, {r.due:%Y-%m-%d %H:%M}{', ' + r.repeat if r.repeat else ''}: {_data(r.text)}"
+        return [f"- id {r.id}, {r.due:%Y-%m-%d %H:%M}{', ' + r.repeat if r.repeat else ''}: {data(r.text)}"
                 for r in self.store.upcoming()[:MAX_LISTED]]
 
     def note(self, now: datetime | None = None) -> str:
@@ -486,6 +486,6 @@ class Reminders:
         if changes or ambiguous:
             self.wake()
         if ambiguous:
-            listed = [f"- id {r.id}, {r.due:%Y-%m-%d %H:%M}: {_data(r.text)}" for i in ambiguous if (r := self.store.get(i))]
+            listed = [f"- id {r.id}, {r.due:%Y-%m-%d %H:%M}: {data(r.text)}" for i in ambiguous if (r := self.store.get(i))]
             return changes, "\n".join([AMBIGUOUS, *listed])
         return changes, FAILED if failed and not changes else ""

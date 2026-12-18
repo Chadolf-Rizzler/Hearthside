@@ -18,9 +18,7 @@ import contextlib
 import hashlib
 import json
 import logging
-import math
 import re
-import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,9 +26,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from .atomic import quarantine
-from .expression import spoken, strip_reasoning
-from .llm import LLMError, Role, embed, stream_chat
+from ..expression import spoken
+from ..llm import LLMError, Role, embed, stream_chat
+from .quotes import MIN_QUOTE, data, operations
+from .store import cosine, fuse, open_db, transaction
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +38,6 @@ BASES = ("fact", "hypothesis", "roleplay", "companion")
 BATCH = 20  # new messages per writer call
 CONTEXT = 4  # already processed messages shown before them
 MAX_OPS = 10  # per batch
-MIN_QUOTE = 3
 CANDIDATES, RECENT = 20, 10  # known memories shown to the writer (the only ones it can correct or forget)
 # shortcut: fixed recall budget, upgrade when the memory rules become settings (FEATURES.md §16)
 RECALL_ITEMS, RECALL_CHARS, RECALL_HISTORY = 6, 2000, 3
@@ -93,10 +91,6 @@ class BadReply(Exception):
     pass
 
 
-class Corrupt(Exception):
-    pass
-
-
 class Op(BaseModel):
     """One writer operation. Lenient (extra fields ignored): it is model output, checked by ground()."""
     op: Literal["add", "correct", "forget"]
@@ -110,22 +104,6 @@ class Op(BaseModel):
 
 def fingerprint(m) -> str:
     return hashlib.sha256(f"{m.role}\n{m.at}\n{m.content}".encode()).hexdigest()[:16]
-
-
-def first_json(reply: str):
-    """The first JSON object or list in the model's reply, found in prose or code fences; None if absent."""
-    text = strip_reasoning(reply)
-    starts = [i for i in (text.find("{"), text.find("[")) if i >= 0]
-    try:
-        return json.JSONDecoder().raw_decode(text[min(starts):])[0] if starts else None
-    except ValueError:
-        return None
-
-
-def operations(reply: str):
-    """The model's {"operations": [...]} (or bare list); None if absent."""
-    data = first_json(reply)
-    return data.get("operations") if isinstance(data, dict) else data
 
 
 def parse_ops(reply: str) -> list[Op]:
@@ -169,108 +147,6 @@ def relative(at: str, now: datetime, phrases: dict[str, str]) -> str:
         ("memory.days_ago", days) if days < 14 else ("memory.weeks_ago", days // 7) if days < 60 else \
         ("memory.months_ago", days // 30) if days < 730 else ("memory.years_ago", days // 365)
     return phrases[key].replace("{n}", str(n)) if key in phrases else at[:10]
-
-
-def _data(text: str) -> str:
-    """A memory as quoted data: JSON string (no line breaks to escape the note), no format tags."""
-    return json.dumps(text.translate(str.maketrans("[]{}<>", "()()‹›")), ensure_ascii=False)
-
-
-def turn_words(said: list[tuple[str, str]]) -> list[str]:
-    """The person's message(s) of this turn, from (role, text) pairs: the user messages after the last
-    companion message before the newest one. A steward's quote must come from these: an earlier request,
-    already handled, must not ground a duplicate when the companion merely confirms it again."""
-    roles = [r for r, _ in said]
-    end = len(roles) - next((i for i, r in enumerate(reversed(roles)) if r == "user"), len(roles))
-    start = end
-    while start > 0 and roles[start - 1] == "user":
-        start -= 1
-    return [t for _, t in said[start:end]]
-
-
-def quoted(quote: str, words: list[str]) -> bool:
-    """An exact quote of the person's own words, long enough to mean something."""
-    quote = quote.strip()
-    return len(quote) >= MIN_QUOTE and any(quote in w for w in words)
-
-
-def cosine(vector: list[float], rows) -> list[tuple[float, int]]:
-    """(similarity, id) for (id, float32 blob) rows of the same dimension, most similar first."""
-    q = math.sqrt(math.sumprod(vector, vector)) or 1.0
-    scored = []
-    for rid, blob in rows:
-        v = array.array("f")
-        v.frombytes(blob)
-        if len(v) == len(vector):
-            norm = math.sqrt(math.sumprod(v, v)) or 1.0
-            scored.append((math.sumprod(v, vector) / (q * norm), rid))
-    return sorted(scored, reverse=True)
-
-
-def fuse(rankings: list[list[int]]) -> list[int]:
-    """Reciprocal rank fusion of several rankings of ids."""
-    score: dict[int, float] = {}
-    for ranking in rankings:
-        for rank, rid in enumerate(ranking):
-            score[rid] = score.get(rid, 0.0) + 1 / (60 + rank)
-    return sorted(score, key=score.get, reverse=True)
-
-
-def open_db(path: Path, schema: str, probes: tuple[str, ...]) -> sqlite3.Connection:
-    """A WAL, fully synced SQLite connection. A damaged or foreign file is quarantined and replaced;
-    a locked, full or unwritable one is left alone and the connection is in memory for this session."""
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            return _connect(path, schema, probes)
-        except Corrupt:
-            for p in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
-                if p.exists():
-                    quarantine(p)
-            return _connect(path, schema, probes)
-    except (OSError, sqlite3.Error, Corrupt) as e:
-        log.error("cannot open %s (%s): it is not saved this session", path.name, e)
-        return _connect(":memory:", schema, probes)
-
-
-def _connect(path, schema: str, probes: tuple[str, ...]) -> sqlite3.Connection:
-    """Raises Corrupt for a damaged or foreign file, sqlite3.Error for anything else."""
-    # check_same_thread off: the server answers from another thread; all use is from the event loop
-    # (routes that touch it are async def, never in the threadpool).
-    db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
-    try:
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA synchronous=FULL")  # a commit survives a power cut
-        if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-            raise Corrupt("integrity check failed")
-        db.executescript(schema)
-        try:  # a readable file of the wrong shape is corrupt too
-            for probe in probes:
-                db.execute(probe)
-        except sqlite3.OperationalError as e:
-            raise Corrupt(str(e)) from None
-        return db
-    except sqlite3.OperationalError:  # locked, I/O, cannot open: not the file's fault
-        db.close()
-        raise
-    except sqlite3.DatabaseError as e:  # not a database, malformed
-        db.close()
-        raise Corrupt(str(e)) from None
-    except BaseException:
-        db.close()
-        raise
-
-
-@contextlib.contextmanager
-def transaction(db: sqlite3.Connection):
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        yield
-    except BaseException:
-        db.execute("ROLLBACK")
-        raise
-    db.execute("COMMIT")
 
 
 PROBES = ("SELECT id, kind, basis, text, created_at, supersedes, superseded_by FROM memories LIMIT 0",
@@ -464,12 +340,12 @@ class Memory:
         for mid in ids:
             versions = [self.store.get(i) for i in self.store.chain(mid)]
             head = versions[0]
-            line = f"- ({LABELS[head['basis']]}, {head['kind']}, {relative(head['created_at'], now, phrases)}) {_data(head['text'])}"
+            line = f"- ({LABELS[head['basis']]}, {head['kind']}, {relative(head['created_at'], now, phrases)}) {data(head['text'])}"
             if head["quotes"]:
-                line += f", from: {_data(head['quotes'][0]['quote'][:150])}"
+                line += f", from: {data(head['quotes'][0]['quote'][:150])}"
             for newer, old in zip(versions, versions[1:4]):
                 line += (f"\n  earlier version, noted {relative(old['created_at'], now, phrases)} and corrected "
-                         f"{relative(newer['created_at'], now, phrases)}: {_data(old['text'])}")
+                         f"{relative(newer['created_at'], now, phrases)}: {data(old['text'])}")
             if used + len(line) > RECALL_CHARS:
                 break
             lines.append(line)

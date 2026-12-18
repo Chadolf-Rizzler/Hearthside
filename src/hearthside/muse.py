@@ -20,7 +20,8 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from .atomic import atomic_write, load_json
 from .content.schemas import Strict
 from .llm import LLMError, stream_chat
-from .memory import _data, first_json, fingerprint
+from .knowledge.quotes import data, first_json
+from .knowledge.memory import fingerprint
 
 log = logging.getLogger(__name__)
 
@@ -138,7 +139,7 @@ class Muse:
         self._save()
         # The person spoke, or a turn started, while it thought: the urge is stale.
         if entry.speak and self.chat.history[-1:] == before and not self.chat.busy and not self.chat.speaking:
-            events = await self.chat.speak(SPEAK.format(idea=_data(entry.speak)))
+            events = await self.chat.speak(SPEAK.format(idea=data(entry.speak)))
             if events is not None:
                 entry.spoken = True
                 self._save()
@@ -154,7 +155,7 @@ class Muse:
             return ""
         entry.used = True
         self._save()
-        lines = [f"- hint: {_data(h)}" for h in entry.hints] + ([f"- plan: {_data(entry.plan)}"] if entry.plan else [])
+        lines = [f"- hint: {data(h)}" for h in entry.hints] + ([f"- plan: {data(entry.plan)}"] if entry.plan else [])
         return "\n".join([NOTE, *lines])
 
     def public(self) -> list[dict]:

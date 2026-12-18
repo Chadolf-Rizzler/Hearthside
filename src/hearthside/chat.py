@@ -18,11 +18,11 @@ from pydantic import BaseModel, TypeAdapter
 
 from .atomic import atomic_write, load_json
 from .content.loader import Content
-from .documents import Documents, DocumentStore
+from .knowledge.documents import Documents, DocumentStore
 from .expression import ReplyParser, closest_emotion, cut_to_heard, strip_reasoning, vocabulary
 from .hermes import Hermes
 from .llm import LLMError, Role, stream_chat
-from .memory import Memory, MemoryStore
+from .knowledge.memory import Memory, MemoryStore
 from . import reminders as rem
 from . import tools as tl
 from .muse import Muse
