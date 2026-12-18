@@ -1,6 +1,6 @@
-"""Guided installer. Started by ./install.sh (which brings uv), or directly:
+"""Guided installer, started by ./install.sh (which brings uv):
 
-  uv run python -m setup.install [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+  ./install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]
 
   --check  verify only: what is there, missing, partial or corrupt; writes nothing (exit 1 if incomplete)
   --cpu    no graphics card: CPU builds of torch, recognition and speech on the processor
@@ -263,7 +263,7 @@ class Installer:
         self.service({"name": "tts", "command": command, "cwd": str(d), "health": f"http://127.0.0.1:{TTS_PORT}/v1/health",
                       "start_timeout": 600, "restart": True, "optional": True})
         self.settings({"tts": {"url": f"http://127.0.0.1:{TTS_PORT}"}}, only_if_default=True)
-        self.out("  ok the launcher starts it (uv run python -m setup.launch start)")
+        self.out("  ok ./hearthside.sh starts it")
 
     def push(self) -> None:
         self.out("[5] Phone notifications")
@@ -301,12 +301,12 @@ class Installer:
         elif self.missing:
             self.out(f"Done, except: {', '.join(self.missing)}. Run again to finish.")
         else:
-            self.out("Done. Start it with: uv run python -m setup.launch start")
+            self.out("Done. Start it with: ./hearthside.sh")
         return not self.missing
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="python -m setup.install", description="Install or check Hearthside.")
+    p = argparse.ArgumentParser(prog="./install.sh", description="Install or check Hearthside.")
     p.add_argument("--check", action="store_true", help="verify only, change nothing")
     p.add_argument("--cpu", action="store_true", help="no graphics card")
     p.add_argument("--only", default=",".join(COMPONENTS), help=f"some of: {', '.join(COMPONENTS)}")

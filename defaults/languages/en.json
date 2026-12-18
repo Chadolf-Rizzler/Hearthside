@@ -136,7 +136,7 @@
     "voice.error.tts_timeout": "The speech server took too long for a sentence.",
     "voice.error.tts_auth": "The speech server refused the key.",
     "voice.error.tts_failed": "The speech server could not say a sentence.",
-    "voice.error.stt_missing": "Speech recognition is not installed (uv sync --extra voice).",
+    "voice.error.stt_missing": "Speech recognition is not installed (run ./install.sh --only voice).",
     "voice.error.stt_failed": "Speech recognition failed (see the model in the settings).",
     "voice.error.too_long": "That was too long to write down in one go.",
     "voice.error.mic_denied": "The microphone is not available or was refused.",

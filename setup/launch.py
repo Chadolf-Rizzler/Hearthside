@@ -1,9 +1,9 @@
 """Launcher: checks, starts, watches and stops Hearthside and the services it uses.
 
-  uv run python -m setup.launch check    the review before starting, with what to fix (exit 1: blocking)
-  uv run python -m setup.launch start    clean up, check, start in order, watch (Ctrl-C stops all)
-  uv run python -m setup.launch stop     stops a running launcher (or what a crashed one left)
-  uv run python -m setup.launch status
+  ./hearthside.sh check    the review before starting, with what to fix (exit 1: blocking)
+  ./hearthside.sh          clean up, check, start in order, watch (Ctrl-C stops all)
+  ./hearthside.sh stop     stops a running launcher (or what a crashed one left)
+  ./hearthside.sh status
 
 Other services (a model server, the speech server) are machine configuration, not content: they are
 listed in data/launcher.json (the installer adds the ones it installs):
@@ -231,8 +231,8 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
         ok = http_ok(f"{settings.tts.url}/v1/health")
         out.append(("ok" if ok else "warn", f"speech server {settings.tts.url}" + ("" if ok else " does not answer"),
                     "" if ok else "start it, or add it to data/launcher.json"))
-    optional = [("faster_whisper", "speech recognition", "uv sync --extra voice"),
-                ("pywebpush", "phone notifications", "uv sync --extra push")]
+    optional = [("faster_whisper", "speech recognition", "run ./install.sh --only voice"),
+                ("pywebpush", "phone notifications", "run ./install.sh --only push")]
     for module, what, fix in optional:
         try:
             __import__(module)
@@ -457,7 +457,7 @@ def stop(data_dir: Path, out: Callable[[str], None] = print) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="python -m setup.launch", description="Start, watch and stop Hearthside.")
+    p = argparse.ArgumentParser(prog="./hearthside.sh", description="Start, watch and stop Hearthside.")
     p.add_argument("action", choices=["check", "start", "stop", "status"])
     a = p.parse_args(argv)
     port = int(os.environ.get("HEARTHSIDE_PORT", "8765"))

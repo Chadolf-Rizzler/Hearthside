@@ -1,6 +1,6 @@
 """Phone notifications (Web Push): reminders reach a phone or computer whose page is closed.
 
-Optional (`uv sync --extra push`, pywebpush): without it the channel is just unavailable. The
+Optional (`./install.sh --only push`, pywebpush): without it the channel is just unavailable. The
 notification goes through the browser maker's push service (Google, Mozilla, Apple), encrypted end
 to end with the browser's keys; with `notify_hide_text`, the reminder's text is not even sent.
 

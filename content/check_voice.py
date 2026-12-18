@@ -1,4 +1,4 @@
-"""Voice pack check: `uv run python -m content.check_voice [content_dir]`.
+"""Voice pack check: `uv run --no-sync python -m content.check_voice [content_dir]`.
 
 For each voice in user-content/voices/: schema errors, missing or unreadable recordings, lengths and
 sample rates, unknown emotions, and which emotions fall back to the main reference clip.
