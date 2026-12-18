@@ -23,6 +23,7 @@ from .expression import ReplyParser, cut_to_heard, strip_reasoning, vocabulary
 from .llm import LLMError, Role, stream_chat
 from .memory import Memory, MemoryStore
 from . import reminders as rem
+from . import tools as tl
 from .settings import SettingsStore
 
 log = logging.getLogger(__name__)
@@ -73,8 +74,10 @@ class Chat:
                                    lambda: self.busy)
         self.reminders = rem.Reminders(rem.ReminderStore(Path(data_dir) / "reminders.json",
                                                          lambda: self.settings.value.timezone), settings, http, self)
+        self.tools = tl.Tools(settings, http, self, Path(data_dir))
         self._recalled = ""  # this turn's memory, documents and reminders notes, shared by both stages
         self._remind = False  # the reply asked the engine to change reminders ([remind])
+        self._tool = False  # the reply asked the engine to call a tool ([tool])
 
     @property
     def busy(self) -> bool:
@@ -206,7 +209,7 @@ class Chat:
     async def _reply(self, events: asyncio.Queue) -> None:
         roles = self.settings.value.roles
         try:
-            notes, self._remind = [], False
+            notes, self._remind, self._tool = [], False, False
             asked = next((m.content for m in reversed(self.history) if m.role == "user"), "")
             # Both at once: each may wait on the embeddings service. Either failing is optional.
             for name, found in zip(("memory recall", "document search"), await asyncio.gather(
@@ -217,13 +220,15 @@ class Chat:
                     log.error("%s failed", name, exc_info=found)
                 else:
                     notes.append(found)
-            notes.append(self.reminders.note())
+            notes += [self.reminders.note(), self.tools.note()]
             self._recalled = "\n\n".join(n for n in notes if n)
             # No considered stage after an empty reply: its instruction would follow the user's message.
             if await self._fast(events, roles.fast) and roles.considered.url and roles.considered.model:
                 await self._consider(events, roles.considered)
             if self._remind:
                 await self._steward(events, roles.fast)
+            if self._tool:
+                await self._call_tools(events, roles.fast)
             events.put_nowait({"type": "done"})
             # Runs once this task has ended (nothing awaits after it), so the writer doesn't see it busy.
             self.memory.kick()
@@ -245,13 +250,24 @@ class Chat:
             events.put_nowait({"type": "turn"})
             await self._fast(events, role, note)
 
+    async def _call_tools(self, events: asyncio.Queue, role: Role) -> None:
+        """After the reply: the steward starts the calls; their results are announced later."""
+        try:
+            note = await self.tools.steward(self.history, self.content.get("emotions"))
+        except Exception:  # never breaks the turn
+            log.exception("tool steward failed")
+            note = tl.FAILED
+        if note:
+            events.put_nowait({"type": "turn"})
+            await self._fast(events, role, note)
+
     def _parser(self) -> ReplyParser:
         return ReplyParser(self.content.get("emotions"), self.content.ids("languages"))
 
     def _emit(self, events: asyncio.Queue, parsed: list[dict]) -> None:
         for event in parsed:
-            if event["type"] == "remind":
-                self._remind = True
+            if event["type"] in ("remind", "tool"):
+                setattr(self, f"_{event['type']}", True)
                 continue
             if event["type"] == "language":  # kept for the next turns: the prompt is rebuilt from settings
                 try:

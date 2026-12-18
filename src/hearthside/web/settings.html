@@ -87,6 +87,23 @@
         <ul class="errors" id="collection-errors"></ul>
       </fieldset>
     </form>
+    <h2 data-i18n="tools.title">Tools</h2>
+    <p data-i18n="tools.help">Programs she can use for you (MCP servers).</p>
+    <ul id="tool-servers"></ul>
+    <form id="tool-add">
+      <fieldset>
+        <legend data-i18n="tools.add">Add a tool server</legend>
+        <p><label for="tool-name" data-i18n="tools.name">Name</label>
+          <input id="tool-name" name="name" maxlength="100" required></p>
+        <p><label for="tool-command" data-i18n="tools.command">Command</label>
+          <input id="tool-command" name="command" maxlength="8192" required placeholder="npx -y @modelcontextprotocol/server-filesystem /home/me/Notes"></p>
+        <p><label for="tool-env" data-i18n="tools.env">Variables</label>
+          <textarea id="tool-env" name="env" rows="2" placeholder="API_KEY=..."></textarea></p>
+        <p><label><input type="checkbox" name="isolated" checked> <span data-i18n="tools.isolated">Isolated</span></label></p>
+        <p><button type="submit" data-i18n="tools.add_button">Add</button></p>
+        <ul class="errors" id="tool-errors"></ul>
+      </fieldset>
+    </form>
     <h2 data-i18n="packs.title">Packs</h2>
     <form id="pack-export">
       <fieldset>

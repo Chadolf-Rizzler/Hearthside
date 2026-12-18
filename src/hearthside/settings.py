@@ -33,6 +33,21 @@ class Collection(Strict):
     enabled: bool = True
 
 
+Arg = Annotated[str, StringConstraints(min_length=1, max_length=4096)]
+
+
+class ToolServer(Strict):
+    """An MCP server the person added (tools.py), started as a program: argv, never a shell.
+    `env` holds its secrets (API keys): never sent to the page, masked in errors."""
+    id: str = Field(pattern=r"^[a-z0-9]{1,16}$")
+    name: str = Field(min_length=1, max_length=100)
+    command: list[Arg] = Field(min_length=1, max_length=100)
+    env: dict[Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")], Arg] = Field({}, max_length=50)
+    enabled: bool = True
+    isolated: bool = True  # only PATH and a private home: none of the person's environment variables
+    off: list[Annotated[str, StringConstraints(max_length=200)]] = Field([], max_length=500)  # tools turned off
+
+
 # Fields are only ever added: Settings is strict, so a renamed one would quarantine existing files.
 class Settings(Strict):
     personality: str = "default"
@@ -49,6 +64,7 @@ class Settings(Strict):
     stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
     avatar: str = "default"  # content/avatars/<id>.json, the one on the scene
     collections: list[Collection] = Field([], max_length=100)  # reference documents
+    tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
 
 
 def _merge(base: dict, patch: dict) -> dict:
@@ -84,4 +100,6 @@ class SettingsStore:
         data = self.value.model_dump()
         for role in (*data["roles"].values(), data["tts"]):
             role["has_key"] = bool(role.pop("key"))
+        for server in data["tools"]:
+            server["env"] = sorted(server["env"])  # the names only
         return data

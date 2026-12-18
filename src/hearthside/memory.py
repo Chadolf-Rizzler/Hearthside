@@ -171,6 +171,24 @@ def _data(text: str) -> str:
     return json.dumps(text.translate(str.maketrans("[]{}<>", "()()‹›")), ensure_ascii=False)
 
 
+def turn_words(said: list[tuple[str, str]]) -> list[str]:
+    """The person's message(s) of this turn, from (role, text) pairs: the user messages after the last
+    companion message before the newest one. A steward's quote must come from these: an earlier request,
+    already handled, must not ground a duplicate when the companion merely confirms it again."""
+    roles = [r for r, _ in said]
+    end = len(roles) - next((i for i, r in enumerate(reversed(roles)) if r == "user"), len(roles))
+    start = end
+    while start > 0 and roles[start - 1] == "user":
+        start -= 1
+    return [t for _, t in said[start:end]]
+
+
+def quoted(quote: str, words: list[str]) -> bool:
+    """An exact quote of the person's own words, long enough to mean something."""
+    quote = quote.strip()
+    return len(quote) >= MIN_QUOTE and any(quote in w for w in words)
+
+
 def cosine(vector: list[float], rows) -> list[tuple[float, int]]:
     """(similarity, id) for (id, float32 blob) rows of the same dimension, most similar first."""
     q = math.sqrt(math.sumprod(vector, vector)) or 1.0

@@ -32,7 +32,7 @@ from .atomic import atomic_write, load_json
 from .content import Strict
 from .expression import spoken
 from .llm import LLMError, stream_chat
-from .memory import MIN_QUOTE, _data, operations
+from .memory import _data, operations, quoted, turn_words
 
 log = logging.getLogger(__name__)
 
@@ -355,11 +355,11 @@ class Reminders:
             if events is None:
                 self._to_speak = items + self._to_speak
             else:
-                task = asyncio.create_task(self._forward(events))
+                task = asyncio.create_task(self.forward(events))
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
 
-    async def _forward(self, events: asyncio.Queue) -> None:
+    async def forward(self, events: asyncio.Queue) -> None:
         from .chat import TERMINAL
         self.broadcast({"type": "turn"})
         while (event := await events.get())["type"] not in TERMINAL:
@@ -413,14 +413,7 @@ class Reminders:
         if not isinstance(raw, list):
             log.warning("reminder steward reply unreadable")
             return [], FAILED
-        # Quotes must come from this turn's message(s): an earlier request, already handled, must not
-        # ground a duplicate when the companion merely confirms it again.
-        roles = [r for r, _ in said]
-        end = len(roles) - next((i for i, r in enumerate(reversed(roles)) if r == "user"), len(roles))
-        start = end
-        while start > 0 and roles[start - 1] == "user":
-            start -= 1
-        return self.apply(raw, [t for _, t in said[start:end]], now)
+        return self.apply(raw, turn_words(said), now)
 
     def apply(self, raw: list, words: list[str], now: datetime) -> tuple[list[dict], str]:
         """Grounded in the person's own words (`words`: their messages of this turn): an operation needs
@@ -434,8 +427,8 @@ class Reminders:
             except ValidationError:
                 failed += 1
                 continue
-            quote, due = op.quote.strip(), op.due and _minute(op.due)
-            if len(quote) < MIN_QUOTE or not any(quote in w for w in words):
+            due = op.due and _minute(op.due)
+            if not quoted(op.quote, words):
                 failed += 1
                 continue
             if op.op == "create":

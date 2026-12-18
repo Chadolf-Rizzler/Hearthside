@@ -812,8 +812,92 @@ async function setupDocuments() {
   await showDocuments();
 }
 
+// --- tools ----------------------------------------------------------------
+// NAME=value lines. A saved variable is shown as "NAME=" (its value never reaches the page): empty keeps it.
+const envLines = (text) => Object.fromEntries(text.split("\n").map((l) => l.trim()).filter((l) => l.includes("="))
+  .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1)]));
+const commandLine = (argv) => argv.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", "'\\''")}'`)).join(" ");
+
+function toolServerItem(s) {
+  const li = document.createElement("li");
+  const form = document.createElement("form");
+  const box = (checked, label) => {
+    const input = Object.assign(document.createElement("input"), { type: "checkbox", checked });
+    const l = document.createElement("label");
+    l.append(input, ` ${label}`);
+    return [input, l];
+  };
+  const [enabled, enabledLabel] = box(s.enabled, t("tools.enabled"));
+  const [isolated, isolatedLabel] = box(s.isolated, t("tools.isolated"));
+  const name = Object.assign(document.createElement("input"), { value: s.name, maxLength: 100, required: true });
+  const command = Object.assign(document.createElement("input"), { value: commandLine(s.command), maxLength: 8192, required: true });
+  const env = Object.assign(document.createElement("textarea"), { value: s.env.map((k) => `${k}=`).join("\n"), rows: 2 });
+  name.setAttribute("aria-label", t("tools.name"));
+  command.setAttribute("aria-label", `${t("tools.command")}: ${s.name}`);
+  env.setAttribute("aria-label", `${t("tools.env")}: ${s.name}`);
+  const state = document.createElement("p");
+  state.textContent = t(`tools.state.${s.state}`) + (s.error ? ` (${t(`tools.error.${s.error}`)})` : "");
+  const tools = document.createElement("ul");
+  const toggles = s.tools.map((tool) => {
+    const [input, label] = box(tool.on, "");
+    const item = document.createElement("li");
+    const desc = document.createElement("span");
+    desc.textContent = tool.description; // data from the server
+    label.append(tool.name);
+    item.append(label, " — ", desc);
+    tools.append(item);
+    return [tool.name, input];
+  });
+  if (!toggles.length) tools.append(Object.assign(document.createElement("li"), { textContent: t("tools.none") }));
+  const errors = Object.assign(document.createElement("ul"), { className: "errors" });
+  const save = Object.assign(document.createElement("button"), { type: "submit", textContent: t("tools.save") });
+  const remove = Object.assign(document.createElement("button"), { type: "button", textContent: t("tools.remove") });
+  const put = async () => {
+    const res = await sendJSON("PUT", `/api/tools/${s.id}`, {
+      name: name.value, command: command.value, env: envLines(env.value), enabled: enabled.checked,
+      isolated: isolated.checked, off: toggles.filter(([, i]) => !i.checked).map(([n]) => n),
+    });
+    if (res.ok) showTools(res.data); else showFieldErrors(errors, res);
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); put(); });
+  for (const input of [enabled, ...toggles.map(([, i]) => i)]) input.addEventListener("change", put);
+  remove.addEventListener("click", async () => {
+    if (!confirm(t("tools.remove_confirm"))) return;
+    const res = await sendJSON("DELETE", `/api/tools/${s.id}`);
+    if (res.ok) showTools(res.data);
+  });
+  form.append(enabledLabel, " ", name, " ", command, " ", env, " ", isolatedLabel, " ", save, " ", remove, state, tools, errors);
+  li.append(form);
+  return li;
+}
+
+async function showTools(data) {
+  const list = $("tool-servers");
+  if (!list) return;
+  try { data ??= await getJSON("/api/tools"); } catch { return; }
+  list.replaceChildren(...data.servers.map(toolServerItem));
+  if (data.servers.some((s) => s.state === "starting")) setTimeout(showTools, 2000);
+}
+
+async function setupTools() {
+  const form = $("tool-add");
+  if (!form) return;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const el = form.elements;
+    const res = await sendJSON("POST", "/api/tools", {
+      name: el.name.value, command: el.command.value, env: envLines(el.env.value), isolated: el.isolated.checked,
+    });
+    if (!res.ok) { showFieldErrors($("tool-errors"), res); return; }
+    $("tool-errors").replaceChildren();
+    form.reset();
+    showTools(res.data);
+  });
+  await showTools();
+}
+
 singleTab();
 const translated = translate();
 translated.then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(),
+  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(),
 ]));

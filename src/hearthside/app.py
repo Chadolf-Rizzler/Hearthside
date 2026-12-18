@@ -3,6 +3,7 @@
 import asyncio
 import json
 import secrets
+import shlex
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path, PurePosixPath
@@ -25,7 +26,7 @@ from .expression import spoken
 from .llm import LLMError, Role, list_models
 from .packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from .reminders import Repeat, Text, valid_zone
-from .settings import Collection, SettingsStore
+from .settings import Collection, SettingsStore, ToolServer
 from .voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -49,6 +50,15 @@ class SayIn(Strict):
 class MappingIn(Strict):
     expressions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
     motions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
+
+
+class ToolIn(Strict):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    command: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8192)]
+    env: dict[str, Annotated[str, StringConstraints(max_length=4096)]] | None = Field(None, max_length=50)  # None: keep
+    enabled: bool = True
+    isolated: bool = True
+    off: list[Annotated[str, StringConstraints(max_length=200)]] = Field([], max_length=500)
 
 
 MAX_CORE = 4 * 1024 * 1024  # Live2D Cubism Core is about 200 KB
@@ -99,7 +109,10 @@ def create_app(
         chat.memory.kick()  # catches up on messages a crash or a failure left unprocessed
         scheduler = asyncio.create_task(chat.reminders.run())
         scanner = asyncio.create_task(chat.documents.run())
+        tools = asyncio.create_task(chat.tools.run())
         yield
+        tools.cancel()
+        await chat.tools.close()  # stops the tool programs
         task.cancel()
         scheduler.cancel()
         scanner.cancel()
@@ -328,6 +341,51 @@ def create_app(
         documents.wake()
         return {"scanning": True}
 
+    def _save_tools(servers: list[ToolServer]) -> JSONResponse | dict:
+        try:
+            settings.update({"tools": [x.model_dump() for x in servers]})
+        except OSError:
+            return JSONResponse({"error": "cannot save settings"}, status_code=500)
+        chat.tools.refresh()
+        return chat.tools.status()
+
+    def _tool_server(sid: str, t: ToolIn, old: ToolServer | None) -> ToolServer | JSONResponse:
+        try:
+            command = shlex.split(t.command)  # argv, never run by a shell
+        except ValueError:
+            return _invalid([{"loc": ("command",), "msg": "unbalanced quotes"}])
+        env = old.env if old else {}
+        if t.env is not None:  # an empty value keeps the saved one (the page never sees them)
+            env = {k: v or env[k] for k, v in t.env.items() if v or k in env}
+        try:
+            return ToolServer(id=sid, name=t.name, command=command, env=env, enabled=t.enabled,
+                              isolated=t.isolated, off=t.off)
+        except ValidationError as e:
+            return _invalid(e.errors())
+
+    @app.get("/api/tools")
+    def tools_status():
+        return chat.tools.status()
+
+    @app.post("/api/tools")
+    async def tool_add(t: ToolIn):
+        new = _tool_server(secrets.token_hex(4), t, None)
+        return new if isinstance(new, JSONResponse) else _save_tools([*settings.value.tools, new])
+
+    @app.put("/api/tools/{sid}")
+    async def tool_edit(sid: str, t: ToolIn):
+        old = next((x for x in settings.value.tools if x.id == sid), None)
+        if old is None:
+            return JSONResponse({"error": "no such tool server"}, status_code=404)
+        new = _tool_server(sid, t, old)
+        if isinstance(new, JSONResponse):
+            return new
+        return _save_tools([new if x.id == sid else x for x in settings.value.tools])
+
+    @app.delete("/api/tools/{sid}")
+    async def tool_remove(sid: str):
+        return _save_tools([x for x in settings.value.tools if x.id != sid])
+
     @app.get("/api/timings")
     def timings():
         return list(chat.timings)
@@ -342,6 +400,7 @@ def create_app(
 
     @app.put("/api/settings")
     async def put_settings(patch: dict, force: bool = False):
+        patch.pop("tools", None)  # /api/tools only: the page never has the env values to send back
         try:
             value = settings.preview(patch)
         except ValidationError as e:

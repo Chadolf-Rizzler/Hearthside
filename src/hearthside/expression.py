@@ -25,6 +25,8 @@ TAG = re.compile(
 PARTIAL = re.compile(rf"(?:\[\s*(?:{_NAME}\s*(?:[:=]\s*[\w-]*\s*)?)?|\{{\s*[\w-]*\s*|<\s*/?\s*[A-Za-z]*\s*)$")
 
 
+ENGINE_TAGS = ("remind", "tool")  # [remind]: reminders.HOW, [tool]: tools.HOW; never emotions
+
 # A reasoning server's thinking (unclosed: up to the end), not the companion's own <thought>.
 REASONING = re.compile(r"<\s*think(?:ing)?\s*>.*?(?:<\s*/\s*think(?:ing)?\s*>|$)", re.I | re.S)
 
@@ -105,8 +107,8 @@ class ReplyParser:
             if found:  # an unknown sound is dropped: it is never read out as text
                 out.append({"type": "sound", "sound": found})
             return
-        if not value and name.lower() == "remind":  # engine request: change reminders (reminders.HOW)
-            out.append({"type": "remind"})
+        if not value and name.lower() in ENGINE_TAGS:  # engine request, e.g. change reminders (reminders.HOW)
+            out.append({"type": name.lower()})
             return
         if value and name.lower() in ("lang", "language"):
             found = next((i for i in self.languages if i.lower() == value.lower()), None)

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages), 4 (long-term memory), 5 (reminders), 6 (voice), 7 (avatar and scene, Live2D and VRM) and 8 (reference documents) are done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
+Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages), 4 (long-term memory), 5 (reminders), 6 (voice), 7 (avatar and scene, Live2D and VRM) 8 (reference documents) and 9a (MCP tools) are done; 9b (muse) and 9c (relationship level) are next; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
 
 ## Commands
 
@@ -24,6 +24,7 @@ Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, lan
 - `voice.py`: speech synthesis (relayed to a fish-speech server's `/v1/tts`, `Settings.tts`) and recognition (faster-whisper, optional extra `voice`). The page owns all audio (mic, speech detection, playback, barge-in) in `web/app.js`; nothing voice-related is on a chat turn's path. `check_voice.py`: voice pack check (`uv run python -m hearthside.check_voice`).
 - `avatar.py`: emotion → expression/motion mapping (`resolve`: name or `Emotion.expression` hint, then the register, then the emotion's `face`), what the page needs to draw an avatar (`describe`), import of a model zip, removal, manual corrections. Model inspection (`inspect_live2d`, `inspect_vrm`, `check_avatars`) is in `content.py`. The page side is `web/scene.js` (one driver per model type behind `place/resize/emotion/mouth/destroy`; VRM in `web/vrm.js`); libraries in `web/vendor/`, Live2D Cubism Core supplied by the user into `data/vendor/`.
 - `documents.py`: reference documents. Collections (`Settings.collections`) of the user's folders, indexed in place into `data/documents.db` (SQLite + FTS5, derived: rebuilt if corrupt); sensitive/hidden files skipped; text, code, HTML (visible text), PDF via `pdftotext`, scanned pages via `pdftoppm` + `tesseract` (system tools, optional); periodic rescan; gate before searching, hybrid search, cleaned excerpts in an engine note with the last user message; volume limits listed in the settings page. SQLite opening and the rank fusion are shared with `memory.py` (`open_db`, `fuse`, `cosine`).
+- `tools.py`: MCP tools. Hand-written stdio JSON-RPC client (`Connection`), servers in `Settings.tools` (changed through `/api/tools` only: env values are secrets, masked in errors), isolated mode (only PATH and a private home), the steward run after a reply containing `[tool]` (quote-grounded, capped, `memory.turn_words`/`quoted` shared with reminders), retry once then rest, results announced through `Chat.speak()` when calm. Test server: `tests/fixtures/fake_mcp.py`.
 - An item's files live in `content/<category>/<id>/`; references are relative to that folder (`Strict.assets()`).
 
 ## What Hearthside is
