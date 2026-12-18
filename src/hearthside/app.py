@@ -8,20 +8,21 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import StringConstraints, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .chat import Chat
+from .chat import TERMINAL, Chat
 from .content import Content, Strict, watch
 from .llm import LLMError, Role, list_models
+from .packs import MAX_PACK, PackError, export_pack, import_pack
 from .settings import SettingsStore
 
 WEB_DIR = Path(__file__).parent / "web"
-LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -43,7 +44,7 @@ def create_app(
     allowed_origins = {f"http://{h}:{port}" for h in LOCAL_HOSTS}
     settings = SettingsStore(Path(data_dir) / "settings.json")
     http = http or httpx.AsyncClient()
-    chat = Chat(content, settings, http, Path(data_dir) / "history.json")
+    chat = Chat(content, settings, http, Path(data_dir))
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -54,6 +55,7 @@ def create_app(
         await http.aclose()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.chat = chat
 
     @app.middleware("http")
     async def same_origin_only(request: Request, call_next):
@@ -97,7 +99,7 @@ def create_app(
             while True:
                 event = await events.get()
                 yield json.dumps(event) + "\n"
-                if event["type"] != "delta":
+                if event["type"] in TERMINAL:
                     return
 
         return StreamingResponse(stream(), media_type="application/x-ndjson")
@@ -110,24 +112,82 @@ def create_app(
     def history():
         return chat.history
 
+    @app.delete("/api/history")
+    async def clear_history():
+        await chat.clear()
+        return {"cleared": True}
+
     @app.get("/api/timings")
     def timings():
         return list(chat.timings)
 
     @app.get("/api/settings")
     def get_settings():
-        names = lambda c: {i: content.get(c, i).name for i in content.defaults[c] | content.items[c]}  # noqa: E731
-        return {**settings.public(), "personalities": names("personalities"), "languages": names("languages")}
+        names = lambda c: {i: content.get(c, i).name for i in content.ids(c)}  # noqa: E731
+        return {
+            **settings.public(), "first_launch": settings.first_launch, "busy": chat.busy,
+            **{c: names(c) for c in ("personalities", "languages", "styles")},
+        }
 
     @app.put("/api/settings")
-    def put_settings(patch: dict):
+    async def put_settings(patch: dict, force: bool = False):
         try:
-            settings.update(patch)
+            value = settings.preview(patch)
         except ValidationError as e:
             return _invalid(e.errors())
+        # A model change mid-reply is refused; force stops the reply first.
+        if value.roles != settings.value.roles and chat.busy:
+            if not force:
+                return JSONResponse({"error": "busy"}, status_code=409)
+            await chat.stop()
+        try:
+            settings.save(value)
         except OSError:
             return JSONResponse({"error": "cannot save settings"}, status_code=500)
         return get_settings()
+
+    @app.get("/api/style")
+    def style():
+        style_id = settings.value.style
+        s = content.get("styles", style_id)
+        image = s.is_image() and content.asset("styles", style_id, s.background)
+        return {**s.model_dump(exclude={"background"}), "background": "" if s.is_image() else s.background,
+                "background_image": f"/api/style/background?v={image.stat().st_mtime_ns}" if image else ""}
+
+    @app.get("/api/style/background")
+    def style_background():
+        s = content.get("styles", settings.value.style)
+        path = s.is_image() and content.asset("styles", settings.value.style, s.background)
+        return FileResponse(path) if path else Response(status_code=404)
+
+    @app.get("/api/packs/items")
+    def pack_items():
+        return [{"item": f"{c}/{i}", "name": getattr(item, "name", i)}
+                for c, by_id in content.items.items() for i, item in by_id.items()]
+
+    @app.get("/api/packs/export")
+    def pack_export(name: str = "pack", item: Annotated[list[str] | None, Query()] = None):
+        try:
+            data = export_pack(content, name, item)
+        except PackError as e:
+            return JSONResponse(e.payload, status_code=e.status)
+        filename = "".join(c if c.isalnum() or c in "-_" else "_" for c in name)[:60] or "pack"
+        return Response(data, media_type="application/zip",
+                        headers={"content-disposition": f'attachment; filename="{filename}.zip"'})
+
+    @app.post("/api/packs/import")
+    async def pack_import(request: Request, overwrite: bool = False):
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_PACK:
+                return JSONResponse({"error": "pack too large"}, status_code=413)
+        try:
+            return await asyncio.to_thread(import_pack, content, bytes(body), overwrite)
+        except PackError as e:
+            return JSONResponse(e.payload, status_code=e.status)
+        except OSError:
+            return JSONResponse({"error": "cannot write the pack's files"}, status_code=500)
 
     @app.post("/api/models")
     async def models(req: ModelsIn):
@@ -143,7 +203,11 @@ def create_app(
         except LLMError as e:
             return JSONResponse({"code": e.code, "detail": e.detail}, status_code=502)
 
-    for route, page in [("/", "index.html"), ("/settings", "settings.html"), ("/errors", "errors.html")]:
+    @app.get("/", include_in_schema=False)
+    def home():
+        return RedirectResponse("/welcome") if settings.first_launch else FileResponse(WEB_DIR / "index.html")
+
+    for route, page in [("/welcome", "welcome.html"), ("/settings", "settings.html"), ("/errors", "errors.html")]:
         app.add_api_route(route, _page(page), methods=["GET"], include_in_schema=False)
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     return app

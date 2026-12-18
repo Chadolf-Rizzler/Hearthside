@@ -10,10 +10,10 @@ import logging
 import re
 import shutil
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +25,46 @@ NonEmpty = Annotated[str, Field(min_length=1)]
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a typo in a field name is reported, not ignored
+
+    def assets(self) -> dict[str, str]:
+        """Field -> file the item references, relative to its own folder content/<category>/<id>/."""
+        return {}
+
+
+def _asset_path(v: str) -> str:
+    p = PurePosixPath(v)
+    if v and (p.is_absolute() or ".." in p.parts or "\\" in v or ":" in v):
+        raise ValueError("must be a file inside the item's own folder (<category>/<id>/)")
+    return v
+
+
+Asset = Annotated[str, AfterValidator(_asset_path)]
+
+# Style values reach the page as CSS custom properties: no url(), quotes or other punctuation,
+# so a shared style can neither load remote resources nor break out of its value.
+CSS_FUNCTIONS = {"rgb", "rgba", "hsl", "hsla", "oklch", "oklab", "calc", "var", "min", "max", "clamp",
+                 "color-mix", "linear-gradient", "radial-gradient"}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+
+
+def _css_value(v: str) -> str:
+    if not re.fullmatch(r"[\w\s#.,%()/+*-]*", v):
+        raise ValueError("only letters, digits, spaces and # . , % ( ) / + * - are allowed")
+    for fn in re.findall(r"([\w-]+)\s*\(", v):
+        if fn.lower() not in CSS_FUNCTIONS:
+            raise ValueError(f"CSS function '{fn}' is not allowed")
+    return v
+
+
+def _font_value(v: str) -> str:
+    if not re.fullmatch(r"""[\w\s,'"-]*""", v):
+        raise ValueError("a font list: names, spaces, commas, quotes and dashes only")
+    return v
+
+
+CssKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]*$")]
+CssValue = Annotated[str, AfterValidator(_css_value)]
+FontValue = Annotated[str, AfterValidator(_font_value)]
 
 
 class Speech(Strict):
@@ -49,7 +89,10 @@ class Emotion(Strict):
 class EmotionSet(Strict):
     emotions: Annotated[list[Emotion], Field(min_length=1)]
     registers: dict[str, list[str]] = {}
-    sounds: dict[str, str] = {}
+    sounds: dict[str, Asset] = {}
+
+    def assets(self):
+        return {f"sounds.{k}": v for k, v in self.sounds.items()}
 
     @model_validator(mode="after")
     def _check_references(self):
@@ -73,25 +116,45 @@ class Personality(Strict):
 
 class Style(Strict):
     name: NonEmpty
-    layout: str = "default"
-    colors: dict[str, str] = {}
-    fonts: dict[str, str] = {}
-    bubbles: dict[str, str] = {}
-    subtitles: dict[str, str] = {}
-    background: str = ""
+    layout: CssKey = "default"  # only "default" exists until the avatar scene lands
+    colors: dict[CssKey, CssValue] = {}
+    fonts: dict[CssKey, FontValue] = {}
+    bubbles: dict[CssKey, CssValue] = {}
+    subtitles: dict[CssKey, CssValue] = {}
+    background: str = ""  # an image file in styles/<id>/, or a CSS value
+
+    @model_validator(mode="after")
+    def _check_background(self):
+        try:
+            (_asset_path if self.is_image() else _css_value)(self.background)
+        except ValueError as e:
+            raise ValueError(f"background: {e}") from None
+        return self
+
+    def is_image(self) -> bool:
+        return PurePosixPath(self.background).suffix.lower() in IMAGE_SUFFIXES
+
+    def assets(self):
+        return {"background": self.background} if self.is_image() else {}
 
 
 class Avatar(Strict):
     name: NonEmpty
     type: Literal["live2d", "vrm"]
-    model: str = ""  # empty: no model file yet
+    model: Asset = ""  # empty: no model file yet
     expressions: dict[str, str] = {}
+
+    def assets(self):
+        return {"model": self.model}
 
 
 class Voice(Strict):
     name: NonEmpty
-    reference: str = ""  # empty: no reference recording yet
-    per_emotion: dict[str, str] = {}
+    reference: Asset = ""  # empty: no reference recording yet
+    per_emotion: dict[str, Asset] = {}
+
+    def assets(self):
+        return {"reference": self.reference, **{f"per_emotion.{k}": v for k, v in self.per_emotion.items()}}
 
 
 # category -> (schema, file extension, id used when the requested one is unavailable)
@@ -141,14 +204,15 @@ def parse_markdown(text: str) -> dict:
     return {**meta, "text": text.strip()}
 
 
-def read_item(path: Path, model: type[BaseModel]) -> tuple[BaseModel | None, list[Issue]]:
+def read_item(path: Path, model: type[BaseModel], data: bytes | None = None) -> tuple[BaseModel | None, list[Issue]]:
+    """Reads and validates one item file, or `data` reported under `path` (a pack entry)."""
     file = str(path)
 
     def fail(field: str, message: str):
         return None, [Issue(file, field, message)]
 
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = path.read_text(encoding="utf-8") if data is None else data.decode("utf-8")
         data = parse_markdown(raw) if path.suffix == ".md" else json.loads(raw)
         return model.model_validate(data), []
     except json.JSONDecodeError as e:
@@ -177,6 +241,21 @@ def load_dir(root: Path, category: str) -> tuple[dict[str, BaseModel], list[Issu
         if item is not None:
             items[path.stem] = item
     return items, issues
+
+
+def check_assets(root: Path, items: dict[str, dict[str, BaseModel]]) -> list[Issue]:
+    """A referenced file that does not exist is a warning: the item still loads."""
+    issues = []
+    for category, by_id in items.items():
+        suffix = CATEGORIES[category][1]
+        for item_id, item in by_id.items():
+            for field, rel in item.assets().items():
+                if rel and not (root / category / item_id / rel).is_file():
+                    issues.append(Issue(
+                        str(root / category / f"{item_id}{suffix}"), field,
+                        f"file not found: {category}/{item_id}/{rel}", "warning",
+                    ))
+    return issues
 
 
 def fill_languages(languages: dict[str, Language], reference: Language, root: Path) -> list[Issue]:
@@ -236,6 +315,7 @@ class Content:
         reference = items["languages"].get(REFERENCE_LANGUAGE) or self.defaults["languages"].get(REFERENCE_LANGUAGE)
         if reference:
             issues += fill_languages(items["languages"], reference, self.content_dir)
+        issues += check_assets(self.content_dir, items)
         self.items, self.issues = items, issues  # swapped in one step: readers never see half a reload
         for i in issues:
             log.log(logging.ERROR if i.level == "error" else logging.WARNING, "%s: %s: %s", i.file, i.field, i.message)
@@ -255,6 +335,16 @@ class Content:
                 if item in source.get(category, {}):
                     return source[category][item]
         return None
+
+    def ids(self, category: str) -> list[str]:
+        """Every id get() can serve for a category: the user's valid items and the built-in ones."""
+        return sorted(self.defaults.get(category, {}).keys() | self.items.get(category, {}).keys())
+
+    def asset(self, category: str, item_id: str, rel: str) -> Path | None:
+        """A user item's referenced file, if it exists and stays inside the item's folder."""
+        folder = (self.content_dir / category / item_id).resolve()
+        path = (folder / rel).resolve()
+        return path if rel and path.is_relative_to(folder) and path.is_file() else None
 
     def issue_list(self) -> list[dict]:
         return [asdict(i) for i in self.issues]

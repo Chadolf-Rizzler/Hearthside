@@ -117,3 +117,39 @@ def test_deleted_category_folder_is_reseeded(tmp_path):
         f.unlink()
     (tmp_path / "c" / "voices").rmdir()
     assert (Content(tmp_path / "c").content_dir / "voices" / "default.json").exists()
+
+
+def test_missing_referenced_file_is_a_warning_and_the_item_still_loads(content):
+    avatars = content.content_dir / "avatars"
+    (avatars / "luna.json").write_text(json.dumps({"name": "Luna", "type": "live2d", "model": "luna.model3.json"}))
+    content.reload()
+    [issue] = errors_for(content, "luna.json")
+    assert issue.level == "warning" and issue.field == "model" and "avatars/luna/luna.model3.json" in issue.message
+    assert content.get("avatars", "luna").name == "Luna"
+    (avatars / "luna").mkdir()
+    (avatars / "luna" / "luna.model3.json").write_text("{}")  # in the item's folder: not parsed as an avatar
+    content.reload()
+    assert content.issues == []
+
+
+@pytest.mark.parametrize("model", ["../../secret.json", "/etc/passwd", "a\\..\\b", "c:x"])
+def test_referenced_file_must_stay_in_the_item_folder(content, model):
+    (content.content_dir / "avatars" / "x.json").write_text(json.dumps({"name": "X", "type": "vrm", "model": model}))
+    content.reload()
+    [issue] = errors_for(content, "x.json")
+    assert issue.level == "error" and issue.field == "model"
+
+
+@pytest.mark.parametrize("style", [
+    {"colors": {"text": "url(https://tracker.example/x.png)"}},
+    {"colors": {"text": "red; background: blue"}},
+    {"colors": {"Bad Key": "red"}},
+    {"fonts": {"body": "x}body{display:none"}},
+    {"background": "image-set(x)"},
+    {"background": "../../outside.png"},
+])
+def test_unsafe_style_values_are_refused(content, style):
+    (content.content_dir / "styles" / "bad.json").write_text(json.dumps({"name": "Bad", **style}))
+    content.reload()
+    assert errors_for(content, "bad.json")
+    assert content.get("styles", "bad").name == "Default"

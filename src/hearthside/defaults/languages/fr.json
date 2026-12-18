@@ -34,7 +34,6 @@
     "chat.error.network": "Hearthside est injoignable.",
     "settings.personality": "Personnalité",
     "settings.speech_language": "Langue parlée",
-    "settings.model_section": "Modèle principal",
     "settings.url": "Adresse du serveur (avec /v1)",
     "settings.key": "Clé",
     "settings.key_saved": "enregistrée, laisser vide pour la garder",
@@ -51,14 +50,43 @@
     "timings.model": "Modèle",
     "timings.first": "Premiers mots (s)",
     "timings.total": "Total (s)",
-    "timings.status": "Résultat"
+    "timings.status": "Résultat",
+    "chat.clear": "Effacer la conversation",
+    "chat.clear_confirm": "Effacer tout l'historique de la conversation ? C'est définitif.",
+    "settings.user_name": "Ton prénom",
+    "settings.style": "Style de l'interface",
+    "settings.key_remove": "Supprimer la clé enregistrée",
+    "settings.role.fast": "Réponse rapide (modèle principal)",
+    "settings.role.considered": "Réponse réfléchie (facultative, ajoute une suite après la réponse rapide)",
+    "settings.role.muse": "Pensées privées",
+    "settings.role.memory": "Écriture de la mémoire",
+    "settings.role_later": "Pas encore utilisé : cette fonction arrive dans une prochaine version.",
+    "settings.busy": "Une réponse est en cours. L'arrêter et enregistrer les nouveaux réglages de modèle ?",
+    "settings.not_saved": "Non enregistré : une réponse est en cours.",
+    "welcome.title": "Bienvenue",
+    "welcome.intro": "Réglons l'essentiel. Tout peut être modifié plus tard dans les réglages.",
+    "welcome.start": "Commencer",
+    "welcome.skip": "Passer pour l'instant",
+    "packs.title": "Packs",
+    "packs.export": "Exporter un pack",
+    "packs.name": "Nom du pack",
+    "packs.export_button": "Télécharger le pack",
+    "packs.import": "Importer un pack",
+    "packs.file": "Fichier du pack (.zip)",
+    "packs.import_button": "Importer",
+    "packs.conflicts": "Ces fichiers existent déjà et seraient remplacés :",
+    "packs.imported": "Importé :",
+    "packs.cancelled": "Import annulé, rien n'a été modifié.",
+    "packs.failed": "Non importé, rien n'a été modifié :",
+    "timings.role": "Rôle"
   },
   "speech": {
     "instructions": "Parle un français naturel et courant.",
     "style": "chaleureux et concis",
     "phrases": {
       "greeting": "Salut !",
-      "farewell": "À bientôt."
+      "farewell": "À bientôt.",
+      "user_name": "La personne avec qui tu parles s'appelle {name}."
     }
   }
 }

@@ -6,9 +6,9 @@ The file holds API keys: it is never sent to the page (see public()) nor logged.
 import logging
 from pathlib import Path
 
-from pydantic import Field, ValidationError
+from pydantic import Field, TypeAdapter
 
-from .atomic import atomic_write, quarantine
+from .atomic import atomic_write, load_json
 from .content import Strict
 from .llm import Role
 
@@ -22,10 +22,13 @@ class Roles(Strict):
     memory: Role = Field(default_factory=Role)
 
 
+# Fields are only ever added: Settings is strict, so a renamed one would quarantine existing files.
 class Settings(Strict):
     personality: str = "default"
     speech_language: str = "en"  # separate from the interface language, which follows the browser
     roles: Roles = Field(default_factory=Roles)
+    style: str = "default"
+    user_name: str = Field("", max_length=100)
 
 
 def _merge(base: dict, patch: dict) -> dict:
@@ -38,24 +41,24 @@ def _merge(base: dict, patch: dict) -> dict:
 class SettingsStore:
     def __init__(self, path: Path):
         self.path = Path(path)
-        self.value = self._load()
+        self.value = load_json(self.path, TypeAdapter(Settings), Settings())
 
-    def _load(self) -> Settings:
-        try:
-            return Settings.model_validate_json(self.path.read_bytes())
-        except FileNotFoundError:
-            return Settings()
-        except (ValidationError, OSError):
-            quarantine(self.path)
-            return Settings()
+    @property
+    def first_launch(self) -> bool:
+        return not self.path.exists()
 
-    def update(self, patch: dict) -> Settings:
-        """Deep-merges the patch: a field left out (an untouched key field) keeps its value.
-        Raises ValidationError; the stored settings change only if the result is valid and saved."""
-        value = Settings.model_validate(_merge(self.value.model_dump(), patch))
+    def preview(self, patch: dict) -> Settings:
+        """The settings with the patch deep-merged: a field left out (an untouched key) keeps its value.
+        Raises ValidationError."""
+        return Settings.model_validate(_merge(self.value.model_dump(), patch))
+
+    def save(self, value: Settings) -> None:
         atomic_write(self.path, value.model_dump_json(indent=2))  # mkstemp: created 0600
         self.value = value
-        return value
+
+    def update(self, patch: dict) -> Settings:
+        self.save(self.preview(patch))
+        return self.value
 
     def public(self) -> dict:
         data = self.value.model_dump()

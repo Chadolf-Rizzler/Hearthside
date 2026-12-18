@@ -34,7 +34,6 @@
     "chat.error.network": "Hearthside cannot be reached.",
     "settings.personality": "Personality",
     "settings.speech_language": "Speaking language",
-    "settings.model_section": "Main model",
     "settings.url": "Server address (with /v1)",
     "settings.key": "Key",
     "settings.key_saved": "saved, leave empty to keep it",
@@ -51,14 +50,43 @@
     "timings.model": "Model",
     "timings.first": "First words (s)",
     "timings.total": "Total (s)",
-    "timings.status": "Result"
+    "timings.status": "Result",
+    "chat.clear": "Clear the conversation",
+    "chat.clear_confirm": "Erase the whole conversation history? This cannot be undone.",
+    "settings.user_name": "Your name",
+    "settings.style": "Interface style",
+    "settings.key_remove": "Remove the saved key",
+    "settings.role.fast": "Fast reply (main model)",
+    "settings.role.considered": "Considered reply (optional, adds a follow-up after the fast reply)",
+    "settings.role.muse": "Private thoughts",
+    "settings.role.memory": "Memory writer",
+    "settings.role_later": "Not used yet: this feature comes in a later version.",
+    "settings.busy": "A reply is in progress. Stop it and save the new model settings?",
+    "settings.not_saved": "Not saved: a reply is in progress.",
+    "welcome.title": "Welcome",
+    "welcome.intro": "Let's set up the basics. Everything can be changed later in the settings.",
+    "welcome.start": "Start",
+    "welcome.skip": "Skip for now",
+    "packs.title": "Packs",
+    "packs.export": "Export a pack",
+    "packs.name": "Pack name",
+    "packs.export_button": "Download the pack",
+    "packs.import": "Import a pack",
+    "packs.file": "Pack file (.zip)",
+    "packs.import_button": "Import",
+    "packs.conflicts": "These files already exist and would be replaced:",
+    "packs.imported": "Imported:",
+    "packs.cancelled": "Import cancelled, nothing was changed.",
+    "packs.failed": "Not imported, nothing was changed:",
+    "timings.role": "Role"
   },
   "speech": {
     "instructions": "Speak natural, everyday English.",
     "style": "warm and concise",
     "phrases": {
       "greeting": "Hi!",
-      "farewell": "See you soon."
+      "farewell": "See you soon.",
+      "user_name": "The person you are talking with is called {name}."
     }
   }
 }

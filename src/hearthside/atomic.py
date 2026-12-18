@@ -42,3 +42,15 @@ def quarantine(path: str | os.PathLike) -> None:
         log.error("%s is corrupt or unreadable, moved to %s", path, target.name)
     except OSError as e:
         log.error("%s is corrupt or unreadable and cannot be moved aside: %s", path, e.strerror)
+
+
+def load_json(path: str | os.PathLike, adapter, default):
+    """Validated contents of a data file; `default` if it is missing, quarantined if it is corrupt."""
+    path = Path(path)
+    try:
+        return adapter.validate_json(path.read_bytes())
+    except FileNotFoundError:
+        return default
+    except (ValueError, OSError):  # pydantic's ValidationError is a ValueError
+        quarantine(path)
+        return default

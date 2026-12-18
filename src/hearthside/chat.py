@@ -1,5 +1,9 @@
 """Conversation turns: the newest message preempts the reply in progress, stop interrupts it,
-and the history is persisted. A failing turn ends with an error event, never an exception."""
+and the history is persisted. A failing turn ends with an error event, never an exception.
+
+A turn has two stages: the fast role streams a reply, then, if the considered role is configured,
+it drafts a follow-up. The draft is validated (saved and shown) only if it adds something and no
+newer message arrived; otherwise it is abandoned and nothing is written."""
 
 import asyncio
 import logging
@@ -10,16 +14,24 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import BaseModel, TypeAdapter
 
-from .atomic import atomic_write, quarantine
+from .atomic import atomic_write, load_json
 from .content import Content
-from .llm import LLMError, stream_chat
+from .llm import LLMError, Role, stream_chat
 from .settings import SettingsStore
 
 log = logging.getLogger(__name__)
 
 CONTEXT_MESSAGES = 40  # shortcut: fixed window of recent messages, upgrade when long-term memory lands
+TERMINAL = {"done", "interrupted", "error"}  # last event of a turn; others: delta, replied, considered
+PASS = "[PASS]"
+# Engine mechanism, not identity: how the considered role is asked for a follow-up.
+CONSIDER = (
+    "The last assistant message is your quick reply. Think it over. If something important is "
+    "missing, wrong or worth adding, write only a short follow-up message, in the same voice and "
+    f"language, that does not repeat the quick reply. If the quick reply was enough, answer exactly {PASS}"
+)
 
 
 class Message(BaseModel):
@@ -30,42 +42,68 @@ class Message(BaseModel):
 
 
 History = TypeAdapter(list[Message])
+Timings = TypeAdapter(list[dict])
 
 
 class Chat:
-    def __init__(self, content: Content, settings: SettingsStore, http: httpx.AsyncClient, path: Path):
-        self.content, self.settings, self.http, self.path = content, settings, http, Path(path)
-        self.history = self._load()
-        self.timings: deque[dict] = deque(maxlen=200)
+    def __init__(self, content: Content, settings: SettingsStore, http: httpx.AsyncClient, data_dir: Path):
+        self.content, self.settings, self.http = content, settings, http
+        self.path, self.timings_path = Path(data_dir) / "history.json", Path(data_dir) / "timings.json"
+        self.history: list[Message] = load_json(self.path, History, [])
+        self.timings: deque[dict] = deque(load_json(self.timings_path, Timings, []), maxlen=200)
         self._task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
 
-    def _load(self) -> list[Message]:
+    @property
+    def busy(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    def _save(self, path: Path, data: bytes) -> None:
         try:
-            return History.validate_json(self.path.read_bytes())
-        except FileNotFoundError:
-            return []
-        except (ValidationError, OSError):
-            quarantine(self.path)
-            return []
+            atomic_write(path, data)
+        except OSError:
+            log.exception("cannot save %s", path.name)
 
     def _add(self, role: str, content: str, interrupted: bool = False) -> None:
         at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         self.history.append(Message(role=role, content=content, at=at, interrupted=interrupted))
-        try:
-            # shortcut: rewrites the whole file per message, upgrade to an append log if histories get large
-            atomic_write(self.path, History.dump_json(self.history))
-        except OSError:
-            log.exception("cannot save the conversation history")
+        # shortcut: rewrites the whole file per message, upgrade to an append log if histories get large
+        self._save(self.path, History.dump_json(self.history))
 
-    def prompt(self) -> list[dict]:
+    def _record(self, role_name: str, role: Role, start: float, first: float | None, status: str) -> dict:
+        timing = {
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "role": role_name,
+            "model": role.model,
+            "first_token": None if first is None else round(first, 3),
+            "total": round(time.monotonic() - start, 3),
+            "status": status,
+        }
+        self.timings.append(timing)
+        self._save(self.timings_path, Timings.dump_json(list(self.timings)))
+        return timing
+
+    def prompt(self, extra: str = "") -> list[dict]:
         s = self.settings.value
         # Read every turn: hot reload and fallback to the default personality come for free.
         persona = self.content.get("personalities", s.personality)
         speech = self.content.get("languages", s.speech_language).speech
-        system = "\n\n".join(p for p in (persona.text, speech.instructions, speech.style) if p)
-        recent = [{"role": m.role, "content": m.content} for m in self.history[-CONTEXT_MESSAGES:]]
+        name_line = speech.phrases.get("user_name", "").replace("{name}", s.user_name) if s.user_name else ""
+        system = "\n\n".join(p for p in (persona.text, speech.instructions, speech.style, name_line, extra) if p)
+        recent: list[dict] = []
+        for m in self.history[-CONTEXT_MESSAGES:]:
+            # Merged: a failed turn leaves two user messages in a row, which many chat templates refuse.
+            if recent and recent[-1]["role"] == m.role:
+                recent[-1]["content"] += "\n\n" + m.content
+            else:
+                recent.append({"role": m.role, "content": m.content})
         return [{"role": "system", "content": system}, *recent]
+
+    async def clear(self) -> None:
+        async with self._lock:
+            await self.stop()  # first: the stopped turn writes its partial reply before the wipe
+            self.history = []
+            self._save(self.path, History.dump_json(self.history))
 
     async def send(self, text: str) -> asyncio.Queue:
         """Starts a reply to `text`, interrupting the one in progress. Returns its event queue;
@@ -86,9 +124,19 @@ class Chat:
         return True
 
     async def _reply(self, events: asyncio.Queue) -> None:
-        role = self.settings.value.roles.fast
+        roles = self.settings.value.roles
+        try:
+            if await self._fast(events, roles.fast) and roles.considered.url and roles.considered.model:
+                await self._consider(events, roles.considered)
+            events.put_nowait({"type": "done"})
+        except asyncio.CancelledError:
+            events.put_nowait({"type": "interrupted"})
+            raise
+
+    async def _fast(self, events: asyncio.Queue, role: Role) -> bool:
+        """Streams the fast reply. Returns False if the turn ended with an error event."""
         start, first, parts = time.monotonic(), None, []
-        end: dict = {"type": "done"}
+        failure, cancelled = None, False
         try:
             async for text in stream_chat(self.http, role, self.prompt()):
                 if first is None:
@@ -96,23 +144,40 @@ class Chat:
                 parts.append(text)
                 events.put_nowait({"type": "delta", "text": text})
         except asyncio.CancelledError:
-            end = {"type": "interrupted"}
+            cancelled = True
             raise
         except LLMError as e:
-            end = {"type": "error", "code": e.code, "detail": e.detail}
+            failure = {"type": "error", "code": e.code, "detail": e.detail}
         except Exception:
             log.exception("reply failed")
-            end = {"type": "error", "code": "internal", "detail": ""}
+            failure = {"type": "error", "code": "internal", "detail": ""}
         finally:
+            status = "interrupted" if cancelled else "error" if failure else "done"
             if parts:  # what was already shown is kept, marked if it was cut short
-                self._add("assistant", "".join(parts), interrupted=end["type"] != "done")
-            timing = {
-                "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "role": "fast",
-                "model": role.model,
-                "first_token": None if first is None else round(first, 3),
-                "total": round(time.monotonic() - start, 3),
-                "status": end["type"],
-            }
-            self.timings.append(timing)
-            events.put_nowait({**end, "timing": timing})
+                self._add("assistant", "".join(parts), interrupted=status != "done")
+            timing = self._record("fast", role, start, first, status)
+        events.put_nowait({**(failure or {"type": "replied"}), "timing": timing})
+        return failure is None
+
+    async def _consider(self, events: asyncio.Queue, role: Role) -> None:
+        """Drafts the considered follow-up. Its failure never affects the fast reply."""
+        start, first, parts, status = time.monotonic(), None, [], "error"
+        try:
+            async for text in stream_chat(self.http, role, self.prompt(extra=CONSIDER)):
+                if first is None:
+                    first = time.monotonic() - start
+                parts.append(text)
+            draft = "".join(parts).strip()
+            status = "passed" if not draft or draft.startswith(PASS) else "done"
+        except asyncio.CancelledError:
+            status = "abandoned"  # a newer message or stop: the draft is dropped, nothing written
+            raise
+        except LLMError as e:
+            log.warning("considered reply failed: %s %s", e.code, e.detail)
+        except Exception:
+            log.exception("considered reply failed")
+        finally:
+            timing = self._record("considered", role, start, first, status)
+        if status == "done":
+            self._add("assistant", draft)
+            events.put_nowait({"type": "considered", "text": draft, "timing": timing})

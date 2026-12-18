@@ -15,32 +15,63 @@
   </nav>
   <main>
     <h1 data-i18n="settings.title">Settings</h1>
-    <form id="settings-form">
-      <p><label for="personality" data-i18n="settings.personality">Personality</label>
-        <select id="personality" name="personality"></select></p>
+    
+    <form id="settings-form" data-roles="fast considered muse memory" data-done="">
+      <p><label for="user_name" data-i18n="settings.user_name">Your name</label>
+        <input id="user_name" name="user_name" maxlength="100" autocomplete="given-name"></p>
       <p><label for="speech_language" data-i18n="settings.speech_language">Speaking language</label>
         <select id="speech_language" name="speech_language"></select></p>
-      <fieldset>
-        <legend data-i18n="settings.model_section">Main model</legend>
-        <p><label for="url" data-i18n="settings.url">Server address (with /v1)</label>
-          <input id="url" name="url" type="url" placeholder="http://127.0.0.1:11434/v1"></p>
-        <p><label for="key" data-i18n="settings.key">Key</label>
-          <input id="key" name="key" type="password" autocomplete="off"></p>
-        <p><label for="model" data-i18n="settings.model">Model</label>
-          <input id="model" name="model" list="model-list">
-          <datalist id="model-list"></datalist>
-          <button type="button" id="detect" data-i18n="settings.detect">Detect models</button></p>
-        <p><label for="timeout" data-i18n="settings.timeout">Time limit (seconds)</label>
-          <input id="timeout" name="timeout" type="number" min="1" max="600" step="1"></p>
-      </fieldset>
+      <p><label for="personality" data-i18n="settings.personality">Personality</label>
+        <select id="personality" name="personality"></select></p>
+      <p><label for="style" data-i18n="settings.style">Interface style</label>
+        <select id="style" name="style"></select></p>
+      <div id="roles"></div>
       <p><button type="submit" data-i18n="settings.save">Save</button></p>
       <p id="settings-status" role="status" aria-live="polite"></p>
+    </form>
+    <template id="role-template">
+      <fieldset>
+        <legend data-role-legend></legend>
+        <p data-role-note hidden></p>
+        <p><label data-for="url" data-i18n="settings.url">Server address (with /v1)</label>
+          <input data-field="url" type="url" placeholder="http://127.0.0.1:11434/v1"></p>
+        <p><label data-for="key" data-i18n="settings.key">Key</label>
+          <input data-field="key" type="password" autocomplete="off">
+          <label data-key-remove hidden><input type="checkbox" data-field="remove_key"> <span data-i18n="settings.key_remove">Remove the saved key</span></label></p>
+        <p><label data-for="model" data-i18n="settings.model">Model</label>
+          <input data-field="model">
+          <datalist data-models></datalist>
+          <button type="button" data-detect data-i18n="settings.detect">Detect models</button></p>
+        <p><label data-for="timeout" data-i18n="settings.timeout">Time limit (seconds)</label>
+          <input data-field="timeout" type="number" min="1" max="600" step="1"></p>
+      </fieldset>
+    </template>
+    <h2 data-i18n="packs.title">Packs</h2>
+    <form id="pack-export">
+      <fieldset>
+        <legend data-i18n="packs.export">Export a pack</legend>
+        <p><label for="pack-name" data-i18n="packs.name">Pack name</label>
+          <input id="pack-name" name="name" value="my-pack" maxlength="60"></p>
+        <ul id="pack-items"></ul>
+        <p><button type="submit" data-i18n="packs.export_button">Download the pack</button></p>
+      </fieldset>
+    </form>
+    <form id="pack-import">
+      <fieldset>
+        <legend data-i18n="packs.import">Import a pack</legend>
+        <p><label for="pack-file" data-i18n="packs.file">Pack file (.zip)</label>
+          <input id="pack-file" type="file" accept=".zip,application/zip" required></p>
+        <p><button type="submit" data-i18n="packs.import_button">Import</button></p>
+        <p id="pack-status" role="status" aria-live="polite"></p>
+        <ul id="pack-errors"></ul>
+      </fieldset>
     </form>
     <h2 data-i18n="timings.title">Response times</h2>
     <p id="timings-none" data-i18n="timings.none" hidden>No replies yet.</p>
     <table id="timings" hidden>
       <thead><tr>
         <th scope="col" data-i18n="timings.at">When</th>
+        <th scope="col" data-i18n="timings.role">Role</th>
         <th scope="col" data-i18n="timings.model">Model</th>
         <th scope="col" data-i18n="timings.first">First words (s)</th>
         <th scope="col" data-i18n="timings.total">Total (s)</th>
