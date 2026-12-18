@@ -125,7 +125,7 @@ const workerReady = () => ("serviceWorker" in navigator ? navigator.serviceWorke
 async function systemNotice(ev) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   const label = { due: "reminders.now", late: "reminders.late", missed: "reminders.missed" }[ev.kind];
-  const options = { body: notifyHide ? t("notify.hidden") : ev.text, tag: `reminder-${ev.id}`, icon: "/static/icon-192.png" };
+  const options = { body: notifyHide ? t("notify.hidden") : ev.text, tag: `reminder-${ev.id}`, icon: "/static/icons/icon-192.png" };
   const reg = await workerReady().catch(() => null);
   if (reg) reg.showNotification(t(label), options);
   else new Notification(t(label), options);

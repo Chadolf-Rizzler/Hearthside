@@ -21,7 +21,7 @@ def routes(content: Content, settings: SettingsStore) -> APIRouter:
         ui = content.get("languages", settings.value.ui_language or "en").ui
         style = content.get("styles", settings.value.style)
         colour = lambda k, d: style.colors.get(k, d) if style.colors.get(k, d).startswith("#") else d  # noqa: E731
-        icons = [{"src": f"/static/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"}
+        icons = [{"src": f"/static/icons/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"}
                  for n in (192, 512)]
         return JSONResponse({
             "name": ui.get("app.title", "Hearthside"), "short_name": ui.get("app.title", "Hearthside"),
@@ -33,12 +33,12 @@ def routes(content: Content, settings: SettingsStore) -> APIRouter:
     def service_worker():
         """At the root, to control every page. Carries a fingerprint of the web files: any change makes
         the browser install a new worker, which waits until the person accepts the update."""
-        return Response((WEB_DIR / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", _web_version()),
+        return Response((WEB_DIR / "js" / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", _web_version()),
                         media_type="text/javascript", headers={"cache-control": "no-cache"})
 
     @api.get("/", include_in_schema=False)
     def home():
-        return RedirectResponse("/welcome") if settings.first_launch else FileResponse(WEB_DIR / "index.html")
+        return RedirectResponse("/welcome") if settings.first_launch else FileResponse(WEB_DIR / "pages" / "index.html")
 
     for route, page in [("/welcome", "welcome.html"), ("/settings", "settings.html"), ("/errors", "errors.html"),
                         ("/offline", "offline.html")]:
@@ -58,4 +58,4 @@ def _web_version() -> str:
 
 
 def _page(name: str):
-    return lambda: FileResponse(WEB_DIR / name)
+    return lambda: FileResponse(WEB_DIR / "pages" / name)

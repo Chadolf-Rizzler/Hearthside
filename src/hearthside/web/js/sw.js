@@ -4,10 +4,10 @@
 // /api/* is never cached: conversation, settings and reminders are always live.
 const VERSION = "__VERSION__";
 const CACHE = `hearthside-${VERSION}`;
-const SHELL = ["/offline", "/static/page.js", "/static/chat.js", "/static/speech.js", "/static/listen.js",
-  "/static/reminders.js", "/static/settings.js", "/static/connections.js", "/static/app.js", "/static/scene.js",
-  "/static/vrm.js", "/static/style.css", "/static/mic-worklet.js", "/static/icon-192.png", "/static/icon-512.png",
-  "/manifest.webmanifest"];
+const SHELL = ["/offline", "/static/js/page.js", "/static/js/chat.js", "/static/js/speech.js",
+  "/static/js/listen.js", "/static/js/reminders.js", "/static/js/settings.js", "/static/js/connections.js",
+  "/static/js/app.js", "/static/js/scene.js", "/static/js/vrm.js", "/static/js/mic-worklet.js",
+  "/static/css/style.css", "/static/icons/icon-192.png", "/static/icons/icon-512.png", "/manifest.webmanifest"];
 const PAGES = ["/", "/settings", "/errors", "/welcome"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))));
@@ -55,7 +55,7 @@ self.addEventListener("push", (e) => {
   let data = {};
   try { data = e.data.json(); } catch { /* an empty push still shows something */ }
   e.waitUntil(self.registration.showNotification(data.title || "Hearthside",
-    { body: data.body || "", tag: data.tag, icon: "/static/icon-192.png" }));
+    { body: data.body || "", tag: data.tag, icon: "/static/icons/icon-192.png" }));
 });
 
 self.addEventListener("notificationclick", (e) => {

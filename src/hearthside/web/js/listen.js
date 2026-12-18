@@ -144,7 +144,7 @@ async function startListening() {
       deviceId: prefs.mic ? { exact: prefs.mic } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
     } });
     listener.ctx = new AudioContext();
-    await listener.ctx.audioWorklet.addModule("/static/mic-worklet.js");
+    await listener.ctx.audioWorklet.addModule("/static/js/mic-worklet.js");
     await loadSilero();
   } catch {
     stopListening();

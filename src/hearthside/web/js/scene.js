@@ -77,7 +77,7 @@ window.Scene = (() => {
   }
 
   // Loaded on first use: three.js and three-vrm only reach a page that shows a VRM.
-  const DRIVERS = { live2d, vrm: async (canvas, a) => (await import("/static/vrm.js")).default(canvas, a) };
+  const DRIVERS = { live2d, vrm: async (canvas, a) => (await import("/static/js/vrm.js")).default(canvas, a) };
 
   // --- loading ---
   const viewKey = (id) => `hearthside.view.${id}`;
