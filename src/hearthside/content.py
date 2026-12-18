@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import shutil
+import struct
 import wave
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
@@ -406,12 +407,63 @@ def inspect_live2d(folder: Path, rel: str) -> ModelInfo:
     return info
 
 
+# VRM 0.x preset names, as three-vrm exposes them (the VRM 1.0 names).
+VRM0_PRESETS = {"joy": "happy", "sorrow": "sad", "fun": "relaxed", "a": "aa", "i": "ih", "u": "ou", "e": "ee", "o": "oh",
+                "blink_l": "blinkLeft", "blink_r": "blinkRight", "lookup": "lookUp", "lookdown": "lookDown",
+                "lookleft": "lookLeft", "lookright": "lookRight"}
+VRM_MECHANICS = {"aa", "ih", "ou", "ee", "oh", "blink", "blinkLeft", "blinkRight", "lookUp", "lookDown", "lookLeft", "lookRight"}
+
+
+def inspect_vrm(folder: Path, rel: str) -> ModelInfo:
+    """A .vrm is a glTF binary: only its JSON chunk is read. VRM 1.0 (VRMC_vrm) and 0.x (VRM).
+    No motions: a VRM has none, its idle and gestures are procedural."""
+    info = ModelInfo([], [], {}, None, [], [])
+    path = folder / rel
+    try:
+        with path.open("rb") as f:
+            magic, version, _ = struct.unpack("<4sII", f.read(12))
+            size, kind = struct.unpack("<II", f.read(8))
+            if magic != b"glTF" or version != 2 or kind != 0x4E4F534A or size > 64 * 1024 * 1024:
+                raise ValueError
+            data = json.loads(f.read(size))
+    except FileNotFoundError:
+        info.issues.append(("model.(file)", f"file not found: {rel}", "error"))
+        return info
+    except (OSError, struct.error, ValueError, UnicodeDecodeError):  # JSONDecodeError is a ValueError
+        info.issues.append(("model.(file)", "not a VRM file (glTF binary)", "error"))
+        return info
+    ext = data.get("extensions") if isinstance(data, dict) else None
+    ext = ext if isinstance(ext, dict) else {}
+    names = []
+    if isinstance(v1 := ext.get("VRMC_vrm"), dict):
+        expr = v1.get("expressions") if isinstance(v1.get("expressions"), dict) else {}
+        for group in ("preset", "custom"):
+            names += list(expr.get(group) or {}) if isinstance(expr.get(group), dict) else []
+    elif isinstance(v0 := ext.get("VRM"), dict):
+        master = v0.get("blendShapeMaster") if isinstance(v0.get("blendShapeMaster"), dict) else {}
+        for g in master.get("blendShapeGroups") or [] if isinstance(master.get("blendShapeGroups"), list) else []:
+            if isinstance(g, dict):
+                preset = str(g.get("presetName") or "unknown").lower()
+                names.append(VRM0_PRESETS.get(preset, preset) if preset != "unknown" else str(g.get("name") or ""))
+    else:
+        info.issues.append(("model.extensions", "no VRM data: this is a plain glTF model", "error"))
+        return info
+    names = [n for n in dict.fromkeys(names) if isinstance(n, str) and n]
+    info.expressions = [n for n in names if n not in VRM_MECHANICS]
+    info.lipsync = ["aa"] if "aa" in names else []
+    if not info.expressions:
+        info.issues.append(("model.expressions", "no expressions: faces are drawn from content/emotions", "warning"))
+    if not info.lipsync:
+        info.issues.append(("model.expressions.aa", "no 'aa' mouth shape: the mouth does not move", "warning"))
+    if "blink" not in names:
+        info.issues.append(("model.expressions.blink", "no 'blink': the avatar does not blink", "warning"))
+    return info
+
+
 def inspect_avatar(folder: Path, avatar) -> ModelInfo:
     if not avatar.model:
         return ModelInfo([], [], {}, None, [], [])
-    if avatar.type == "vrm":
-        return ModelInfo([], [], {}, None, False, [("type", "VRM models are not supported yet", "error")])
-    return inspect_live2d(folder, avatar.model)
+    return (inspect_vrm if avatar.type == "vrm" else inspect_live2d)(folder, avatar.model)
 
 
 def check_avatars(root: Path, avatars: dict[str, BaseModel], emotions: EmotionSet | None) -> list[Issue]:

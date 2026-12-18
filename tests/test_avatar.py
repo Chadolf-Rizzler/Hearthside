@@ -1,5 +1,6 @@
 import io
 import json
+import struct
 import zipfile
 
 import pytest
@@ -28,6 +29,16 @@ def live2d(expressions=("exp_happy", "F02"), motions=None, lipsync=True, drop=()
     files |= {f"exp/{n}.exp3.json": b"{}" for n in expressions}
     files |= {f"motions/{f}.motion3.json": b"{}" for fs in motions.values() for f in fs}
     return {k: v for k, v in files.items() if k not in drop}
+
+
+def vrm(extensions: dict | None = None, magic: bytes = b"glTF") -> bytes:
+    """A glTF binary with only its JSON chunk: what the engine reads of a .vrm."""
+    if extensions is None:
+        preset = {n: {} for n in ("happy", "angry", "sad", "relaxed", "surprised", "aa", "ih", "blink", "neutral")}
+        extensions = {"VRMC_vrm": {"specVersion": "1.0", "expressions": {"preset": preset, "custom": {"wink_smile": {}}}}}
+    body = json.dumps({"asset": {"version": "2.0"}, "extensions": extensions}).encode()
+    body += b" " * (-len(body) % 4)
+    return magic + struct.pack("<II", 2, 20 + len(body)) + struct.pack("<II", len(body), 0x4E4F534A) + body
 
 
 def zipped(files: dict[str, bytes], folder: str = "") -> bytes:
@@ -187,3 +198,46 @@ def test_scene_background_is_saved_in_the_active_style(client, content):
     assert client.get(r.json()["background_image"]).content == b"RIFF....WEBP"
     assert client.put("/api/style/background", params={"name": "x.svg"}, content=b"<svg/>").status_code == 422
     assert client.delete("/api/style/background").json()["background_image"] == ""
+
+
+# --- VRM ----------------------------------------------------------------------
+
+def test_vrm_file_imports_with_its_expressions(client, content):
+    r = client.post("/api/avatars/import", params={"name": "Sora.vrm"}, content=vrm())
+    assert r.status_code == 200 and r.json()["issues"] == []
+    info = client.get("/api/avatars/sora").json()
+    assert info["type"] == "vrm" and info["model"].startswith("/api/avatars/sora/files/sora.vrm")
+    assert info["expressions"] == ["happy", "angry", "sad", "relaxed", "surprised", "neutral", "wink_smile"]
+    assert info["lipsync"] == ["aa"] and info["motions"] == [] and info["runtime"] is True
+    m = info["mapping"]["expressions"]
+    assert m["joy"]["name"] == "happy" and m["annoyance"]["name"] == "angry" and m["pride"]["from"] == "register:joy"
+
+
+def test_vrm0_in_a_zip_and_incomplete(client, content):
+    v0 = {"VRM": {"blendShapeMaster": {"blendShapeGroups": [{"name": "Joy", "presetName": "joy"},
+                                                           {"name": "Smirk", "presetName": "unknown"}]}}}
+    r = client.post("/api/avatars/import", params={"name": "old.zip"}, content=zipped({"Old/old.vrm": vrm(v0)}))
+    assert r.status_code == 200
+    assert {i["field"] for i in r.json()["issues"]} == {"model.expressions.aa", "model.expressions.blink"}
+    info = client.get("/api/avatars/old").json()
+    assert info["expressions"] == ["happy", "Smirk"] and info["lipsync"] == []
+    assert info["mapping"]["expressions"]["joy"]["name"] == "happy"
+
+
+@pytest.mark.parametrize("upload, problem", [
+    (vrm(magic=b"glTF")[:30], "not a VRM file"),
+    (vrm({}), "no VRM data"),
+    (zipped({"x.vrm": b"not gltf at all"}), "not a VRM file"),
+])
+def test_invalid_vrm_is_refused(client, content, upload, problem):
+    r = client.post("/api/avatars/import", params={"name": "bad.vrm"}, content=upload)
+    assert r.status_code == 422 and any(problem in e["message"] for e in r.json()["errors"]), r.json()
+    assert sorted(p.name for p in (content.content_dir / "avatars").iterdir()) == ["default.json"]
+
+
+def test_switching_between_live2d_and_vrm(client, content):
+    client.post("/api/avatars/import", params={"name": "a.zip"}, content=zipped(live2d()))
+    client.post("/api/avatars/import", params={"name": "b.vrm"}, content=vrm())
+    for avatar_id, kind in (("a", "live2d"), ("b", "vrm"), ("a", "live2d")):
+        client.put("/api/settings", json={"avatar": avatar_id})
+        assert client.get("/api/avatar").json()["type"] == kind

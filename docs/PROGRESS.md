@@ -126,7 +126,7 @@ Lancer fish-speech 1.5 (une fois torch et les poids téléchargés) : `cd ~/.loc
 
 Pas fait (volontairement) : streaming à l'intérieur d'une phrase (une phrase est la plus petite unité), plusieurs enregistrements par émotion, formats autres que WAV, voix par langue, vérification du pack dans la page (la page des problèmes suffit). `Emotion.voice` (fichier d'émotions) reste sans usage : les voix par émotion vivent dans le pack de voix. Limites : micro et écran allumé demandent un contexte sûr (localhost oui, téléphone en http sur le réseau non : étape 12) ; une lecture refusée par le navigateur (lecture automatique avant tout clic) est sautée ; la mémoire lit la réponse entière, même la partie jamais dite ; une coupure avant la première phrase entendue ne coupe rien ; le détecteur d'énergie n'a pas été réglé sur un vrai micro, de vrais haut-parleurs ni un téléphone (écho, ventilateur). Non vérifié : fish-speech réel, Firefox, téléphone.
 
-## Étape 7 : avatar et scène (section 10)
+## Étape 7 : avatar et scène (section 10) — terminée
 
 ### 7a : Live2D — faite
 
@@ -147,6 +147,21 @@ Fait :
 Modèle de test : Hiyori (sans expressions, bon test de la complétion) ou Haru, dans `Samples/Resources/` du dépôt GitHub `Live2D/CubismWebSamples`. Ils sont sous la « Free Material License » de Live2D, dont il faut accepter les conditions (https://www.live2d.com/eula/live2d-sample-model-terms_en.html) : gratuits, pas libres. Rien n'est fourni avec Hearthside.
 
 Pas fait (volontairement) : raccourcis clavier globaux et choix de mise en page (section 10, hors de cette étape), plusieurs avatars sur la scène en même temps (« coexister » = une bibliothèque), Cubism 2, mouvements par toucher, synchronisation des lèvres sur les effets sonores. Limites : rendu vérifié en rendu logiciel seulement (pas de vraie carte, pas de Firefox, pas de téléphone) ; le visage de complétion suppose les identifiants de paramètres standard de Cubism, un modèle qui les nomme autrement ne bouge pas ; une panne entre l'échange du dossier et l'écriture du fichier de l'avatar laisse l'ancien fichier, qui retombe sur « Pas d'avatar » s'il ne trouve plus son modèle.
+
+### 7b : VRM — faite
+
+Essayé dans Chromium (rendu logiciel) avec VRM1_Constraint_Twist_Sample : import du fichier seul, aperçu, adoption, expression de l'émotion, bouche suivant un WAV, zoom et déplacement, aller-retour à chaud Live2D → VRM → Live2D.
+
+Fait :
+- **Même interface** : `web/vrm.js` (module chargé au premier VRM affiché) expose `place`, `resize`, `emotion`, `mouth`, `destroy`, comme le pilote Live2D ; la scène, les contrôles, l'import, l'association et le panneau ne changent pas. three.js 0.180 et three-vrm 3.6.1 (MIT) dans `web/vendor/`, résolus par une `importmap`.
+- **Lecture du modèle** (`content.inspect_vrm`) : seul le bloc JSON du glTF binaire est lu. VRM 1.0 (`VRMC_vrm`, expressions prédéfinies et personnalisées) et 0.x (`VRM`, noms prédéfinis convertis en noms 1.0 comme le fait three-vrm). Pas un glTF ou pas d'extension VRM = erreur ; pas d'expression d'émotion, pas de `aa` (bouche), pas de `blink` = avertissements. Les formes de bouche, de clignement et de regard ne sont pas proposées comme expressions d'émotion.
+- **Import** : un `.vrm` déposé seul (reconnu à son en-tête `glTF`) ou dans un zip.
+- **Complétion** : association par nom comme pour Live2D (les indices du fichier d'émotions comprennent les noms VRM : `happy`, `angry`, `sad`, `relaxed`, `surprised`), puis registre, puis le `face` de l'émotion traduit en poids des expressions standard. Pas de mouvements : position de repos (bras baissés), respiration, léger balancement de la tête, clignement toutes les 2 à 6 s, regard vers la caméra.
+- **Lèvres** : la même enveloppe de volume pilote l'expression `aa`.
+
+Modèle de test libre : `VRM1_Constraint_Twist_Sample.vrm` (pixiv, dépôt GitHub `pixiv/three-vrm`, `packages/three-vrm/examples/models/`) ; ses métadonnées donnent la VRM Public License 1.0 (https://vrm.dev/licenses/1.0/) : redistribution et modification permises, usage par tous. Rien n'est fourni avec Hearthside.
+
+Pas fait : animations VRM (VRMA), gestes par émotion, regard qui suit la souris. Limites : rendu vérifié en logiciel seulement ; un VRM de plus de 128 Mo est refusé (limite par fichier des packs).
 
 ## Décisions
 

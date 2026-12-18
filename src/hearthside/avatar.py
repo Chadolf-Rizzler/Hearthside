@@ -113,14 +113,24 @@ def _read_zip(data: bytes) -> tuple[dict[str, bytes], list[str]]:
 
 
 def import_avatar(content: Content, data: bytes, filename: str, overwrite: bool = False) -> dict:
-    """A zip of a Live2D model folder. Written only if the model can be drawn; a model with missing
-    expressions or motions is imported, with warnings. Replacing keeps nothing of the old model."""
-    files, skipped = _read_zip(data)
-    models = sorted((n for n in files if n.endswith(".model3.json")), key=lambda n: (n.count("/"), n))
+    """A .vrm file, or a zip of a Live2D model folder (or holding a .vrm). Written only if the model can be
+    drawn; a model with missing expressions or motions is imported, with warnings. Replacing keeps nothing
+    of the old model."""
+    if data[:4] == b"glTF":
+        if len(data) > MAX_ENTRY:
+            raise _issues([Issue("(upload)", "(file)", "too large")])
+        files, skipped = {f"{_slug(filename)}.vrm": data}, []
+    else:
+        files, skipped = _read_zip(data)
+    by_depth = lambda n: (n.count("/"), n)  # noqa: E731  the outermost model wins
+    models = sorted((n for n in files if n.endswith(".model3.json")), key=by_depth)
+    kind = "live2d"
+    if not models and (models := sorted((n for n in files if n.lower().endswith(".vrm")), key=by_depth)):
+        kind = "vrm"
     if not models:
         old = any(n.endswith("model.json") or n.endswith(".moc") for n in files)
         raise _issues([Issue("(upload)", "(file)", "Cubism 2 models are not supported: use a Cubism 3 or later model"
-                             if old else "no .model3.json file in this zip")])
+                             if old else "no .model3.json or .vrm file in this upload")])
     prefix = str(PurePosixPath(models[0]).parent)
     prefix = "" if prefix == "." else prefix + "/"
     files = {n.removeprefix(prefix): b for n, b in files.items() if n.startswith(prefix)}
@@ -131,7 +141,7 @@ def import_avatar(content: Content, data: bytes, filename: str, overwrite: bool 
 
     folder = content.content_dir / "avatars" / avatar_id
     staging = folder.with_name(f".import-{avatar_id}-{secrets.token_hex(4)}")
-    avatar = Avatar(name=PurePosixPath(filename).stem or avatar_id, type="live2d", model=models[0].removeprefix(prefix))
+    avatar = Avatar(name=PurePosixPath(filename).stem or avatar_id, type=kind, model=models[0].removeprefix(prefix))
     try:
         for name, blob in files.items():
             (staging / name).parent.mkdir(parents=True, exist_ok=True)

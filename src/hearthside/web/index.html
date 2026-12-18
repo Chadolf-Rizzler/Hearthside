@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hearthside</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script type="importmap">{"imports": {"three": "/static/vendor/three/three.module.min.js", "three/addons/": "/static/vendor/three/addons/"}}</script>
   <script src="/static/app.js" defer></script>
   <script src="/static/scene.js" defer></script>
 </head>
@@ -35,8 +36,8 @@
       </p>
       <details id="avatars">
         <summary data-i18n="scene.avatars">Avatars</summary>
-        <p id="scene-help" data-i18n="scene.help">Drop a Live2D model folder or .zip onto the scene to import it, live2dcubismcore.min.js to install the Live2D runtime, or an image for the background. Drag the avatar to move it, scroll to zoom; with the scene focused, arrow keys and + / - do the same.</p>
-        <p><label for="avatar-file" data-i18n="scene.choose_file">Import a file (.zip, runtime, image)</label>
+        <p id="scene-help" data-i18n="scene.help">Drop a Live2D model folder or .zip, or a .vrm file, onto the scene to import it, live2dcubismcore.min.js to install the Live2D runtime, or an image for the background. Drag the avatar to move it, scroll to zoom; with the scene focused, arrow keys and + / - do the same.</p>
+        <p><label for="avatar-file" data-i18n="scene.choose_file">Import a file (.zip, .vrm, runtime, image)</label>
           <input type="file" id="avatar-file" accept=".zip,.vrm,.js,image/*"></p>
         <p><label for="avatar-folder" data-i18n="scene.choose_folder">Import a model folder</label>
           <input type="file" id="avatar-folder" webkitdirectory></p>
