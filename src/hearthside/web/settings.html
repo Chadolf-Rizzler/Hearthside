@@ -93,6 +93,15 @@
         <ul class="errors" id="collection-errors"></ul>
       </fieldset>
     </form>
+    <h2 data-i18n="bond.title">Relationship</h2>
+    <p data-i18n="bond.help">How familiar she is with you.</p>
+    <p id="bond-explain"></p>
+    <p><label><input type="checkbox" id="bond-enabled"> <span data-i18n="bond.enabled">Enabled</span></label>
+      <label><input type="checkbox" id="bond-paused"> <span data-i18n="bond.paused">Paused</span></label></p>
+    <p><label for="bond-fixed" data-i18n="bond.fixed">Level</label> <select id="bond-fixed"></select></p>
+    <p><button type="button" id="bond-reset" data-i18n="bond.reset">Start over</button>
+      <button type="button" id="bond-erase" data-i18n="bond.erase">Erase its data</button>
+      <span id="bond-status" role="status" aria-live="polite"></span></p>
     <h2 data-i18n="muse.title">Private thoughts</h2>
     <p data-i18n="muse.help">Her journal.</p>
     <p id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>

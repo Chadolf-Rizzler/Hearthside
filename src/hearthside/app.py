@@ -56,6 +56,12 @@ class SpeakingIn(Strict):
     speaking: bool
 
 
+class BondIn(Strict):
+    enabled: bool | None = None
+    paused: bool | None = None
+    fixed: int | None | Literal["keep"] = "keep"  # None: follow the counts again
+
+
 class ToolIn(Strict):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     command: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8192)]
@@ -217,6 +223,27 @@ def create_app(
         """Sent by the page every few seconds while it plays her voice: the muse and tool results wait."""
         chat.heard_speaking(s.speaking)
         return {"speaking": chat.speaking}
+
+    @app.get("/api/relationship")
+    def relationship():
+        return chat.bonds.explain()
+
+    @app.put("/api/relationship")
+    def relationship_control(b: BondIn):
+        if isinstance(b.fixed, int) and b.fixed < 0:
+            return _invalid([{"loc": ("fixed",), "msg": "must be 0 or more"}])
+        chat.bonds.control(b.enabled, b.paused, b.fixed)
+        return chat.bonds.explain()
+
+    @app.post("/api/relationship/reset")
+    def relationship_reset():
+        chat.bonds.reset()
+        return chat.bonds.explain()
+
+    @app.delete("/api/relationship")
+    def relationship_erase():
+        chat.bonds.erase()
+        return chat.bonds.explain()
 
     @app.get("/api/muse")
     def muse_journal():
@@ -417,7 +444,7 @@ def create_app(
         names = lambda c: {i: content.get(c, i).name for i in content.ids(c)}  # noqa: E731
         return {
             **settings.public(), "first_launch": settings.first_launch, "busy": chat.busy,
-            **{c: names(c) for c in ("personalities", "languages", "styles", "voices", "avatars")},
+            **{c: names(c) for c in ("personalities", "languages", "styles", "voices", "avatars", "relationships")},
         }
 
     @app.put("/api/settings")

@@ -19,12 +19,13 @@ from pydantic import BaseModel, TypeAdapter
 from .atomic import atomic_write, load_json
 from .content import Content
 from .documents import Documents, DocumentStore
-from .expression import ReplyParser, cut_to_heard, strip_reasoning, vocabulary
+from .expression import ReplyParser, closest_emotion, cut_to_heard, strip_reasoning, vocabulary
 from .llm import LLMError, Role, stream_chat
 from .memory import Memory, MemoryStore
 from . import reminders as rem
 from . import tools as tl
 from .muse import Muse
+from .relationship import Bonds
 from .settings import SettingsStore
 
 log = logging.getLogger(__name__)
@@ -80,6 +81,7 @@ class Chat:
         self.tools = tl.Tools(settings, http, self, Path(data_dir))
         self.muse = Muse(settings, http, self, Path(data_dir) / "muse.json")
         self._speaking_until = 0.0
+        self.bonds = Bonds(Path(data_dir) / "relationship.json", settings, content)
         self._recalled = ""  # this turn's memory, documents and reminders notes, shared by both stages
         self._remind = False  # the reply asked the engine to change reminders ([remind])
         self._tool = False  # the reply asked the engine to call a tool ([tool])
@@ -133,7 +135,7 @@ class Chat:
         persona = self.content.get("personalities", s.personality)
         speech = self.content.get("languages", s.speech_language).speech
         name_line = speech.phrases.get("user_name", "").replace("{name}", s.user_name) if s.user_name else ""
-        parts = (persona.text, speech.instructions, speech.style, name_line, self.format_doc(), rem.HOW)
+        parts = (persona.text, self.bonds.prompt(), speech.instructions, speech.style, name_line, self.format_doc(), rem.HOW)
         system = "\n\n".join(p for p in parts if p)
         recent: list[dict] = []
         for m in self.history[-CONTEXT_MESSAGES:]:
@@ -167,6 +169,10 @@ class Chat:
             await self.stop()  # the old turn records its partial reply before this message is added
             self._add("user", text)
             events: asyncio.Queue = asyncio.Queue()
+            # Only here: the person's own messages. Nothing the model, a document or a tool says reaches it.
+            if self.bonds.count():
+                events.put_nowait({"type": "relationship", **self.bonds.explain(),
+                                   "emotion": closest_emotion(self.bonds.reaction(), self.content.get("emotions"))})
             self._task = asyncio.create_task(self._reply(events))
             return events
 

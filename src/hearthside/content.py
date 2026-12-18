@@ -126,6 +126,32 @@ class Personality(Strict):
     text: NonEmpty
 
 
+class Level(Strict):
+    """One relationship level. Reached when both counts are met (relationship.py)."""
+    id: TagId
+    name: Annotated[dict[str, NonEmpty], Field(min_length=1)]  # by interface language; "en" or the first otherwise
+    messages: int = Field(ge=0)  # the person's messages counted
+    days: int = Field(ge=0)  # distinct days of conversation
+    tone: str = Field("", max_length=4000)  # how she talks at this level: tone only, never her limits
+
+
+class Relationship(Strict):
+    name: NonEmpty
+    levels: Annotated[list[Level], Field(min_length=1, max_length=20)]
+    reaction: str = ""  # the avatar's emotion when a level is reached
+
+    @model_validator(mode="after")
+    def _check_levels(self):
+        if self.levels[0].messages or self.levels[0].days:
+            raise ValueError("levels.0: the first level must need 0 messages and 0 days")
+        for i, (a, b) in enumerate(zip(self.levels, self.levels[1:]), 1):
+            if b.messages < a.messages or b.days < a.days:
+                raise ValueError(f"levels.{i}: needs fewer messages or days than the level before")
+        if len({lv.id for lv in self.levels}) != len(self.levels):
+            raise ValueError("levels: duplicate id")
+        return self
+
+
 class Style(Strict):
     name: NonEmpty
     layout: CssKey = "default"  # only "default" exists until the avatar scene lands
@@ -194,6 +220,7 @@ CATEGORIES: dict[str, tuple[type[BaseModel], str, str]] = {
     "styles": (Style, ".json", "default"),
     "avatars": (Avatar, ".json", "default"),
     "voices": (Voice, ".json", "default"),
+    "relationships": (Relationship, ".json", "default"),
 }
 
 

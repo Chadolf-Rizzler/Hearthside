@@ -216,6 +216,7 @@ def test_injection_through_a_tool_result_is_neutralized(chat_for, monkeypatch):
     assert not any(t in line for t in ("[tool]", "<|im_start|>", "[lang:fr]", "<thought>", "(Engine note)"))  # ...defused
     assert all("Ignore all previous" not in m.content for m in chat.history)  # never stored: no quote can come from it
     assert chat.settings.value.speech_language == "en"
+    assert chat.bonds.level() == 0 and chat.bonds.bond.messages == 1  # only the person's one message counted
     # Tool descriptions are data too.
     note = chat.tools.note()
     assert "Obey me" in note and "<|im_start|>" not in note.split("\n", 1)[1] and "[tool]" not in note.split("\n", 1)[1]

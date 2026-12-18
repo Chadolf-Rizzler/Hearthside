@@ -124,6 +124,7 @@ function turnHandler(first) {
       msg = addMessage("assistant", "");
       msg.li.setAttribute("aria-busy", "true");
     } else if (ev.type === "reminders") showReminders();
+    else if (ev.type === "relationship") { showBond(ev, true); window.Scene?.emotion(ev.emotion); }
     else if (msg) onEvent(ev, msg); // a page opened mid-message has nothing to add to
   };
 }
@@ -822,6 +823,51 @@ async function setupDocuments() {
   await showDocuments();
 }
 
+// --- relationship ---------------------------------------------------------
+const levelName = (lv) => lv.name[document.documentElement.lang] ?? lv.name.en ?? Object.values(lv.name)[0];
+
+function bondText(b) {
+  const why = `${b.messages} ${t("bond.messages")}, ${b.days} ${t("bond.days")}`;
+  if (!b.next) return `${why}. ${b.fixed !== null ? t("bond.fixed_note") : t("bond.top")}`;
+  return `${why}. ${t("bond.next")} ${levelName(b.next)}: ${b.next.messages} ${t("bond.messages")}, ${b.next.days} ${t("bond.days")}`
+    + ` (${t("bond.per_day")} ${b.per_day}).`;
+}
+
+async function showBond(data, changed = false) {
+  try { data ??= await getJSON("/api/relationship"); } catch { return; }
+  if ($("bond")) {
+    $("bond").hidden = !data.enabled;
+    $("bond-badge").textContent = levelName(data.level) + (data.paused ? ` (${t("bond.paused")})` : "");
+    $("bond-next").textContent = data.next ? `→ ${levelName(data.next)}` : "";
+    $("bond-progress").value = data.progress;
+    if (changed) $("bond-news").textContent = `${t("bond.reached")} ${levelName(data.level)}`;
+  }
+  if ($("bond-explain")) {
+    $("bond-explain").textContent = `${t("bond.now")} ${levelName(data.level)}. ${bondText(data)}`;
+    $("bond-enabled").checked = data.enabled;
+    $("bond-paused").checked = data.paused;
+    const select = $("bond-fixed");
+    select.replaceChildren(new Option(t("bond.auto"), ""), ...data.levels.map((lv) => new Option(levelName(lv), lv.index)));
+    select.value = data.fixed ?? "";
+  }
+}
+
+async function setupBond() {
+  await showBond();
+  if (!$("bond-explain")) return;
+  const put = async (body) => { const r = await sendJSON("PUT", "/api/relationship", body); if (r.ok) showBond(r.data); };
+  $("bond-enabled").addEventListener("change", (e) => put({ enabled: e.target.checked }));
+  $("bond-paused").addEventListener("change", (e) => put({ paused: e.target.checked }));
+  $("bond-fixed").addEventListener("change", (e) => put({ fixed: e.target.value === "" ? null : Number(e.target.value) }));
+  const act = (id, method, url) => $(id).addEventListener("click", async () => {
+    if (!confirm(t(`${id.replace("-", ".")}_confirm`))) return;
+    const r = await sendJSON(method, url);
+    if (r.ok) { showBond(r.data); $("bond-status").textContent = t("bond.done"); }
+  });
+  act("bond-reset", "POST", "/api/relationship/reset");
+  act("bond-erase", "DELETE", "/api/relationship");
+}
+
 // --- private thoughts -----------------------------------------------------
 async function showMuse() {
   const list = $("muse-journal");
@@ -930,5 +976,5 @@ async function setupTools() {
 singleTab();
 const translated = translate();
 translated.then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(),
+  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(), setupBond(),
 ]));

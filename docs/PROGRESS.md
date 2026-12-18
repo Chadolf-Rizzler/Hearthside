@@ -183,7 +183,7 @@ Fait :
 
 Pas fait (volontairement) : récupérer des pages web par leur adresse (« pages web » = fichiers HTML enregistrés), sélecteur de dossier (un navigateur ne donne pas les chemins : on les tape), réglage des limites et de l'intervalle d'analyse (constantes de `documents.py`), surveillance des fichiers par le système (scrutation toutes les 10 min), sources affichées sous le message (c'est elle qui les dit), formats bureautiques (.docx, .odt, .epub). Index plein : les fichiers en trop sont notés sans être lus, et pas relus à chaque analyse. Limites : le contrôle en amont est une heuristique (un message court sans mot des documents n'est pas cherché, même par le sens ; un message court fait seulement de mots que presque tous les passages d'une petite collection partagent non plus) ; 20 000 passages ajoutent jusqu'à environ 0,5 s avant le premier mot quand le service de sens est réglé ; le seuil de similarité est le même pour tous les modèles ; l'OCR utilise toutes les langues installées ; une page à moitié cachée par une balise non fermée dans un HTML mal formé est retirée entière (on retire trop plutôt que pas assez) ; le filtre des fichiers sensibles se fie aux noms et à quelques formes de clés, pas à tout secret possible. Non vérifié : la page dans un navigateur, un vrai service de sens, de gros dossiers.
 
-## Étape 9 : outils, pensées privées, niveau de relation (sections 2, 7, 8) — en cours
+## Étape 9 : outils, pensées privées, niveau de relation (sections 2, 7, 8) — terminée
 
 Plan : 9a outils MCP, 9b pensées privées « muse », 9c niveau de relation ; un commit par sous-étape.
 
@@ -221,6 +221,22 @@ Fait :
 
 Pas fait (volontairement) : heures calmes et silence réglable à la minute (deux fréquences fixes), plusieurs réflexions enchaînées pendant un long silence. Limites : le muse ne voit que les 40 derniers messages et la note du dernier tour ; sa réflexion coûte un appel au modèle par message de la personne suivi d'un silence.
 
+### 9c : niveau de relation (section 7) — terminée
+
+Essayé sur le serveur lancé (contenu par défaut recopié, `GET /api/relationship`). Page non essayée dans un navigateur.
+
+Fait :
+- **Contenu** : nouvelle catégorie `content/relationships/<id>.json` (réglage `relationship`, `default` par défaut) : les niveaux (id, nom par langue d'interface, messages, jours, texte de ton) et l'émotion de l'avatar au passage d'un niveau (`reaction`, ramenée à l'émotion la plus proche). Validé au chargement : premier niveau à 0 / 0, seuils qui ne baissent jamais, ids uniques ; sinon repli sur le jeu par défaut (de l'inconnue à la confidente, 5 niveaux). Exportable en pack comme le reste.
+- **Compte** (`relationship.py`, `data/relationship.json`, écriture atomique, quarantaine) : un niveau demande à la fois assez de messages de la personne et assez de jours distincts de conversation (dans son fuseau). **Protection contre l'accumulation** : 30 messages comptés par jour au plus ; une rafale ne remplace pas des jours.
+- **Ne baisse jamais tout seul** : le niveau atteint est gardé ; une absence ne coûte rien et rien n'en parle. Effacer l'historique ne touche pas au niveau.
+- **Le ton, pas les règles** : le texte du niveau va dans la consigne système, après la personnalité, précédé d'une ligne du moteur qui dit que ses limites, ses règles de sécurité et ce qu'elle fait ou refuse restent les mêmes à tous les niveaux. Désactivé : aucune ligne.
+- **Personne d'autre ne le modifie** : seul `Chat.send()` compte (les messages de la personne ; la messagerie passera par là aussi). Une prise de parole spontanée, le muse, un rappel, un outil, un document ou la réponse du modèle ne comptent pas et ne peuvent pas le changer : aucune balise, aucun intendant, aucune note n'y mène. Seule la page (avec le contrôle d'origine) peut le fixer.
+- **Contrôles** (page des réglages, section « Relation ») : activer, mettre en pause (ne compte plus, garde le niveau), comprendre (niveau, messages et jours comptés, ce que demande le suivant, plafond par jour), fixer à la main (ou revenir aux conversations : le niveau atteint revient), remettre à zéro (premier niveau, comptes à zéro, interrupteurs gardés), effacer ses données (fichier supprimé). API : `GET/PUT /api/relationship`, `POST /api/relationship/reset`, `DELETE /api/relationship`.
+- **Page d'accueil** : badge du niveau et barre de progression vers le suivant (la plus lente des deux mesures). Au passage d'un niveau, le flux du tour porte un événement `relationship` : badge mis à jour, annonce pour les lecteurs d'écran, et réaction de l'avatar.
+- Tests (`tests/test_relationship.py`, et `tests/test_tools.py` pour un résultat d'outil qui demande de changer le niveau) : messages et jours tous deux nécessaires, plafond par jour, jour selon le fuseau, jamais de baisse, fixé / pause / désactivé, ton dans la consigne avec la ligne des limites, message et réponse qui tentent de changer le niveau (`[level:5]`, « fixe mon niveau à confidente ») : un message compté et rien d'autre, prise de parole spontanée non comptée, réaction de l'avatar, fichier de niveaux invalide, API (origine refusée, reset, effacer, historique effacé sans effet).
+
+Pas fait (volontairement) : choix du jeu de niveaux dans la page (réglage `relationship` dans `settings.json`), éditeur des textes de niveaux dans la page (fichiers JSON), messagerie (étape 11 : elle appellera le même compte).
+
 ## Décisions
 
 - 2026-12-18 : les fichiers d'un élément (modèle, enregistrements, sons, fond) vivent dans `content/<catégorie>/<id>/`. Les chemins sont relatifs à ce dossier.
@@ -237,4 +253,5 @@ Pas fait (volontairement) : heures calmes et silence réglable à la minute (deu
 - 2026-12-18 : Cubism Core fourni par l'utilisateur (licence de Live2D), bibliothèques MIT recopiées dans `web/vendor/` (pas d'étape de construction, pas de réseau au lancement).
 - 2026-12-18 : documents indexés sur place dans un index séparé (`data/documents.db`), donnée dérivée qu'on peut reconstruire ; collections dans `Settings`. PDF et OCR par les outils système (poppler, tesseract) plutôt qu'une dépendance Python.
 - 2026-12-18 : client MCP écrit à la main (stdio, quatre méthodes) plutôt que le SDK `mcp` ; isolé par défaut.
+- 2026-12-18 : niveau de relation compté seulement dans `Chat.send()` (messages de la personne), modifiable seulement par la page ; textes et seuils dans `content/relationships/`.
 - 2026-12-18 : contrôle en amont structurel (longueur du message, mots rares des documents) plutôt qu'une liste de salutations, qui serait du contenu de langue.

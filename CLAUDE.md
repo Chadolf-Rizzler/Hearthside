@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages), 4 (long-term memory), 5 (reminders), 6 (voice), 7 (avatar and scene, Live2D and VRM) 8 (reference documents) and 9a (MCP tools) and 9b (muse) are done; 9c (relationship level) is next; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
+Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, languages), 4 (long-term memory), 5 (reminders), 6 (voice), 7 (avatar and scene, Live2D and VRM), 8 (reference documents) and 9 (MCP tools, muse, relationship level) are done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
 
 ## Commands
 
@@ -26,6 +26,7 @@ Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, lan
 - `documents.py`: reference documents. Collections (`Settings.collections`) of the user's folders, indexed in place into `data/documents.db` (SQLite + FTS5, derived: rebuilt if corrupt); sensitive/hidden files skipped; text, code, HTML (visible text), PDF via `pdftotext`, scanned pages via `pdftoppm` + `tesseract` (system tools, optional); periodic rescan; gate before searching, hybrid search, cleaned excerpts in an engine note with the last user message; volume limits listed in the settings page. SQLite opening and the rank fusion are shared with `memory.py` (`open_db`, `fuse`, `cosine`).
 - `tools.py`: MCP tools. Hand-written stdio JSON-RPC client (`Connection`), servers in `Settings.tools` (changed through `/api/tools` only: env values are secrets, masked in errors), isolated mode (only PATH and a private home), the steward run after a reply containing `[tool]` (quote-grounded, capped, `memory.turn_words`/`quoted` shared with reminders), retry once then rest, results announced through `Chat.speak()` when calm. Test server: `tests/fixtures/fake_mcp.py`.
 - `muse.py`: private thoughts (muse role). Runs after a silence (`Settings.muse_frequency`), never while busy or while the page says it is speaking (`POST /api/voice/speaking`, `Chat.speaking`), at most once per user message; journal in `data/muse.json`; hints/plan go with the next reply as an engine note; an urge to speak goes through `Chat.speak()`; `[muse]` from the considered stage runs it early.
+- `relationship.py`: relationship level. Levels (names, thresholds, tone, avatar reaction) are content (`content/relationships/`); counts in `data/relationship.json`. Counted only in `Chat.send()` (messages and distinct days, capped per day), never lowered by itself, changed otherwise only through `/api/relationship`. The tone goes in the system prompt with a fixed line that limits and safety rules do not change.
 - An item's files live in `content/<category>/<id>/`; references are relative to that folder (`Strict.assets()`).
 
 ## What Hearthside is
