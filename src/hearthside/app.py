@@ -23,6 +23,7 @@ from .llm import LLMError, Role, list_models
 from .packs import MAX_PACK, PackError, export_pack, import_pack
 from .reminders import Repeat, Text, valid_zone
 from .settings import SettingsStore
+from .voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
 
 WEB_DIR = Path(__file__).parent / "web"
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
@@ -31,6 +32,15 @@ UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 class ChatIn(Strict):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)]
+
+
+class StopIn(Strict):
+    heard: str = Field("", max_length=20_000)  # what the voice had said when it was cut off
+
+
+class SayIn(Strict):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_SENTENCE)]
+    emotion: str = Field("", max_length=64)
 
 
 class ModelsIn(Strict):
@@ -128,13 +138,51 @@ def create_app(
         return StreamingResponse(stream(), media_type="application/x-ndjson")
 
     @app.post("/api/chat/stop")
-    async def stop():
-        return {"stopped": await chat.stop()}
+    async def stop(body: StopIn | None = None):
+        return {"stopped": await chat.interrupt(body.heard if body else None)}
+
+    recognizer = Recognizer()
+
+    @app.post("/api/voice/say")
+    async def say(req: SayIn):
+        """One sentence of the reply as WAV. Errors are codes: the page then just stays silent."""
+        try:
+            audio = await synthesize(http, settings.value.tts, content, settings.value.voice, req.text, req.emotion)
+        except VoiceError as e:
+            return JSONResponse({"code": e.code}, status_code=e.status)
+        return Response(audio, media_type="audio/wav", headers={"cache-control": "no-store"})
+
+    @app.post("/api/voice/listen")
+    async def listen(request: Request):
+        """One utterance (16 kHz mono 16-bit PCM) to text. The transcript is never logged."""
+        pcm = bytearray()
+        async for chunk in request.stream():
+            pcm += chunk
+            if len(pcm) > MAX_UTTERANCE:
+                return JSONResponse({"code": "too_long"}, status_code=413)
+        s = settings.value
+        try:
+            text = await asyncio.to_thread(recognizer.transcribe, bytes(pcm), s.speech_language, s.stt_model, s.stt_device)
+        except VoiceError as e:
+            return JSONResponse({"code": e.code}, status_code=e.status)
+        return {"text": text}
+
+    @app.get("/api/voice")
+    def voice_info():
+        """What the page needs to decide whether to speak: no request to the speech server."""
+        v = content.get("voices", settings.value.voice)
+        return {"configured": bool(settings.value.tts.url), "voice": bool(v and v.reference)}
+
+    @app.get("/api/sounds/{name}")
+    def sound(name: str):
+        rel = content.get("emotions").sounds.get(name, "")
+        path = content.asset("emotions", "default", rel)
+        return FileResponse(path) if path else Response(status_code=404)
 
     @app.get("/api/history")
     def history():
         emotions = content.get("emotions")
-        return [{**m.model_dump(), "said": spoken(m.content, emotions) if m.role == "assistant" else m.content}
+        return [{**m.model_dump(), "said": spoken(m.said, emotions) if m.role == "assistant" else m.content}
                 for m in chat.history]
 
     @app.get("/api/format", response_class=PlainTextResponse)
@@ -215,7 +263,7 @@ def create_app(
         names = lambda c: {i: content.get(c, i).name for i in content.ids(c)}  # noqa: E731
         return {
             **settings.public(), "first_launch": settings.first_launch, "busy": chat.busy,
-            **{c: names(c) for c in ("personalities", "languages", "styles")},
+            **{c: names(c) for c in ("personalities", "languages", "styles", "voices")},
         }
 
     @app.put("/api/settings")

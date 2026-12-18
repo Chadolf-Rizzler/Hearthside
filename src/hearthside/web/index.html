@@ -31,6 +31,19 @@
         <button type="button" id="chat-clear" data-i18n="chat.clear">Clear the conversation</button>
       </form>
     </section>
+    <section aria-labelledby="voice-label">
+      <h2 id="voice-label" data-i18n="voice.title">Voice</h2>
+      <p><button type="button" id="voice-listen" aria-pressed="false" data-i18n="voice.listen">Listen</button>
+        <button type="button" id="voice-stop" data-i18n="voice.stop">Stop the voice</button>
+        <span id="voice-status" role="status" aria-live="polite"></span></p>
+      <p><label><input type="checkbox" id="voice-speak"> <span data-i18n="voice.speak">Speak the replies</span></label></p>
+      <p><label for="voice-volume" data-i18n="voice.volume">Volume</label>
+        <input type="range" id="voice-volume" min="0" max="100" step="5"></p>
+      <p><label for="voice-mic" data-i18n="voice.mic">Microphone</label>
+        <select id="voice-mic"></select></p>
+      <p><label for="voice-speaker" data-i18n="voice.speaker">Speaker</label>
+        <select id="voice-speaker"></select></p>
+    </section>
     <section aria-labelledby="reminders-label">
       <h2 id="reminders-label" data-i18n="reminders.title">Reminders</h2>
       <ul id="reminder-notices" role="alert"></ul>

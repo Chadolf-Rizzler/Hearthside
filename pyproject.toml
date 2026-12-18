@@ -9,6 +9,9 @@ dependencies = [
     "uvicorn>=0.32",
 ]
 
+[project.optional-dependencies]
+voice = ["faster-whisper>=1.1"]  # speech recognition; without it the page hides the microphone
+
 [dependency-groups]
 dev = ["pytest>=8"]
 

@@ -94,16 +94,19 @@ function addMessage(role, text) {
 }
 
 function onEvent(ev, msg) {
-  if (ev.type === "delta") { msg.body.textContent += ev.text; return; }
-  // The avatar and voice will use these; for now the emotion is only marked on the message.
-  if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; return; }
-  if (ev.type === "sound" || ev.type === "language") return;
+  if (ev.type === "delta") { msg.body.textContent += ev.text; speakText(msg, ev.text); return; }
+  if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; flushSpeech(); speaker.emotion = ev.emotion; return; }
+  if (ev.type === "sound") { flushSpeech(); speakItem({ sound: ev.sound, msg }); return; }
+  if (ev.type === "language") return;
   msg.li.removeAttribute("aria-busy");
+  flushSpeech();
   if (ev.type === "replied") { msg.replied = true; msg.note.textContent = timingText(ev.timing); }
   if (ev.type === "considered") {
     const m = addMessage("assistant", ev.text);
     m.note.textContent = timingText(ev.timing);
-    m.li.dataset.emotion = ev.emotion;
+    m.li.dataset.emotion = speaker.emotion = ev.emotion;
+    speakText(m, ev.text);
+    flushSpeech();
   }
   // After "replied" the fast reply is complete: an interruption only dropped the considered draft.
   if (ev.type === "interrupted" && !msg.replied) msg.note.textContent = t("chat.interrupted");
@@ -123,6 +126,7 @@ function turnHandler(first) {
 }
 
 async function send(text) {
+  if (speaking()) await interrupt(); // what she had said goes with the stop: the rest was never heard
   addMessage("user", text);
   const msg = addMessage("assistant", "");
   msg.li.setAttribute("aria-busy", "true"); // announce the reply once, not every word
@@ -166,12 +170,283 @@ async function setupChat() {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
   });
-  $("chat-stop").addEventListener("click", () => sendJSON("POST", "/api/chat/stop"));
+  $("chat-stop").addEventListener("click", interrupt);
   $("chat-clear").addEventListener("click", async () => {
     if (!confirm(t("chat.clear_confirm"))) return;
+    stopSpeaking();
     const { ok } = await sendJSON("DELETE", "/api/history");
     if (ok) $("messages").replaceChildren();
   });
+}
+
+// --- voice ----------------------------------------------------------------
+// The page owns the audio. Voice on/off, volume and devices are per browser (device ids are), so
+// they live in localStorage. Speech never gates the text: a failed sentence is just not heard.
+const prefs = Object.assign({ speak: true, volume: 80, mic: "", speaker: "" },
+  JSON.parse(localStorage.getItem("hearthside.voice") || "{}"));
+const savePrefs = () => localStorage.setItem("hearthside.voice", JSON.stringify(prefs));
+const voiceStatus = (key) => { const el = $("voice-status"); if (el) el.textContent = t(key); };
+
+// A sentence ends at . ! ? … followed by a space (not "3.14"), at CJK punctuation, or at a line break.
+const SENTENCE = /^[\s\S]*?(?:[.!?…]+["»”’)\]]*\s+|[。！？]+|\n+)/;
+const LONGEST = 300; // characters without punctuation before cutting at a space anyway
+
+const speaker = { queue: [], audio: null, held: false, controller: new AbortController(),
+  pending: "", pendingMsg: null, emotion: "", msg: null, heard: "", off: false };
+
+const speaking = () => Boolean(speaker.audio || speaker.queue.length);
+
+function fetchItem(item) {
+  item.started = true;
+  const { signal } = speaker.controller;
+  const req = item.sound
+    ? fetch(`/api/sounds/${encodeURIComponent(item.sound)}`, { signal })
+    : fetch("/api/voice/say", { method: "POST", signal, headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: item.text, emotion: item.emotion }) });
+  item.blob = req.then(async (r) => {
+    if (r.ok) return r.blob();
+    if (!item.sound) voiceStatus(`voice.error.${(await r.json().catch(() => ({}))).code ?? "network"}`);
+    return null; // a sound effect without a recording is silent
+  }).catch(() => null);
+}
+
+function pump() {
+  speaker.queue.slice(0, 2).forEach((item) => item.started || fetchItem(item)); // the next one is made while this one plays
+  if (speaker.audio || speaker.held || !speaker.queue.length) return;
+  const item = speaker.queue[0];
+  item.blob.then(async (blob) => {
+    if (speaker.queue[0] !== item || speaker.audio || speaker.held) return; // stopped, or another pump got it
+    speaker.queue.shift();
+    if (!blob) { pump(); return; }
+    if (item.msg !== speaker.msg) { speaker.msg = item.msg; speaker.heard = ""; }
+    if (item.text) speaker.heard += `${item.text} `; // started counts as heard: she was cut mid-sentence
+    const audio = speaker.audio = new Audio(URL.createObjectURL(blob));
+    audio.volume = prefs.volume / 100;
+    const next = () => {
+      URL.revokeObjectURL(audio.src);
+      if (speaker.audio === audio) { speaker.audio = null; pump(); }
+    };
+    audio.onended = audio.onerror = next;
+    if (prefs.speaker && audio.setSinkId) await audio.setSinkId(prefs.speaker).catch(() => {});
+    if (speaker.audio === audio && !speaker.held) audio.play().catch(next); // autoplay refused: skipped
+  });
+}
+
+function speakItem(item) {
+  if (!prefs.speak || speaker.off || item.msg?.silenced) return;
+  speaker.queue.push(item);
+  pump();
+}
+
+function sentence(text) {
+  if (text.trim()) speakItem({ text: text.trim(), emotion: speaker.emotion, msg: speaker.pendingMsg });
+}
+
+function flushSpeech() {
+  sentence(speaker.pending);
+  speaker.pending = "";
+}
+
+function speakText(msg, text) {
+  if (speaker.pendingMsg !== msg) { flushSpeech(); speaker.pendingMsg = msg; }
+  speaker.pending += text;
+  for (let m; (m = speaker.pending.match(SENTENCE)) || speaker.pending.length > LONGEST;) {
+    const end = m ? m[0].length : (speaker.pending.lastIndexOf(" ", LONGEST) + 1 || LONGEST);
+    sentence(speaker.pending.slice(0, end));
+    speaker.pending = speaker.pending.slice(end);
+  }
+}
+
+// Returns what she had started saying of the message she was on.
+function stopSpeaking() {
+  const heard = speaker.heard.trim();
+  for (const m of [speaker.msg, speaker.pendingMsg, ...speaker.queue.map((i) => i.msg)]) if (m) m.silenced = true;
+  speaker.controller.abort();
+  speaker.controller = new AbortController();
+  Object.assign(speaker, { queue: [], pending: "", held: false, heard: "", msg: null });
+  if (speaker.audio) { speaker.audio.pause(); URL.revokeObjectURL(speaker.audio.src); speaker.audio = null; }
+  return heard;
+}
+
+// The stop button, a barge-in, a newly typed message: the engine cuts its history to what was heard.
+async function interrupt() {
+  const heard = stopSpeaking();
+  await sendJSON("POST", "/api/chat/stop", { heard });
+}
+
+function resumeSpeaking() {
+  speaker.held = false;
+  if (speaker.audio) speaker.audio.play().catch(() => {});
+  else pump();
+}
+
+// --- listening ---
+const listener = { on: false, stream: null, ctx: null, lock: null };
+const FRAMES = { start: 8, end: 40, before: 15, longest: 1500 }; // 20 ms frames: 160 ms, 800 ms, 300 ms, 30 s
+
+// Energy detector: speech is louder than the room's noise floor, which it keeps learning.
+// The server's recognizer filters again (Silero VAD), so a cough or a door costs one empty request.
+function detector(rate, onStart, onEnd) {
+  let floor = 0.005, voiced = 0, silent = 0, speech = null, recent = [];
+  return (samples) => {
+    let sum = 0;
+    for (const x of samples) sum += x * x;
+    const rms = Math.sqrt(sum / samples.length);
+    // Higher bar while she speaks: echo cancellation leaves some of her voice in the microphone.
+    const loud = rms > Math.max(floor * (speaking() ? 4 : 2.5), 0.01);
+    if (!speech) {
+      floor += (rms - floor) * (rms < floor ? 0.1 : 0.01); // falls fast, rises slowly: steady noise becomes the floor
+      recent.push(samples);
+      if (recent.length > FRAMES.before + FRAMES.start) recent.shift(); // 300 ms before the first loud frame
+      voiced = loud ? voiced + 1 : 0;
+      if (voiced >= FRAMES.start) { speech = recent; recent = []; silent = 0; onStart(); }
+      return;
+    }
+    speech.push(samples);
+    silent = loud ? 0 : silent + 1;
+    if (silent >= FRAMES.end || speech.length >= FRAMES.longest) {
+      const done = speech;
+      speech = null;
+      voiced = 0;
+      onEnd(done, rate);
+    }
+  };
+}
+
+async function toPcm16(chunks, rate) {
+  const n = chunks.reduce((sum, c) => sum + c.length, 0);
+  const off = new OfflineAudioContext(1, Math.ceil((n * 16000) / rate), 16000); // the browser resamples
+  const buffer = off.createBuffer(1, n, rate);
+  let at = 0;
+  for (const c of chunks) { buffer.copyToChannel(c, 0, at); at += c.length; }
+  const source = off.createBufferSource();
+  source.buffer = buffer;
+  source.connect(off.destination);
+  source.start();
+  const out = (await off.startRendering()).getChannelData(0);
+  const pcm = new Int16Array(out.length);
+  for (let i = 0; i < out.length; i++) pcm[i] = Math.max(-1, Math.min(1, out[i])) * 0x7fff;
+  return pcm.buffer;
+}
+
+function onSpeechStart() {
+  voiceStatus("voice.hearing");
+  if (speaking()) { speaker.held = true; speaker.audio?.pause(); } // barge-in: hold, stop only if it was words
+}
+
+async function onUtterance(chunks, rate) {
+  voiceStatus("voice.transcribing");
+  let text = "", failed = false;
+  try {
+    const r = await fetch("/api/voice/listen", { method: "POST", headers: { "content-type": "application/octet-stream" },
+      body: await toPcm16(chunks, rate) });
+    const data = await r.json();
+    if (!r.ok) {
+      failed = true;
+      voiceStatus(`voice.error.${data.code}`);
+      if (data.code === "stt_missing") stopListening();
+    }
+    text = data.text ?? "";
+  } catch {
+    failed = true;
+    voiceStatus("voice.error.network");
+  }
+  if (text) send(text); // send() stops her first and tells the engine what she had said
+  else resumeSpeaking(); // a noise, not words: she goes on
+  if (listener.on && !failed) voiceStatus("voice.listening");
+}
+
+async function keepAwake() {
+  // A phone would lock while listening; the lock drops when the page is hidden, so it is taken again.
+  if (!listener.on || listener.lock || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+  try {
+    listener.lock = await navigator.wakeLock.request("screen");
+    listener.lock.addEventListener("release", () => { listener.lock = null; });
+  } catch { /* refused or unsupported: listening still works */ }
+}
+
+async function startListening() {
+  try {
+    listener.stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      deviceId: prefs.mic ? { exact: prefs.mic } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+    } });
+    listener.ctx = new AudioContext();
+    await listener.ctx.audioWorklet.addModule("/static/mic-worklet.js");
+  } catch {
+    stopListening();
+    voiceStatus("voice.error.mic_denied");
+    return false;
+  }
+  const node = new AudioWorkletNode(listener.ctx, "mic");
+  listener.ctx.createMediaStreamSource(listener.stream).connect(node);
+  node.connect(listener.ctx.destination); // silent output; keeps the node pulled in every browser
+  const vad = detector(listener.ctx.sampleRate, onSpeechStart, onUtterance);
+  node.port.onmessage = (e) => vad(e.data);
+  listener.on = true;
+  fetch("/api/voice/listen", { method: "POST", body: new ArrayBuffer(3200) }).catch(() => {}); // loads the model now, not on the first words
+  keepAwake();
+  fillDevices(); // labels are only given once the microphone is allowed
+  voiceStatus("voice.listening");
+  return true;
+}
+
+function stopListening() {
+  listener.on = false;
+  listener.stream?.getTracks().forEach((track) => track.stop());
+  listener.ctx?.close().catch(() => {});
+  listener.lock?.release().catch(() => {});
+  Object.assign(listener, { stream: null, ctx: null, lock: null });
+  voiceStatus("voice.off");
+}
+
+async function fillDevices() {
+  const mic = $("voice-mic"), out = $("voice-speaker");
+  if (!mic || !navigator.mediaDevices?.enumerateDevices) return;
+  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  const fill = (select, kind, current) => select.replaceChildren(new Option(t("voice.default_device"), ""),
+    ...devices.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default")
+      .map((d, i) => new Option(d.label || `${t("voice.device")} ${i + 1}`, d.deviceId, false, d.deviceId === current)));
+  fill(mic, "audioinput", prefs.mic);
+  fill(out, "audiooutput", prefs.speaker);
+  out.closest("p").hidden = !("setSinkId" in HTMLMediaElement.prototype);
+}
+
+async function setupVoice() {
+  const listen = $("voice-listen");
+  if (!listen) return;
+  const speak = $("voice-speak"), volume = $("voice-volume");
+  speak.checked = prefs.speak;
+  volume.value = prefs.volume;
+  speak.addEventListener("change", () => { prefs.speak = speak.checked; savePrefs(); if (!speak.checked) stopSpeaking(); });
+  volume.addEventListener("input", () => {
+    prefs.volume = Number(volume.value);
+    savePrefs();
+    if (speaker.audio) speaker.audio.volume = prefs.volume / 100;
+  });
+  $("voice-mic").addEventListener("change", async (e) => {
+    prefs.mic = e.target.value;
+    savePrefs();
+    if (listener.on) { stopListening(); listen.setAttribute("aria-pressed", String(await startListening())); }
+  });
+  $("voice-speaker").addEventListener("change", (e) => {
+    prefs.speaker = e.target.value;
+    savePrefs();
+    speaker.audio?.setSinkId?.(prefs.speaker).catch(() => {});
+  });
+  listen.addEventListener("click", async () => {
+    const on = listener.on ? (stopListening(), false) : await startListening();
+    listen.setAttribute("aria-pressed", String(on));
+  });
+  $("voice-stop").addEventListener("click", interrupt);
+  document.addEventListener("visibilitychange", keepAwake);
+  navigator.mediaDevices?.addEventListener?.("devicechange", fillDevices);
+  if (!navigator.mediaDevices?.getUserMedia) { listen.disabled = true; voiceStatus("voice.error.insecure"); }
+  fillDevices();
+  try {
+    const v = await getJSON("/api/voice");
+    speaker.off = !v.configured || !v.voice; // no request per sentence when it cannot speak anyway
+    if (speaker.off) voiceStatus(v.configured ? "voice.error.no_voice" : "voice.error.tts_not_configured");
+  } catch { /* the status line reports an unreachable server */ }
 }
 
 // --- reminders ------------------------------------------------------------
@@ -280,6 +555,17 @@ async function setupSettings() {
     }
     if (form.elements.style) fillSelect(form.elements.style, s.styles, s.style);
     if (form.elements.timezone) form.elements.timezone.value = s.timezone;
+    if (form.elements.voice) {
+      fillSelect(form.elements.voice, s.voices, s.voice);
+      form.elements["tts.url"].value = s.tts.url;
+      form.elements["tts.timeout"].value = s.tts.timeout;
+      form.elements["tts.key"].value = "";
+      form.elements["tts.key"].placeholder = s.tts.has_key ? t("settings.key_saved") : "";
+      form.elements["tts.remove_key"].checked = false;
+      $("tts-key-remove").hidden = !s.tts.has_key;
+      form.elements.stt_model.value = s.stt_model;
+      form.elements.stt_device.value = s.stt_device;
+    }
     for (const role of roles) {
       const r = s.roles[role];
       field(role, "url").value = r.url;
@@ -322,6 +608,13 @@ async function setupSettings() {
     if (form.elements.style) patch.style = form.elements.style.value;
     if (form.elements.ui_language) patch.ui_language = form.elements.ui_language.value;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
+    if (form.elements.voice) {
+      const e = form.elements;
+      patch.tts = { url: e["tts.url"].value, timeout: Number(e["tts.timeout"].value) };
+      if (e["tts.remove_key"].checked) patch.tts.key = "";
+      else if (e["tts.key"].value) patch.tts.key = e["tts.key"].value; // left empty: the saved key is kept
+      Object.assign(patch, { voice: e.voice.value, stt_model: e.stt_model.value.trim() || "small", stt_device: e.stt_device.value });
+    }
     for (const role of roles) {
       const r = { url: field(role, "url").value, model: field(role, "model").value, timeout: Number(field(role, "timeout").value) };
       if (field(role, "remove_key").checked) r.key = "";
@@ -394,5 +687,5 @@ async function setupPacks() {
 }
 
 translate().then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupReminders(), setupSettings(), showTimings(), setupPacks(),
+  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(),
 ]));

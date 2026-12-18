@@ -6,6 +6,8 @@ The file holds API keys: it is never sent to the page (see public()) nor logged.
 import logging
 from pathlib import Path
 
+from typing import Literal
+
 from pydantic import Field, TypeAdapter
 
 from .atomic import atomic_write, load_json
@@ -33,6 +35,10 @@ class Settings(Strict):
     ui_language: str = ""  # empty: follow the browser
     # IANA name. Empty: the system's. Checked on PUT, not here: a bad value must not quarantine the file.
     timezone: str = Field("", max_length=64)
+    voice: str = "default"  # content/voices/<id>.json
+    tts: Role = Field(default_factory=Role)  # fish-speech server, without /v1; model unused
+    stt_model: str = Field("small", min_length=1, max_length=200)  # faster-whisper name or folder
+    stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
 
 
 def _merge(base: dict, patch: dict) -> dict:
@@ -66,6 +72,6 @@ class SettingsStore:
 
     def public(self) -> dict:
         data = self.value.model_dump()
-        for role in data["roles"].values():
+        for role in (*data["roles"].values(), data["tts"]):
             role["has_key"] = bool(role.pop("key"))
         return data

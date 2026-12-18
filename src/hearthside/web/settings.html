@@ -30,6 +30,25 @@
       <p><label for="style" data-i18n="settings.style">Interface style</label>
         <select id="style" name="style"></select></p>
       <div id="roles"></div>
+      <fieldset>
+        <legend data-i18n="settings.voice_title">Voice</legend>
+        <p><label for="voice" data-i18n="settings.voice">Voice pack</label>
+          <select id="voice" name="voice"></select></p>
+        <p><label for="tts-url" data-i18n="settings.tts_url">Speech server address (fish-speech, without /v1)</label>
+          <input id="tts-url" name="tts.url" type="url" placeholder="http://127.0.0.1:8080"></p>
+        <p><label for="tts-key" data-i18n="settings.key">Key</label>
+          <input id="tts-key" name="tts.key" type="password" autocomplete="off">
+          <label id="tts-key-remove" hidden><input type="checkbox" name="tts.remove_key"> <span data-i18n="settings.key_remove">Remove the saved key</span></label></p>
+        <p><label for="tts-timeout" data-i18n="settings.timeout">Time limit (seconds)</label>
+          <input id="tts-timeout" name="tts.timeout" type="number" min="1" max="600" step="1"></p>
+        <p><label for="stt_model" data-i18n="settings.stt_model">Speech recognition model</label>
+          <input id="stt_model" name="stt_model" maxlength="200" placeholder="small"></p>
+        <p><label for="stt_device" data-i18n="settings.stt_device">Speech recognition runs on</label>
+          <select id="stt_device" name="stt_device">
+            <option value="cpu" data-i18n="settings.stt_cpu">Processor</option>
+            <option value="cuda" data-i18n="settings.stt_cuda">Graphics card (CUDA)</option>
+          </select></p>
+      </fieldset>
       <p><button type="submit" data-i18n="settings.save">Save</button></p>
       <p id="settings-status" role="status" aria-live="polite"></p>
     </form>

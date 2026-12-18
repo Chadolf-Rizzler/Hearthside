@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import shutil
+import wave
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
@@ -153,13 +154,29 @@ class Avatar(Strict):
         return {"model": self.model}
 
 
+def _wav(v: str) -> str:
+    if not v.lower().endswith(".wav"):
+        raise ValueError("must be a .wav file")
+    return v
+
+
+class Clip(Strict):
+    """A reference recording and its exact transcript: the synthesizer imitates it."""
+    audio: Annotated[Asset, AfterValidator(_wav)]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
 class Voice(Strict):
     name: NonEmpty
-    reference: Asset = ""  # empty: no reference recording yet
-    per_emotion: dict[str, Asset] = {}
+    reference: Clip | None = None  # None: no voice, the companion only writes
+    per_emotion: dict[TagId, Clip] = {}  # an emotion without its own clip uses the reference
 
     def assets(self):
-        return {"reference": self.reference, **{f"per_emotion.{k}": v for k, v in self.per_emotion.items()}}
+        clips = {"reference": self.reference, **{f"per_emotion.{k}": c for k, c in self.per_emotion.items()}}
+        return {f"{k}.audio": c.audio for k, c in clips.items() if c}
+
+    def clip(self, emotion: str) -> Clip | None:
+        return self.per_emotion.get(emotion) or self.reference
 
 
 # category -> (schema, file extension, id used when the requested one is unavailable)
@@ -263,6 +280,39 @@ def check_assets(root: Path, items: dict[str, dict[str, BaseModel]]) -> list[Iss
     return issues
 
 
+CLIP_SECONDS = (3.0, 30.0)  # outside this, cloning is poor (too little voice) or slow (too much)
+
+
+def check_voices(root: Path, voices: dict[str, BaseModel], emotions: EmotionSet | None) -> list[Issue]:
+    """Beyond the schema: each recording is a readable PCM WAV of a usable length, and each
+    per-emotion clip names a known emotion. All warnings: the item loads, a bad clip is skipped."""
+    issues = []
+    known = {e.id for e in emotions.emotions} if emotions else set()
+    for voice_id, voice in voices.items():
+        file = str(root / "voices" / f"{voice_id}.json")
+        if voice.per_emotion and not voice.reference:
+            issues.append(Issue(file, "reference", "missing: emotions without their own clip have no voice", "warning"))
+        for emotion in voice.per_emotion:
+            if known and emotion not in known:
+                issues.append(Issue(file, f"per_emotion.{emotion}", f"unknown emotion '{emotion}'", "warning"))
+        for field, rel in voice.assets().items():
+            path = root / "voices" / voice_id / rel
+            if not path.is_file():
+                continue  # check_assets reports it
+            try:
+                with wave.open(str(path)) as w:
+                    rate, seconds = w.getframerate(), w.getnframes() / max(w.getframerate(), 1)
+            except (wave.Error, EOFError, OSError):
+                issues.append(Issue(file, field, "not a readable PCM WAV file (export it as 16-bit PCM WAV)", "warning"))
+                continue
+            if not CLIP_SECONDS[0] <= seconds <= CLIP_SECONDS[1]:
+                issues.append(Issue(file, field, f"{seconds:.1f} s long: use {CLIP_SECONDS[0]:.0f} to "
+                                                 f"{CLIP_SECONDS[1]:.0f} s of clear speech", "warning"))
+            if rate < 16000:
+                issues.append(Issue(file, field, f"sample rate {rate} Hz: use at least 16000 Hz", "warning"))
+    return issues
+
+
 def language_gaps(lang: Language, reference: Language) -> dict[str, list[str]]:
     """Keys of the reference missing from `lang`, and keys `lang` has that the reference lacks (likely typos)."""
     ui, ref_ui = lang.ui.keys(), reference.ui.keys()
@@ -341,6 +391,8 @@ class Content:
             issues += errs
         issues += fill_languages(items["languages"], self.defaults["languages"], self.content_dir)
         issues += check_assets(self.content_dir, items)
+        emotions = items["emotions"].get("default") or self.defaults["emotions"].get("default")
+        issues += check_voices(self.content_dir, items["voices"], emotions)
         self.items, self.issues = items, issues  # swapped in one step: readers never see half a reload
         for i in issues:
             log.log(logging.ERROR if i.level == "error" else logging.WARNING, "%s: %s: %s", i.file, i.field, i.message)

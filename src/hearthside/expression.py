@@ -127,6 +127,26 @@ def spoken(text: str, emotions: EmotionSet) -> str:
     return parser.text
 
 
+def _words(text: str) -> str:
+    return " ".join(text.split())
+
+
+def cut_to_heard(raw: str, heard: str, emotions: EmotionSet) -> str | None:
+    """The shortest start of a raw reply whose said text covers `heard` (all of it if it was all
+    heard), or None when `heard` is not how the reply starts (another message)."""
+    target, said = _words(heard), _words(spoken(raw, emotions))
+    if not target or not said.startswith(target):
+        return None
+    if len(target) == len(said):
+        return raw
+    parser = ReplyParser(emotions, [])
+    for i, ch in enumerate(raw):  # shortcut: quadratic, fine for replies of a few thousand characters
+        parser.feed(ch)
+        if len(_words(parser.text)) >= len(target):
+            return raw[: i + 1]
+    return None
+
+
 def vocabulary(emotions: EmotionSet, languages: dict[str, str], current: str) -> str:
     """The format's documentation for the model, generated from the content files.
     Engine mechanism, not identity: written in English like the other engine notes."""

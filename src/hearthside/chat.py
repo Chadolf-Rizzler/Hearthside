@@ -18,7 +18,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from .atomic import atomic_write, load_json
 from .content import Content
-from .expression import ReplyParser, strip_reasoning, vocabulary
+from .expression import ReplyParser, cut_to_heard, strip_reasoning, vocabulary
 from .llm import LLMError, Role, stream_chat
 from .memory import Memory, MemoryStore
 from . import reminders as rem
@@ -45,6 +45,13 @@ class Message(BaseModel):
     content: str
     at: str
     interrupted: bool = False
+    # The voice was cut off: characters of `content` actually spoken (0: none). The text itself is
+    # kept whole, so the memory writer's fingerprint of it still holds.
+    heard: int | None = None
+
+    @property
+    def said(self) -> str:
+        return self.content if self.heard is None else self.content[: self.heard]
 
 
 History = TypeAdapter(list[Message])
@@ -109,7 +116,9 @@ class Chat:
         system = "\n\n".join(p for p in parts if p)
         recent: list[dict] = []
         for m in self.history[-CONTEXT_MESSAGES:]:
-            text = strip_reasoning(m.content) if m.role == "assistant" else m.content
+            text = strip_reasoning(m.said) if m.role == "assistant" else m.content
+            if not text:  # a follow-up never spoken
+                continue
             # Merged: a failed turn leaves two user messages in a row, which many chat templates refuse.
             if recent and recent[-1]["role"] == m.role:
                 recent[-1]["content"] += "\n\n" + text
@@ -167,6 +176,29 @@ class Chat:
         task.cancel()
         await asyncio.wait([task])  # wait, not await: never re-raises the task's cancellation here
         return True
+
+    async def interrupt(self, heard: str | None = None) -> bool:
+        """Stop, from the page. `heard`: what the voice had said when the person cut in (the reply may
+        be fully written but half spoken). The model then only sees what was said: the message it
+        matches is cut there, and the turn's later messages (a follow-up not yet spoken) are dropped."""
+        async with self._lock:  # not while send() swaps turns
+            stopped = await self.stop()
+            turn = []  # this turn's companion messages, newest first
+            for m in reversed(self.history):
+                if m.role == "user":
+                    break
+                turn.append(m)
+            emotions = self.content.get("emotions")
+            for k, m in enumerate(turn if heard else []):
+                if (cut := cut_to_heard(m.content, heard, emotions)) is None:
+                    continue
+                unspoken = [(m, len(cut))] if len(cut) < len(m.content) else []
+                for later, n in [*((x, 0) for x in turn[:k]), *unspoken]:
+                    later.heard, later.interrupted = n, True
+                if k or unspoken:
+                    self._save(self.path, History.dump_json(self.history))
+                break
+            return stopped
 
     async def _reply(self, events: asyncio.Queue) -> None:
         roles = self.settings.value.roles
