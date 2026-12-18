@@ -33,7 +33,7 @@ from atomic import atomic_write, load_json
 from content.schemas import Strict
 from conversation.expression import spoken
 from conversation.llm import LLMError, stream_chat
-from knowledge.quotes import data, operations, quoted, turn_words
+from rag.quotes import data, operations, quoted, turn_words
 
 log = logging.getLogger(__name__)
 
