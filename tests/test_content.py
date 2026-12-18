@@ -3,6 +3,8 @@ import os
 
 import pytest
 
+from hearthside.avatar import resolve
+
 from hearthside.content import CATEGORIES, DEFAULTS_DIR, Content, load_dir
 
 
@@ -111,6 +113,22 @@ def test_seeded_languages_get_new_keys_from_the_built_in_ones(content):
     assert content.issues == []
     assert content.get("languages", "en").ui["settings.ui_language"] == "Interface language"
     assert content.get("languages", "fr").ui["settings.ui_language"] == "Langue de l'interface"
+
+
+def test_seeded_emotions_get_the_avatar_hints_from_the_built_in_ones(content):
+    """An emotions file seeded before the avatar step has no `expression` / `face`: joy must still find
+    a VRM's 'happy' and a bare model still gets a face. A field the user wrote, even empty, is kept."""
+    path = content.content_dir / "emotions" / "default.json"
+    data = json.loads(path.read_text())
+    for e in data["emotions"]:
+        e.pop("expression", None), e.pop("face", None)
+    next(e for e in data["emotions"] if e["id"] == "sadness")["face"] = {}
+    path.write_text(json.dumps(data))
+    content.reload()
+    emotions = {e.id: e for e in content.get("emotions").emotions}
+    assert emotions["joy"].expression == "happy" and emotions["joy"].face["smile"] == 1
+    assert emotions["sadness"].face == {}
+    assert resolve(["happy", "surprised"], {}, content.get("emotions"))["joy"]["name"] == "happy"
 
 
 def test_hot_reload_detects_change_add_and_delete(content):

@@ -714,7 +714,7 @@ async function setupPacks() {
 }
 
 singleTab();
-translate().then(() => Promise.all([
-  window.Scene?.setup(),
+const translated = translate();
+translated.then(() => Promise.all([
   applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(),
 ]));

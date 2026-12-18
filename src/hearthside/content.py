@@ -522,6 +522,17 @@ def fill_languages(languages: dict[str, Language], builtins: dict[str, Language]
     return issues
 
 
+def fill_emotions(emotions: dict[str, EmotionSet], builtins: dict[str, EmotionSet]) -> None:
+    """An emotion seeded by an older version lacks the avatar hints added since (`expression`, `face`):
+    they come silently from the built-in emotion of the same id. A field written in the file, even empty, stays."""
+    for set_id, user in emotions.items():
+        known = {e.id: e for e in builtins[set_id].emotions} if set_id in builtins else {}
+        filled = [e.model_copy(update={f: getattr(known[e.id], f) for f in ("expression", "face")
+                                       if f not in e.model_fields_set})
+                  if e.id in known else e for e in user.emotions]
+        emotions[set_id] = user.model_copy(update={"emotions": filled})
+
+
 class Content:
     def __init__(self, content_dir: Path, defaults_dir: Path = DEFAULTS_DIR):
         self.content_dir, self.defaults_dir = Path(content_dir), Path(defaults_dir)
@@ -563,6 +574,7 @@ class Content:
             items[c], errs = load_dir(self.content_dir, c)
             issues += errs
         issues += fill_languages(items["languages"], self.defaults["languages"], self.content_dir)
+        fill_emotions(items["emotions"], self.defaults["emotions"])
         issues += check_assets(self.content_dir, items)
         emotions = items["emotions"].get("default") or self.defaults["emotions"].get("default")
         issues += check_voices(self.content_dir, items["voices"], emotions)

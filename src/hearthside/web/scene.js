@@ -426,3 +426,6 @@ window.Scene = (() => {
 
   return { setup, refresh, emotion, speak, bubble, subtitle, stop, zip };
 })();
+
+// Started here once the texts are in: app.js (run before this file) holds that promise in `translated`.
+translated.then(() => Scene.setup());
