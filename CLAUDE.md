@@ -12,6 +12,7 @@ Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, lan
 - Run: `uv run python -m hearthside` (serves http://127.0.0.1:8765; env `HEARTHSIDE_PORT`, `HEARTHSIDE_CONTENT`, `HEARTHSIDE_DATA`, `HEARTHSIDE_REMOTE` for a private-network HTTPS proxy name)
 - Tests: `uv run pytest`
 - Launcher: `uv run python -m hearthside.launch check|start|stop|status` (services in `data/launcher.json`)
+- Installer: `./install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]` (`python -m hearthside.install`)
 
 ## Layout
 
@@ -31,6 +32,7 @@ Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, lan
 - `telegram.py`: the messaging channel. Bot API long polling (`getUpdates`, never a webhook), `Settings.telegram` (changed through `/api/telegram` only: the token is in every request URL, so httpx's request log is silenced and errors are codes). Only allowed numeric ids in a private chat, own text only; turns go through `Chat.send()` and are mirrored to the page over SSE. A reminder `Channel` (cascade: visible page, messaging, hidden page; `POST /api/page` reports visibility) and the `relay` for muse/tool messages when no page is on screen (consent, quiet hours, daily cap). State in `data/telegram.json`.
 - `push.py`: Web Push (optional extra `push`): VAPID key and subscriptions in `data/push.json`, a reminder `Channel` after the visible page. `web/sw.js` is served at `/sw.js` with a fingerprint of the web files (`app._web_version`): a new version waits until the page's "Update now"; `/api/*` is never cached; `/offline` when the computer is unreachable.
 - `launch.py`: the launcher. Services from `data/launcher.json` plus Hearthside last, started in `needs` order with health waits, watched and restarted (capped), pid files in `data/run/` only signalled when `/proc/<pid>/cmdline` still matches, the preflight review (`preflight`, `report`). Test service: `tests/fixtures/fake_service.py`.
+- `install.py`: the installer. Pinned model files (`MODELS`: revision, size, sha256), resumable verified downloads (`download`: `.part` + Range, renamed only once verified), fish-speech v1.5.1 setup, writes the speech server into `data/launcher.json` and fills settings only while they are at their defaults.
 - An item's files live in `content/<category>/<id>/`; references are relative to that folder (`Strict.assets()`).
 
 ## What Hearthside is

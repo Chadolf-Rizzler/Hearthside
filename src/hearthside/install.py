@@ -1,0 +1,334 @@
+"""Guided installer. Started by ./install.sh (which brings uv), or directly:
+
+  uv run python -m hearthside.install [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+
+  --check  verify only: what is there, missing, partial or corrupt; writes nothing (exit 1 if incomplete)
+  --cpu    no graphics card: CPU builds of torch, recognition and speech on the processor
+  --only   a partial install: some components only (default: all)
+
+Components: core (the app's environment), voice (speech recognition: faster-whisper and its model),
+tts (the speech server: fish-speech 1.5 and its weights), push (phone notifications).
+
+Safe to run again: each step looks at what is there first and only does what is missing. Model files
+are pinned (revision and sha256 below), downloaded to `<file>.part` (resumed after a cut with an HTTP
+Range request), checked, then renamed: a file under its final name is always complete and verified.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+
+from .atomic import atomic_write
+
+HF = "https://huggingface.co/{repo}/resolve/{revision}/{name}"
+# Pinned: a file is accepted only if its sha256 matches.
+MODELS = {
+    "whisper": {
+        "repo": "Systran/faster-whisper-small", "revision": "536b0662742c02347bc0e980a01041f333bce120",
+        "files": {
+            "config.json": (2370, "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"),
+            "model.bin": (483546902, "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"),
+            "tokenizer.json": (2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+            "vocabulary.txt": (459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+        },
+    },
+    "fish": {
+        "repo": "fishaudio/fish-speech-1.5", "revision": "275a984d33c33659e39eed41ff5bcd6e67517f4c",
+        "files": {
+            "config.json": (697, "a664db2371b8d3eb1e8caba60b3c4e13c6b82f1192df3f7fa8089141124e521b"),
+            "special_tokens.json": (30964, "4f6b025025ef68186422ce5646a4a7c1bf34f22a61c5bf78c5d501e425932dc4"),
+            "tokenizer.tiktoken": (1698810, "065011318f0534795a6479fb9640d05ae308eae6a4b590c7c48f71e472bc8dbc"),
+            "model.pth": (1275908030, "918dc960372cc1b77bbafb14c48ef7a1634ecf75d4eb85b78607223b780d6001"),
+            "firefly-gan-vq-fsq-8x1024-21hz-generator.pth":
+                (188518579, "01b81dbf753224a156c3fe139b88bf0b9a0f54b11bee864f95e66511c3ccd754"),
+        },
+    },
+}
+FISH_GIT, FISH_TAG = "https://github.com/fishaudio/fish-speech.git", "v1.5.1"
+TORCH = ["torch==2.4.1", "torchaudio==2.4.1"]  # fish-speech 1.5 wants torch <= 2.4.1, hence Python 3.12
+TTS_PORT = 8080
+COMPONENTS = ("core", "voice", "tts", "push")
+CHUNK = 1 << 20
+
+
+class InstallError(Exception):
+    pass
+
+
+# --- downloads -------------------------------------------------------------------------------
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(CHUNK):
+            h.update(block)
+    return h.hexdigest()
+
+
+def file_state(path: Path, size: int, digest: str) -> str:
+    """ok, missing, partial (a .part to resume) or corrupt. Reads only."""
+    if path.is_file():
+        return "ok" if path.stat().st_size == size and sha256(path) == digest else "corrupt"
+    return "partial" if path.with_name(path.name + ".part").is_file() else "missing"
+
+
+def download(http: httpx.Client, url: str, dest: Path, size: int, digest: str,
+             progress: Callable[[int, int], None] = lambda done, total: None) -> None:
+    """Resumes `dest.part` when the server honours Range; checks size and sha256 before the rename."""
+    if dest.is_file() and dest.stat().st_size == size and sha256(dest) == digest:
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    have = part.stat().st_size if part.is_file() else 0
+    if have > size:  # not this file's beginning
+        part.unlink()
+        have = 0
+    if have < size:
+        headers = {"range": f"bytes={have}-"} if have else {}
+        try:
+            with http.stream("GET", url, headers=headers, follow_redirects=True, timeout=httpx.Timeout(60.0, connect=20.0)) as r:
+                if r.status_code == 416:  # nothing left to send: the .part is whole
+                    pass
+                else:
+                    r.raise_for_status()
+                    resumed = r.status_code == 206
+                    with open(part, "ab" if resumed else "wb") as f:
+                        done = have if resumed else 0
+                        for block in r.iter_bytes():  # as they come: a cut loses nothing already received
+                            f.write(block)
+                            done += len(block)
+                            progress(done, size)
+                        f.flush()
+                        os.fsync(f.fileno())
+        except httpx.HTTPStatusError as e:
+            raise InstallError(f"{dest.name}: the server answered {e.response.status_code}") from None
+        except httpx.HTTPError as e:  # the .part stays: the next run resumes it
+            raise InstallError(f"{dest.name}: download cut ({type(e).__name__}); run the installer again to resume") from None
+    if part.stat().st_size != size or sha256(part) != digest:
+        part.unlink()
+        raise InstallError(f"{dest.name}: the downloaded file does not match its checksum; it was deleted, run again")
+    os.replace(part, dest)
+
+
+# --- the installer ---------------------------------------------------------------------------
+
+def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, check=False, **kw)
+
+
+def has_module(name: str, python: str = sys.executable) -> bool:
+    return run([python, "-c", f"import {name}"], capture_output=True).returncode == 0
+
+
+def gpu() -> str:
+    """The NVIDIA card's name, or "" (torch's CUDA builds need one)."""
+    if not shutil.which("nvidia-smi"):
+        return ""
+    r = run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True)
+    return r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else ""
+
+
+class Installer:
+    def __init__(self, project: Path, data_dir: Path, fish_dir: Path, components: list[str], check: bool, cpu: bool,
+                 yes: bool, http: httpx.Client | None = None, out: Callable[[str], None] = print,
+                 ask: Callable[[str], bool] | None = None):
+        self.project, self.data_dir, self.fish_dir = project, data_dir, fish_dir
+        self.components, self.check, self.cpu, self.out = components, check, cpu, out
+        self.http = http or httpx.Client()
+        self.ask = ask or (lambda q: yes or not sys.stdin.isatty() or input(f"{q} [Y/n] ").strip().lower() in ("", "y", "yes", "o", "oui"))
+        self.missing: list[str] = []
+
+    def models_dir(self, key: str) -> Path:
+        return self.data_dir / "models" / "faster-whisper-small" if key == "whisper" else \
+            self.fish_dir / "checkpoints" / "fish-speech-1.5"
+
+    def note(self, ok: bool, what: str) -> bool:
+        self.out(f"  {'ok' if ok else '--'} {what}")
+        if not ok:
+            self.missing.append(what)
+        return ok
+
+    def system(self) -> None:
+        self.out("[1] This computer")
+        self.out(f"  ok Python {sys.version.split()[0]}")
+        card = gpu()
+        self.out(f"  {'ok' if card else '--'} graphics card: {card or 'none found (use --cpu)'}")
+        if not card and not self.cpu and "tts" in self.components:
+            self.out("     no NVIDIA card: the speech server will run on the processor (as with --cpu)")
+            self.cpu = True
+        for tool, what in (("git", "needed for the speech server"), ("pdftotext", "optional: PDF documents"),
+                           ("tesseract", "optional: scanned documents")):
+            self.out(f"  {'ok' if shutil.which(tool) else '--'} {tool} ({what})")
+        need = sum(self._left(k) for k, c in (("whisper", "voice"), ("fish", "tts")) if c in self.components)
+        free = shutil.disk_usage(self.data_dir if self.data_dir.exists() else self.project).free
+        self.out(f"  {'ok' if free > need * 1.2 else '--'} disk: {free / 1e9:.1f} GB free, about {need / 1e9:.1f} GB to download")
+
+    def _left(self, key: str) -> int:
+        d = self.models_dir(key)
+        return sum(size for name, (size, digest) in MODELS[key]["files"].items()
+                   if not (d / name).is_file() or (d / name).stat().st_size != size)
+
+    def core(self) -> None:
+        self.out("[2] The app's environment")
+        extras = [e for e, c in (("voice", "voice"), ("push", "push")) if c in self.components]
+        extras += [e for e, m in (("voice", "faster_whisper"), ("push", "pywebpush")) if e not in extras and has_module(m)]
+        if self.check:
+            for e, m in (("voice", "faster_whisper"), ("push", "pywebpush")):
+                if e in self.components:
+                    self.note(has_module(m), f"{e} extra ({m})")
+            return
+        # --inexact: a partial install never removes what an earlier one added
+        cmd = ["uv", "sync", "--inexact", *[a for e in extras for a in ("--extra", e)]]
+        self.out(f"  {' '.join(cmd)}")
+        if run(cmd, cwd=self.project).returncode != 0:
+            raise InstallError("uv sync failed (see above)")
+
+    def fetch(self, key: str) -> bool:
+        m, d = MODELS[key], self.models_dir(key)
+        complete = True
+        for name, (size, digest) in m["files"].items():
+            path = d / name
+            if self.check:
+                state = file_state(path, size, digest)
+                complete &= self.note(state == "ok", f"{key} model {name}: {state}")
+                continue
+            if file_state(path, size, digest) == "ok":
+                continue
+            if size > 100_000_000 and not self.ask(f"  Download {name} ({size / 1e6:.0f} MB)?"):
+                complete &= self.note(False, f"{key} model {name}: skipped")
+                continue
+            self.out(f"  downloading {name} ({size / 1e6:.0f} MB)")
+            shown = [-1]
+
+            def progress(done, total, shown=shown):
+                pct = done * 100 // total
+                if pct // 10 != shown[0] // 10:
+                    shown[0] = pct
+                    self.out(f"    {pct}%")
+
+            url = HF.format(repo=m["repo"], revision=m["revision"], name=name)
+            download(self.http, url, path, size, digest, progress)
+        if not self.check and complete:
+            self.out(f"  ok {key} model verified")
+        return complete
+
+    def voice(self) -> None:
+        self.out("[3] Speech recognition (faster-whisper small)")
+        if self.fetch("whisper") and not self.check:
+            self.settings({"stt_model": str(self.models_dir("whisper")), "stt_device": "cpu"}, only_if_default=True)
+
+    def tts(self) -> None:
+        self.out("[4] Speech server (fish-speech 1.5)")
+        d, python = self.fish_dir, self.fish_dir / ".venv" / "bin" / "python"
+        if self.check:
+            tag = run(["git", "-C", str(d), "describe", "--tags", "--exact-match"], capture_output=True, text=True)
+            self.note(tag.returncode == 0 and tag.stdout.strip() == FISH_TAG, f"fish-speech {FISH_TAG} in {d}")
+            self.note(python.is_file() and has_module("torch, fish_speech", str(python)), "its environment (torch)")
+            self.fetch("fish")
+            return
+        if not (d / ".git").is_dir():
+            if d.exists() and any(d.iterdir()):
+                raise InstallError(f"{d} exists and is not a fish-speech copy: move it, or choose another --fish-dir")
+            if run(["git", "clone", "--depth", "1", "--branch", FISH_TAG, FISH_GIT, str(d)]).returncode != 0:
+                raise InstallError("git clone failed")
+        tag = run(["git", "-C", str(d), "describe", "--tags", "--exact-match"], capture_output=True, text=True).stdout.strip()
+        if tag != FISH_TAG:
+            raise InstallError(f"{d} is not at {FISH_TAG} ({tag or 'unknown version'}): left untouched")
+        if not python.is_file() and run(["uv", "venv", "--python", "3.12", str(d / ".venv")]).returncode != 0:
+            raise InstallError("cannot create the speech server's environment")
+        if not has_module("torch, fish_speech", str(python)):
+            index = "https://download.pytorch.org/whl/" + ("cpu" if self.cpu else "cu121")
+            if not self.ask(f"  Install torch for the {'processor' if self.cpu else 'graphics card'} (about {1 if self.cpu else 3} GB)?"):
+                self.note(False, "speech server environment: skipped")
+                return
+            for cmd in (["uv", "pip", "install", "--python", str(python), *TORCH, "--index-url", index],
+                        ["uv", "pip", "install", "--python", str(python), "-e", str(d)]):
+                if run(cmd).returncode != 0:
+                    raise InstallError(f"failed: {' '.join(cmd)}")
+        if not self.fetch("fish"):
+            return
+        ckpt = self.models_dir("fish")
+        command = [str(python), "tools/api_server.py", "--listen", f"127.0.0.1:{TTS_PORT}",
+                   "--llama-checkpoint-path", str(ckpt), "--decoder-checkpoint-path",
+                   str(ckpt / "firefly-gan-vq-fsq-8x1024-21hz-generator.pth"), "--decoder-config-name", "firefly_gan_vq",
+                   *(["--device", "cpu"] if self.cpu else ["--half"])]
+        self.service({"name": "tts", "command": command, "cwd": str(d), "health": f"http://127.0.0.1:{TTS_PORT}/v1/health",
+                      "start_timeout": 600, "restart": True, "optional": True})
+        self.settings({"tts": {"url": f"http://127.0.0.1:{TTS_PORT}"}}, only_if_default=True)
+        self.out("  ok the launcher starts it (uv run python -m hearthside.launch start)")
+
+    def push(self) -> None:
+        self.out("[5] Phone notifications")
+        if self.check:
+            self.note(has_module("pywebpush"), "pywebpush")
+
+    # --- what the app reads ---
+    def settings(self, patch: dict, only_if_default: bool) -> None:
+        from .settings import Settings, SettingsStore
+        store = SettingsStore(self.data_dir / "settings.json")
+        default = Settings()
+        if only_if_default:  # never overrides a choice the person made
+            patch = {k: v for k, v in patch.items()
+                     if (getattr(store.value, k) == getattr(default, k)) or (k == "tts" and not store.value.tts.url)}
+        if patch:
+            store.update(patch)
+
+    def service(self, entry: dict) -> None:
+        from .launch import Config, Service
+        path = self.data_dir / "launcher.json"
+        config = json.loads(path.read_text()) if path.exists() else {"services": []}
+        config["services"] = [s for s in config.get("services", []) if s.get("name") != entry["name"]] + [entry]
+        Config.model_validate(config)
+        Service.model_validate(entry)
+        atomic_write(path, json.dumps(config, indent=2))
+
+    def go(self) -> bool:
+        self.system()
+        steps = {"core": self.core, "voice": self.voice, "tts": self.tts, "push": self.push}
+        for name in COMPONENTS:
+            if name in self.components:
+                steps[name]()
+        if self.check:
+            self.out("Complete." if not self.missing else f"{len(self.missing)} thing(s) to install: run without --check.")
+        elif self.missing:
+            self.out(f"Done, except: {', '.join(self.missing)}. Run again to finish.")
+        else:
+            self.out("Done. Start it with: uv run python -m hearthside.launch start")
+        return not self.missing
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="python -m hearthside.install", description="Install or check Hearthside.")
+    p.add_argument("--check", action="store_true", help="verify only, change nothing")
+    p.add_argument("--cpu", action="store_true", help="no graphics card")
+    p.add_argument("--only", default=",".join(COMPONENTS), help=f"some of: {', '.join(COMPONENTS)}")
+    p.add_argument("--yes", action="store_true", help="do not ask before large downloads")
+    p.add_argument("--fish-dir", default=str(Path.home() / ".local" / "share" / "fish-speech"))
+    a = p.parse_args(argv)
+    components = [c.strip() for c in a.only.split(",") if c.strip()]
+    if unknown := [c for c in components if c not in COMPONENTS]:
+        p.error(f"unknown component(s): {', '.join(unknown)}")
+    project = Path(__file__).resolve().parents[2]
+    data_dir = Path(os.environ.get("HEARTHSIDE_DATA", project / "data")).absolute()
+    installer = Installer(project, data_dir, Path(a.fish_dir).expanduser().absolute(), components, a.check, a.cpu, a.yes)
+    try:
+        ok = installer.go()
+    except InstallError as e:
+        print(f"FAIL {e}")
+        return 1
+    except KeyboardInterrupt:
+        print("\nStopped. Run again to continue where it stopped.")
+        return 1
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
