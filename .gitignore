@@ -1,0 +1,7 @@
+.idea/
+.venv/
+__pycache__/
+*.pyc
+# user content (seeded from src/hearthside/defaults on first launch) and runtime data
+/content/
+/data/

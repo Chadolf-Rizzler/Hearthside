@@ -1,0 +1,270 @@
+"""User-editable content: schemas, validation, fallback to built-in defaults, hot reload.
+
+Each item is one file in content/<category>/; its id is the file name without extension.
+An invalid or missing item never raises: get() falls back to the shipped defaults.
+"""
+
+import asyncio
+import json
+import logging
+import re
+import shutil
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+log = logging.getLogger(__name__)
+
+DEFAULTS_DIR = Path(__file__).parent / "defaults"
+REFERENCE_LANGUAGE = "en"
+
+NonEmpty = Annotated[str, Field(min_length=1)]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a typo in a field name is reported, not ignored
+
+
+class Speech(Strict):
+    instructions: NonEmpty
+    style: str = ""
+    phrases: dict[str, str] = {}
+
+
+class Language(Strict):
+    name: NonEmpty
+    ui: dict[str, str]
+    speech: Speech
+
+
+class Emotion(Strict):
+    id: NonEmpty
+    aliases: list[str] = []
+    expression: str | None = None
+    voice: str | None = None
+    sound: str | None = None
+
+
+class EmotionSet(Strict):
+    emotions: Annotated[list[Emotion], Field(min_length=1)]
+    registers: dict[str, list[str]] = {}
+    sounds: dict[str, str] = {}
+
+    @model_validator(mode="after")
+    def _check_references(self):
+        ids = [e.id for e in self.emotions]
+        for i, e in enumerate(self.emotions):
+            if ids.index(e.id) != i:
+                raise ValueError(f"emotions.{i}.id: duplicate emotion '{e.id}'")
+            if e.sound and e.sound not in self.sounds:
+                raise ValueError(f"emotions.{i}.sound: unknown sound '{e.sound}'")
+        for reg, members in self.registers.items():
+            for i, m in enumerate(members):
+                if m not in ids:
+                    raise ValueError(f"registers.{reg}.{i}: unknown emotion '{m}'")
+        return self
+
+
+class Personality(Strict):
+    name: NonEmpty
+    text: NonEmpty
+
+
+class Style(Strict):
+    name: NonEmpty
+    layout: str = "default"
+    colors: dict[str, str] = {}
+    fonts: dict[str, str] = {}
+    bubbles: dict[str, str] = {}
+    subtitles: dict[str, str] = {}
+    background: str = ""
+
+
+class Avatar(Strict):
+    name: NonEmpty
+    type: Literal["live2d", "vrm"]
+    model: str = ""  # empty: no model file yet
+    expressions: dict[str, str] = {}
+
+
+class Voice(Strict):
+    name: NonEmpty
+    reference: str = ""  # empty: no reference recording yet
+    per_emotion: dict[str, str] = {}
+
+
+# category -> (schema, file extension, id used when the requested one is unavailable)
+CATEGORIES: dict[str, tuple[type[BaseModel], str, str]] = {
+    "languages": (Language, ".json", REFERENCE_LANGUAGE),
+    "emotions": (EmotionSet, ".json", "default"),
+    "personalities": (Personality, ".md", "default"),
+    "styles": (Style, ".json", "default"),
+    "avatars": (Avatar, ".json", "default"),
+    "voices": (Voice, ".json", "default"),
+}
+
+
+@dataclass(frozen=True)
+class Issue:
+    file: str
+    field: str
+    message: str
+    level: Literal["error", "warning"] = "error"
+
+
+class ParseError(Exception):
+    def __init__(self, field: str, message: str):
+        super().__init__(message)
+        self.field, self.message = field, message
+
+
+FRONT_MATTER = re.compile(r"---\n(.*?)\n---[ \t]*(?:\n|$)(.*)", re.S)
+
+
+def parse_markdown(text: str) -> dict:
+    """Optional `---` block of `key: value` lines, then the body as `text`."""
+    text = text.replace("\r\n", "\n")
+    meta = {}
+    if text.startswith("---"):
+        m = FRONT_MATTER.match(text)
+        if not m:
+            raise ParseError("(front matter)", "missing closing '---' line")
+        for n, line in enumerate(m.group(1).splitlines(), start=2):
+            if not line.strip():
+                continue
+            key, colon, value = line.partition(":")
+            if not colon or not key.strip():
+                raise ParseError(f"(front matter, line {n})", "expected 'key: value'")
+            meta[key.strip()] = value.strip()
+        text = m.group(2)
+    return {**meta, "text": text.strip()}
+
+
+def read_item(path: Path, model: type[BaseModel]) -> tuple[BaseModel | None, list[Issue]]:
+    file = str(path)
+
+    def fail(field: str, message: str):
+        return None, [Issue(file, field, message)]
+
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data = parse_markdown(raw) if path.suffix == ".md" else json.loads(raw)
+        return model.model_validate(data), []
+    except json.JSONDecodeError as e:
+        return fail(f"(line {e.lineno}, column {e.colno})", f"invalid JSON: {e.msg}")
+    except ParseError as e:
+        return fail(e.field, e.message)
+    except UnicodeDecodeError:
+        return fail("(file)", "not valid UTF-8 text")
+    except OSError as e:
+        return fail("(file)", f"cannot read: {e.strerror}")
+    except ValidationError as e:
+        # Built from loc/msg only: str(e) would echo the file's input values back.
+        return None, [
+            Issue(file, ".".join(map(str, err["loc"])) or "(root)", err["msg"]) for err in e.errors()
+        ]
+
+
+def load_dir(root: Path, category: str) -> tuple[dict[str, BaseModel], list[Issue]]:
+    model, suffix, _ = CATEGORIES[category]
+    items, issues = {}, []
+    for path in sorted((root / category).glob(f"*{suffix}")):
+        if path.name.startswith("."):
+            continue
+        item, errs = read_item(path, model)
+        issues += errs
+        if item is not None:
+            items[path.stem] = item
+    return items, issues
+
+
+def fill_languages(languages: dict[str, Language], reference: Language, root: Path) -> list[Issue]:
+    """Missing UI strings fall back to the reference language; each gap is reported."""
+    issues = []
+    for lang_id, lang in languages.items():
+        missing = sorted(reference.ui.keys() - lang.ui.keys())
+        if missing:
+            issues.append(Issue(
+                str(root / "languages" / f"{lang_id}.json"), "ui",
+                f"incomplete, using '{REFERENCE_LANGUAGE}' for: {', '.join(missing)}", "warning",
+            ))
+            languages[lang_id] = lang.model_copy(update={"ui": {**reference.ui, **lang.ui}})
+    return issues
+
+
+class Content:
+    def __init__(self, content_dir: Path, defaults_dir: Path = DEFAULTS_DIR):
+        self.content_dir, self.defaults_dir = Path(content_dir), Path(defaults_dir)
+        self.defaults = {c: load_dir(self.defaults_dir, c)[0] for c in CATEGORIES}
+        for c, (_, _, fallback) in CATEGORIES.items():
+            if fallback not in self.defaults[c]:
+                log.error("built-in default '%s' missing or invalid for %s", fallback, c)
+        self._seed()
+        self._stamp = None
+        self.items: dict[str, dict[str, BaseModel]] = {}
+        self.issues: list[Issue] = []
+        self.reload()
+
+    def _seed(self) -> None:
+        """A missing category folder is (re)created from the defaults: deleting it resets it."""
+        for c in CATEGORIES:
+            target = self.content_dir / c
+            if not target.exists():
+                try:
+                    shutil.copytree(self.defaults_dir / c, target)
+                except OSError as e:
+                    log.warning("cannot create %s: %s", target, e.strerror)
+
+    def _snapshot(self) -> tuple:
+        stamp = []
+        for p in self.content_dir.rglob("*"):
+            try:
+                st = p.stat()
+            except OSError:  # removed while scanning
+                continue
+            if p.is_file():
+                stamp.append((str(p), st.st_mtime_ns, st.st_size))
+        return tuple(sorted(stamp))
+
+    def reload(self) -> None:
+        self._stamp = self._snapshot()
+        items, issues = {}, []
+        for c in CATEGORIES:
+            items[c], errs = load_dir(self.content_dir, c)
+            issues += errs
+        reference = items["languages"].get(REFERENCE_LANGUAGE) or self.defaults["languages"].get(REFERENCE_LANGUAGE)
+        if reference:
+            issues += fill_languages(items["languages"], reference, self.content_dir)
+        self.items, self.issues = items, issues  # swapped in one step: readers never see half a reload
+        for i in issues:
+            log.log(logging.ERROR if i.level == "error" else logging.WARNING, "%s: %s: %s", i.file, i.field, i.message)
+
+    def check(self) -> bool:
+        """Reload if any content file was added, removed or changed. Returns True if it reloaded."""
+        if self._snapshot() == self._stamp:
+            return False
+        self.reload()
+        return True
+
+    def get(self, category: str, item_id: str | None = None) -> BaseModel | None:
+        """User item, else the default with the same id, else the category's fallback."""
+        fallback = CATEGORIES[category][2]
+        for item in (item_id, fallback):
+            for source in (self.items, self.defaults):
+                if item in source.get(category, {}):
+                    return source[category][item]
+        return None
+
+    def issue_list(self) -> list[dict]:
+        return [asdict(i) for i in self.issues]
+
+
+async def watch(content: Content, interval: float = 1.0) -> None:
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            await asyncio.to_thread(content.check)
+        except Exception:  # a failed reload must not stop the watcher
+            log.exception("content reload failed")

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hearthside</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <nav aria-label="main">
+    <a href="/" data-i18n="nav.home">Home</a>
+    <a href="/settings" data-i18n="nav.settings">Settings</a>
+    <a href="/errors" data-i18n="nav.errors">Customization problems</a>
+  </nav>
+  <main>
+    <h1 data-i18n="errors.title">Customization problems</h1>
+    <p id="none" data-i18n="errors.none" hidden>No problems detected.</p>
+    <table id="issue-table" hidden>
+      <thead><tr>
+        <th scope="col" data-i18n="errors.level">Level</th>
+        <th scope="col" data-i18n="errors.file">File</th>
+        <th scope="col" data-i18n="errors.field">Field</th>
+        <th scope="col" data-i18n="errors.message">Problem</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </main>
+</body>
+</html>

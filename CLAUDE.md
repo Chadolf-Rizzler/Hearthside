@@ -1,0 +1,42 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project state
+
+Step 1 (engine skeleton) is done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
+
+## Commands
+
+- Install: `uv sync`
+- Run: `uv run python -m hearthside` (serves http://127.0.0.1:8765; env `HEARTHSIDE_PORT`, `HEARTHSIDE_CONTENT`)
+- Tests: `uv run pytest`
+
+## Layout
+
+- `src/hearthside/content.py`: schemas, generic loader, fallback, hot reload. Add a content category in `CATEGORIES`.
+- `src/hearthside/defaults/`: built-in fallback content, seeded into `content/` (gitignored) on first launch. A test requires it to load without errors.
+- `src/hearthside/app.py`: routes, origin and host checks. `atomic.py`: atomic writes for every data file.
+
+## What Hearthside is
+
+A local voice companion: an animated avatar (Live2D, VRM planned), long-term memory, reminders, retrieval over the user's own documents, pluggable tools (MCP), and a Telegram channel. It runs on the user's machine against any LLM server they pick.
+
+The core design rule is **engine vs. content**. The engine provides conversation, memory, voice, avatar and tools. Everything that defines the agent's identity (languages, emotions/registers/sound effects, avatar, UI style, voices, personality, relationship-level texts) lives in user-editable files (JSON/text) and can be bundled into shareable "packs". Consequences for any implementation:
+- Never hardcode identity content in engine code.
+- Validate content files on load, with errors that name the file and field.
+- Invalid or missing content falls back to a default and must never crash the app.
+- Optional features are isolated: one missing feature must not stop the others.
+
+## Architecture concepts from the spec (cross-cutting)
+
+- **LLM roles**: fast reply, considered reply, private thoughts ("muse"), and memory writer. Each role has its own server URL, key and model.
+- **Two-stage replies**: a fast answer, then a considered one. The newest user message preempts unspoken older ones. Barge-in interrupts speech mid-sentence. One turn failing never takes down the app.
+- **Muse**: a slower background thinker that triggers after silence and keeps a journal. It produces hints, plans and occasional urges to speak first. It is suppressed while the companion is speaking or generating.
+- **Memory is evidence-based**: every memory cites exact conversation quotes. It separates facts, hypotheses, roleplay and the companion's own statements. Corrections keep their history. Writes must be durable: a crash loses or duplicates nothing. Corrupt data is quarantined, not used.
+- **Tool calls go through a "steward"**: the companion replies first, then the steward decides on tool calls. Each call must be grounded in a verified quote of the user's own words, and calls per turn are capped.
+- **Untrusted text**: document snippets, reminder text, tool output and messages must never change instructions or the relationship level. Sanitize document snippets against prompt injection.
+- **Security baseline**: local by default. Every state-changing request is checked against cross-site origins. Secrets never appear in logs or responses. Data files use atomic writes.
+- **Interface language and agent speaking language are separate settings.** A language is added with one JSON file that holds both UI strings and speech guidance, and missing keys fall back to a reference language.
+
+Accepted limitations (by design, don't "fix" without asking): no built-in auth or encryption, no human approval before tool use, auto-approved permissions for the external Hermes agent.

@@ -1,0 +1,27 @@
+{
+  "name": "English",
+  "ui": {
+    "app.title": "Hearthside",
+    "nav.home": "Home",
+    "nav.settings": "Settings",
+    "nav.errors": "Customization problems",
+    "status.label": "Status",
+    "status.checking": "Checking…",
+    "status.ok": "Running",
+    "status.unreachable": "Server unreachable",
+    "status.issues": "customization problems detected",
+    "settings.title": "Settings",
+    "settings.empty": "Nothing to configure yet.",
+    "errors.title": "Customization problems",
+    "errors.none": "No problems detected.",
+    "errors.file": "File",
+    "errors.field": "Field",
+    "errors.message": "Problem",
+    "errors.level": "Level"
+  },
+  "speech": {
+    "instructions": "Speak natural, everyday English.",
+    "style": "warm and concise",
+    "phrases": {"greeting": "Hi!", "farewell": "See you soon."}
+  }
+}

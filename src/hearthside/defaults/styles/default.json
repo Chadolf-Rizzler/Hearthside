@@ -1,0 +1,5 @@
+{
+  "name": "Default",
+  "colors": {"background": "#1e1b18", "text": "#f3ece4", "accent": "#e08a4f"},
+  "fonts": {"body": "system-ui, sans-serif"}
+}

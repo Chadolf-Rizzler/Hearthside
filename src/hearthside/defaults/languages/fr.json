@@ -1,0 +1,27 @@
+{
+  "name": "Français",
+  "ui": {
+    "app.title": "Hearthside",
+    "nav.home": "Accueil",
+    "nav.settings": "Réglages",
+    "nav.errors": "Problèmes de personnalisation",
+    "status.label": "État",
+    "status.checking": "Vérification…",
+    "status.ok": "En marche",
+    "status.unreachable": "Serveur injoignable",
+    "status.issues": "problèmes de personnalisation détectés",
+    "settings.title": "Réglages",
+    "settings.empty": "Rien à régler pour l'instant.",
+    "errors.title": "Problèmes de personnalisation",
+    "errors.none": "Aucun problème détecté.",
+    "errors.file": "Fichier",
+    "errors.field": "Champ",
+    "errors.message": "Problème",
+    "errors.level": "Niveau"
+  },
+  "speech": {
+    "instructions": "Parle un français naturel et courant.",
+    "style": "chaleureux et concis",
+    "phrases": {"greeting": "Salut !", "farewell": "À bientôt."}
+  }
+}
