@@ -276,6 +276,21 @@ Fait :
 
 Pas fait (volontairement) : réponse aux notifications (« reporter ») et ouverture du rappel concerné, conversation hors ligne (rien n'est mis en cache côté API), écran d'installation personnalisé (celui du navigateur suffit). Limites : un abonnement push par navigateur, partagé entre tous les appareils ainsi abonnés ; une notification acceptée par le service de push mais jamais affichée (appareil éteint plus de 12 h) est perdue ; le contact VAPID est une adresse fixe qui ne mène nulle part (un service qui l'exigerait valide demandera un réglage) ; tout le réseau privé atteint l'application, sans mot de passe.
 
+### 10c : lanceur (section 15) — terminé
+
+Essayé pour de vrai : `check`, `start` (Hearthside prêt, page servie), `status`, `stop` ; lanceur tué avec `kill -9` puis relancé : le Hearthside resté en route est arrêté avant de redémarrer.
+
+Fait :
+- `uv run python -m hearthside.launch check|start|stop|status` (`launch.py`, bibliothèque standard + httpx).
+- **Services** : Hearthside, plus ceux de `data/launcher.json` (serveur de modèle, serveur de voix : c'est la configuration de la machine, pas du contenu ; l'installeur y ajoute ce qu'il installe). Chacun : commande (jamais un shell), dossier, variables, adresse de santé, délai de démarrage, `needs`, `restart`, `optional`. Fichier invalide : l'erreur nomme le champ, le fichier n'est jamais mis de côté (c'est la personne qui l'écrit).
+- **Ordre** : chaque service après ceux dont il a besoin (boucle ou nom inconnu refusés), Hearthside en dernier ; chacun attend que le précédent réponde à son adresse de santé (sans adresse : vivant après 1 s). Un service nécessaire qui échoue arrête tout proprement ; un service `optional` qui échoue est laissé de côté sans arrêter les autres. Arrêt dans l'ordre inverse (Ctrl-C, `SIGTERM` ou `launch stop`).
+- **Surveillance** : un service `restart` qui s'arrête, ou qui ne répond plus 3 fois de suite (vérifié toutes les 10 s), est relancé, avec un délai qui double (2 s à 60 s) ; au-delà de 5 relances en 10 minutes, le lanceur abandonne et le dit.
+- **Bilan avant démarrage** : chaque ligne dit ok / ! / FAIL et quoi faire : programmes des services trouvés, port libre, dossier de données accessible en écriture, réglages lisibles, problèmes de personnalisation, rôles de modèle qui répondent (pas ceux que le lanceur va démarrer), serveur de voix, parties optionnelles (reconnaissance vocale, notifications, PDF, OCR), messagerie sans jeton. Seuls les problèmes bloquants empêchent le démarrage (code 1).
+- **Restes d'un lancement précédent** : fichiers pid de `data/run/` relus ; un processus n'est arrêté que si sa ligne de commande (`/proc`) est encore exactement celle lancée (un pid réutilisé n'est jamais tué) ; un lanceur encore en route empêche d'en démarrer un second ; fichiers `.tmp` d'écritures interrompues supprimés (pas dans les dossiers des programmes d'outils). Chaque service a son propre groupe de processus : ce qu'il lance s'arrête avec lui. Sorties dans `data/logs/<service>.log`.
+- Tests (`tests/test_launch.py`, avec un vrai faux service `tests/fixtures/fake_service.py`) : ordre et boucles, erreurs de configuration, démarrage dans l'ordre, relance après une mort, arrêt dans l'ordre inverse sans processus restant, abandon après 5 relances, service optionnel en échec, nettoyage (reste vérifié arrêté, pid réutilisé épargné, fichier pid illisible et écriture interrompue supprimés), double lancement refusé, bilan.
+
+Pas fait (volontairement) : démarrage avec la session (systemd, autostart : une ligne de commande suffit à l'écrire), rotation des journaux. Limites : Linux seulement pour la vérification des pid (`/proc`) ; ailleurs, un reste n'est jamais tué, seulement oublié ; sous Windows, pas de groupe de processus. Les programmes d'outils d'un Hearthside tué brutalement (pas par le lanceur) peuvent rester en route : ils ne sont dans aucun fichier pid.
+
 ## Décisions
 
 - 2026-12-18 : les fichiers d'un élément (modèle, enregistrements, sons, fond) vivent dans `content/<catégorie>/<id>/`. Les chemins sont relatifs à ce dossier.
