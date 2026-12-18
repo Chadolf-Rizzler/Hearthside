@@ -239,11 +239,12 @@ def _same_program(a: ToolServer, b: ToolServer) -> bool:
 class Tools:
     def __init__(self, settings, http, chat, data_dir: Path):
         self.settings, self.http, self.chat = settings, http, chat
-        self.home = Path(data_dir) / "tools"
+        self.home = (Path(data_dir) / "tools").resolve()  # absolute: it is the program's cwd and HOME
         self.conns: dict[str, Connection] = {}
         self.listed: dict[str, list[dict]] = {}  # server id -> its tools, as it listed them
         self.errors: dict[str, str] = {}  # server id -> last error code
         self.resting: dict[str, float] = {}  # server id -> monotonic end of its pause
+        self.failed_at: dict[str, float] = {}  # server id -> when it last failed to start
         self.results: list[dict] = []  # waiting for a calm moment
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._starting: set[str] = set()
@@ -274,7 +275,7 @@ class Tools:
                             getattr(e, "detail", ""), conn.errors())
                 await conn.close()
                 if not isinstance(e, asyncio.CancelledError):
-                    self.errors[server.id] = code
+                    self.errors[server.id], self.failed_at[server.id] = code, time.monotonic()
                 raise
             self.conns[server.id], self.listed[server.id] = conn, tools
             self.errors.pop(server.id, None)
@@ -309,6 +310,17 @@ class Tools:
                 if s.id not in self._starting:
                     self._starting.add(s.id)  # now, not in the task: the status right after says "starting"
                     self._spawn(self._start(s))
+
+    def _retry_failed(self) -> None:
+        """A server that failed to start is tried again after REST: its tools would never show up otherwise."""
+        now = time.monotonic()
+        for s in self.servers().values():
+            conn = self.conns.get(s.id)
+            if (s.enabled and not (conn and conn.alive) and s.id not in self._starting
+                    and now - self.failed_at.get(s.id, now) >= REST):
+                self.failed_at.pop(s.id)
+                self._starting.add(s.id)
+                self._spawn(self._start(s))
 
     async def call(self, server: ToolServer, name: str, arguments: dict) -> str:
         """The tool's text. Retried once on a fresh connection; then the server rests. Raises ToolError."""
@@ -418,6 +430,7 @@ class Tools:
         while True:
             self._wake.clear()
             try:
+                self._retry_failed()
                 await self.tick()
             except Exception:  # one bad tick never stops the loop
                 log.exception("tools tick failed")
@@ -425,8 +438,9 @@ class Tools:
                 await asyncio.wait_for(self._wake.wait(), 2.0 if self.results else 30.0)
 
     async def tick(self) -> None:
-        if not self.results or not self.calm():
-            return
+        role = self.settings.value.roles.fast
+        if not self.results or not self.calm() or not (role.url and role.model):
+            return  # no model: the results wait for one
         items, self.results = self.results, []
         events = await self.chat.speak(self.announcement(items))
         if events is None:  # a turn started meanwhile

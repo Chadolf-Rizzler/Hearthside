@@ -238,3 +238,52 @@ def test_api_add_edit_remove_keeps_secrets(tmp_path):
         server = client.app.state.chat.settings.value.tools[0]
         assert server.env == {"API_KEY": "secret-1"} and server.off == ["fail"] and server.command[-1] == FAKE
         assert client.delete(f"/api/tools/{sid}").json() == {"servers": []}
+
+
+def test_relative_data_dir_gives_the_program_an_absolute_home(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # the default launch: HEARTHSIDE_DATA=data, relative
+
+    async def run():
+        settings = SettingsStore(Path("data") / "settings.json")
+        settings.update({"tools": [{"id": "t1", "name": "fake", "command": [sys.executable, FAKE]}]})
+        chat = Chat(Content(tmp_path / "content"), settings, scripted([], []), Path("data"))
+        server = settings.value.tools[0]
+        got = [await chat.tools.call(server, "env", {"name": n}) for n in ("HOME", "TMPDIR")]
+        await chat.tools.close()
+        return got
+
+    for p in asyncio.run(run()):
+        assert Path(p).is_absolute() and Path(p).is_dir()
+
+
+def test_a_server_that_failed_to_start_is_tried_again_after_its_rest(chat_for, monkeypatch):
+    async def run():
+        chat = chat_for([], [])
+        chat.settings.update({"tools": [{"id": "t1", "name": "fake", "command": ["/nonexistent/program"]}]})
+        chat.tools.refresh()
+        await settle(chat)
+        first = chat.tools.status()["servers"][0]
+        chat.tools._retry_failed()
+        assert not chat.tools._starting  # not before the rest is over
+        monkeypatch.setattr(tl, "REST", 0)
+        chat.tools._retry_failed()
+        retried = "t1" in chat.tools._starting
+        await settle(chat)
+        await chat.tools.close()
+        return first, retried
+
+    first, retried = asyncio.run(run())
+    assert first["state"] == "error" and first["error"] == "tool_start" and retried
+
+
+def test_results_wait_for_a_model(chat_for, monkeypatch):
+    monkeypatch.setattr(tl, "CALM", 0)
+
+    async def run():
+        chat = chat_for([], [])
+        chat.settings.update({"roles": {"fast": {"url": "", "model": ""}}})
+        chat.tools.results.append({"tool": "t1.echo", "quote": "hey", "text": "x"})
+        await chat.tools.tick()
+        return chat
+
+    assert asyncio.run(run()).tools.results  # kept, not lost in a failing turn

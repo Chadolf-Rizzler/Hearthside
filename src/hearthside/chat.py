@@ -166,14 +166,15 @@ class Chat:
         """Starts a reply to `text`, interrupting the one in progress. Returns its event queue;
         the last event has a type other than "delta"."""
         async with self._lock:
+            self.muse.cancel()
             await self.stop()  # the old turn records its partial reply before this message is added
             self._add("user", text)
             events: asyncio.Queue = asyncio.Queue()
             # Only here: the person's own messages. Nothing the model, a document or a tool says reaches it.
-            if self.bonds.count():
-                events.put_nowait({"type": "relationship", **self.bonds.explain(),
-                                   "emotion": closest_emotion(self.bonds.reaction(), self.content.get("emotions"))})
-            self._task = asyncio.create_task(self._reply(events))
+            # Sent at the end of the turn: the reply's own emotions would hide the avatar's reaction.
+            level_up = self.bonds.count() and {"type": "relationship", **self.bonds.explain(),
+                                               "emotion": closest_emotion(self.bonds.reaction(), self.content.get("emotions"))}
+            self._task = asyncio.create_task(self._reply(events, level_up))
             return events
 
     async def speak(self, note: str) -> asyncio.Queue | None:
@@ -227,7 +228,7 @@ class Chat:
                 break
             return stopped
 
-    async def _reply(self, events: asyncio.Queue) -> None:
+    async def _reply(self, events: asyncio.Queue, level_up: dict | None = None) -> None:
         roles = self.settings.value.roles
         try:
             notes, self._remind, self._tool = [], False, False
@@ -250,10 +251,14 @@ class Chat:
                 await self._steward(events, roles.fast)
             if self._tool:
                 await self._call_tools(events, roles.fast)
+            if level_up:
+                events.put_nowait(level_up)
             events.put_nowait({"type": "done"})
             # Runs once this task has ended (nothing awaits after it), so the writer doesn't see it busy.
             self.memory.kick()
         except asyncio.CancelledError:
+            if level_up:  # a cut turn still reached the level
+                events.put_nowait(level_up)
             events.put_nowait({"type": "interrupted"})
             raise
 

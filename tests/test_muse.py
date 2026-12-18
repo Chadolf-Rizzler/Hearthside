@@ -144,3 +144,31 @@ def test_considered_reply_can_ask_for_more_thought(chat_for):
     chat = asyncio.run(run())
     assert chat.muse._now and chat.muse.due()  # no silence needed
     assert [m.content for m in chat.history] == ["I'm thinking of quitting my job", "Hmm."]
+
+
+def test_the_persons_message_stops_a_muse_run(chat_for):
+    seen, gate = [], None
+
+    async def run():
+        nonlocal gate
+        gate = asyncio.Event()
+        chat = chat_for([], seen)
+
+        async def slow():
+            await gate.wait()  # a slow local model, still thinking
+            return json.dumps(THOUGHT)
+        chat.http = chat.muse.http = scripted([slow, "Hi!"], seen)
+        chat._add("user", "hello")
+        chat.muse.kick()
+        loop = asyncio.create_task(chat.muse.run())
+        while not seen:
+            await asyncio.sleep(0.01)
+        events = await turn(chat, "are you there?")
+        cancelled = chat.muse._run.cancelled()
+        loop.cancel()
+        return chat, events, cancelled
+
+    chat, events, cancelled = asyncio.run(run())
+    assert cancelled and events[-1]["type"] == "done" and chat.history[-1].content == "Hi!"
+    assert chat.timings[-2]["role"] == "muse" and chat.timings[-2]["status"] == "interrupted"
+    assert chat.muse.journal.entries == []

@@ -73,12 +73,18 @@ class Muse:
         self._now = False  # asked for by [muse]: no need to wait for the silence
         self._wake = asyncio.Event()
         self._tasks: set[asyncio.Task] = set()
+        self._run: asyncio.Task | None = None
 
     def _save(self) -> None:
         try:
             atomic_write(self.path, self.journal.model_dump_json(indent=2))
         except OSError:
             log.exception("cannot save the muse journal")
+
+    def cancel(self) -> None:
+        """The person spoke: a run in progress stops, so her reply is not queued behind it on the server."""
+        if self._run and not self._run.done():
+            self._run.cancel()
 
     def kick(self) -> None:
         self._now = True
@@ -110,6 +116,9 @@ class Muse:
             raw = first_json("".join([t async for t in stream_chat(self.http, role, prompt)]))
             t = Thought.model_validate(raw if isinstance(raw, dict) else {})
             status = "done"
+        except asyncio.CancelledError:
+            status = "interrupted"
+            raise
         except LLMError as e:
             log.warning("muse failed: %s %s", e.code, e.detail)
             return None
@@ -160,13 +169,15 @@ class Muse:
             self._wake.clear()
             try:
                 if self.due():
-                    await self.think()
+                    self._run = asyncio.create_task(self.think())
+                    await asyncio.wait([self._run])  # wait, not await: its cancellation is not this loop's
             except Exception:  # one bad run never stops the loop
                 log.exception("muse run failed")
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), CHECK)
 
     async def close(self) -> None:
+        self.cancel()
         for task in list(self._tasks):
             task.cancel()
 
