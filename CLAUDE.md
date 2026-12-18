@@ -16,11 +16,11 @@ Steps 1 (engine skeleton), 2 (text conversation), 3 (emotions, reply format, lan
 
 ## Layout
 
-One level of folders under `src/hearthside/`; `__init__.py` files are empty except `routes/`.
+One level of folders under `hearthside/`; `__init__.py` files are empty except `routes/`.
 
-- `src/hearthside/content/`: `schemas.py` (Strict, Language, Emotion… and `Issue`), `loader.py` (generic loader, fallback, hot reload: `load_dir`, `Content`, `watch`; add a content category in `CATEGORIES`), `inspection.py` (avatar model inspection), plus `avatar.py`, `packs.py`, `check_languages.py`, `check_voice.py`.
-- `src/hearthside/defaults/`: built-in fallback content, seeded into `content/` (gitignored) on first launch. A test requires it to load without errors.
-- `src/hearthside/routes/`: `__init__.py` has `create_app` (the app, origin and host checks, lifespan, `invalid()`), and includes one `APIRouter` per domain (`chat`, `voice`, `reminders`, `documents`, `tools` (with Hermes), `channels` (Telegram, push), `content` (style, avatars, packs), `settings`, `pages` (pages, manifest, `sw.js`, `WEB_DIR`)); each `routes(...)` builds its routes as closures; the `*In` models sit with their routes. `atomic.py`: atomic writes and quarantine for every data file.
+- `hearthside/content/`: `schemas.py` (Strict, Language, Emotion… and `Issue`), `loader.py` (generic loader, fallback, hot reload: `load_dir`, `Content`, `watch`; add a content category in `CATEGORIES`), `inspection.py` (avatar model inspection), plus `avatar.py`, `packs.py`, `check_languages.py`, `check_voice.py`.
+- `hearthside/defaults/`: built-in fallback content, seeded into `content/` (gitignored) on first launch. A test requires it to load without errors.
+- `hearthside/routes/`: `__init__.py` has `create_app` (the app, origin and host checks, lifespan, `invalid()`), and includes one `APIRouter` per domain (`chat`, `voice`, `reminders`, `documents`, `tools` (with Hermes), `channels` (Telegram, push), `content` (style, avatars, packs), `settings`, `pages` (pages, manifest, `sw.js`, `WEB_DIR`)); each `routes(...)` builds its routes as closures; the `*In` models sit with their routes. `atomic.py`: atomic writes and quarantine for every data file.
 - `conversation/llm.py`: OpenAI-compatible client and `Role` (url/key/model/timeout). `settings.py`: `data/settings.json`, the model roles. `conversation/chat.py`: turns (fast then optional considered draft), preemption, history, timings. `content/packs.py`: pack export/import.
 - `conversation/expression.py`: the reply format (`[emotion]`, `{sound}`, `<thought>`, `[lang:..]`), its streaming parser, and the format doc generated from the emotion set. `content/check_languages.py`: translation completeness (`uv run python -m hearthside.content.check_languages`).
 - `knowledge/memory.py`: long-term memory in `data/memory.db` (SQLite + FTS5): the memory writer (background, cursor committed with the memories), quote grounding, corrections chain, forget, hybrid recall (keywords + optional `embeddings` role).
