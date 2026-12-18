@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 
 log = logging.getLogger(__name__)
+# Windows refuses to replace a file another program holds open (an antivirus, the indexer): it lets go soon.
+RETRIES = 5 if os.name == "nt" else 0
 
 
 def atomic_write(path: str | os.PathLike, data: str | bytes) -> None:
@@ -20,7 +22,14 @@ def atomic_write(path: str | os.PathLike, data: str | bytes) -> None:
             f.write(data.encode("utf-8") if isinstance(data, str) else data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        for attempt in range(RETRIES + 1):
+            try:
+                os.replace(tmp, path)  # the temporary file stays in place between attempts
+                break
+            except PermissionError:
+                if attempt == RETRIES:
+                    raise
+                time.sleep(0.05 * 2 ** attempt)
     except BaseException:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp)

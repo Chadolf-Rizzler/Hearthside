@@ -17,11 +17,14 @@ last. A service with `restart` is restarted when it exits or stops answering (wi
 most 5 times in 10 minutes). An `optional` one that fails never stops the others.
 
 Processes are found again through pid files in data/run/, and a pid is only ever signalled if its
-command line (/proc) is still exactly the one started: a reused pid is never killed. Each service
-runs in its own process group, so what it starts stops with it. Output goes to data/logs/<name>.log.
+command line (psutil) is still exactly the one started: a reused pid is never killed. A service is
+stopped with every process it started (processes.py). On Windows each runs in a new process group, so
+a Ctrl-C in the console reaches the launcher only, which stops them in order. Output goes to
+data/logs/<name>.log.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -37,8 +40,16 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import Field, StringConstraints, TypeAdapter, ValidationError
 
+try:
+    import psutil
+
+    import processes
+except ImportError:  # an install from before psutil: ./hearthside.sh never syncs
+    sys.exit("psutil manque : relancez " + ("install.bat" if os.name == "nt" else "./install.sh"))
+
 from atomic import atomic_write
 from content.schemas import Strict
+from setup.install import INSTALL, LAUNCH, install_hint
 
 Arg = Annotated[str, StringConstraints(min_length=1, max_length=4096)]
 MAX_RESTARTS, RESTART_WINDOW = 5, 600.0
@@ -113,42 +124,27 @@ def order(services: list[Service]) -> list[Service]:
 # --- processes -------------------------------------------------------------------------------
 
 def cmdline(pid: int) -> list[str] | None:
-    """The process's arguments, None if it is gone or cannot be read (only Linux has /proc)."""
+    """The process's arguments, None if it is gone, a zombie or cannot be read."""
     try:
-        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
-    except OSError:
+        p = psutil.Process(pid)
+        return None if p.status() == psutil.STATUS_ZOMBIE else p.cmdline() or None
+    except psutil.Error:
         return None
-    return raw.rstrip(b"\0").decode(errors="replace").split("\0") if raw else None
+
+
+def _normal(command: list[str]) -> list[str]:
+    # Windows rebuilds argv from one command-line string, and paths there ignore case and slash direction.
+    return [os.path.normcase(os.path.normpath(a)) for a in command] if os.name == "nt" else command
 
 
 def ours(pid: int, command: list[str]) -> bool:
-    return cmdline(pid) == command
-
-
-def _group_signal(pid: int, sig) -> None:
-    try:
-        if os.name == "nt":
-            os.kill(pid, signal.SIGTERM)  # shortcut: no process groups on Windows, its children may stay
-        else:
-            os.killpg(pid, sig)  # started with start_new_session: its pid is its group
-    except (ProcessLookupError, PermissionError):
-        pass
+    found = cmdline(pid)
+    return found is not None and _normal(found) == _normal(command)
 
 
 def stop_pid(pid: int, wait: float = 10.0) -> None:
-    _group_signal(pid, signal.SIGTERM)
-    end = time.monotonic() + wait
-    while time.monotonic() < end and cmdline(pid) is not None and not _zombie(pid):
-        time.sleep(0.1)
-    if cmdline(pid) is not None and not _zombie(pid):
-        _group_signal(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
-
-
-def _zombie(pid: int) -> bool:
-    try:
-        return Path(f"/proc/{pid}/stat").read_text().split(")")[-1].split()[0] == "Z"
-    except (OSError, IndexError):
-        return True
+    """Stops the process and every process it started."""
+    processes.stop(processes.tree(pid), wait)
 
 
 def http_ok(url: str, timeout: float = 2.0) -> bool:
@@ -196,7 +192,7 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
     try:
         Path(data_dir).mkdir(parents=True, exist_ok=True)
         probe = Path(data_dir) / ".write-test"
-        probe.write_text("")
+        probe.write_text("", encoding="utf-8")
         probe.unlink()
         out.append(("ok", f"data folder {data_dir}", ""))
     except OSError:
@@ -231,8 +227,8 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
         ok = http_ok(f"{settings.tts.url}/v1/health")
         out.append(("ok" if ok else "warn", f"speech server {settings.tts.url}" + ("" if ok else " does not answer"),
                     "" if ok else "start it, or add it to data/launcher.json"))
-    optional = [("faster_whisper", "speech recognition", "run ./install.sh --only voice"),
-                ("pywebpush", "phone notifications", "run ./install.sh --only push")]
+    optional = [("faster_whisper", "speech recognition", f"run {INSTALL} --only voice"),
+                ("pywebpush", "phone notifications", f"run {INSTALL} --only push")]
     for module, what, fix in optional:
         try:
             __import__(module)
@@ -241,7 +237,7 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
             out.append(("warn", f"{what}: not installed (optional)", fix))
     for tool, what in (("pdftotext", "PDF documents"), ("tesseract", "scanned documents")):
         if not shutil.which(tool):
-            out.append(("warn", f"{what}: {tool} not found (optional)", "install poppler-utils / tesseract-ocr"))
+            out.append(("warn", f"{what}: {tool} not found (optional)", install_hint([tool])))
     if settings.telegram.enabled and not settings.telegram.token:
         out.append(("warn", "messaging is on but has no token", "set it in the settings page"))
     return out
@@ -286,7 +282,7 @@ class Launcher:
         pid files, and half-written data files. Refuses if a launcher is still running."""
         for f in self.pidfiles():
             try:
-                rec = json.loads(f.read_text())
+                rec = json.loads(f.read_text(encoding="utf-8"))
                 pid, command = int(rec["pid"]), list(rec["command"])
             except (ValueError, KeyError, TypeError, OSError):
                 f.unlink(missing_ok=True)
@@ -315,7 +311,8 @@ class Launcher:
         log = open(self.logs / f"{s.name}.log", "ab")
         try:
             proc = subprocess.Popen(s.command, cwd=s.cwd or None, env={**os.environ, **s.env}, stdin=subprocess.DEVNULL,
-                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
+                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
+                                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0)
         finally:
             log.close()
         self._record(s.name, proc.pid, s.command)
@@ -420,7 +417,7 @@ class Launcher:
 def launcher_running(data_dir: Path) -> int:
     """The pid of a running launcher (checked by its command line), else 0."""
     try:
-        rec = json.loads((Path(data_dir) / "run" / "launcher.pid").read_text())
+        rec = json.loads((Path(data_dir) / "run" / "launcher.pid").read_text(encoding="utf-8"))
         pid, command = int(rec["pid"]), list(rec["command"])
     except (OSError, ValueError, KeyError, TypeError):
         return 0
@@ -434,7 +431,7 @@ def status(data_dir: Path, out: Callable[[str], None] = print) -> None:
         out("nothing is running")
     for f in files:
         try:
-            rec = json.loads(f.read_text())
+            rec = json.loads(f.read_text(encoding="utf-8"))
             up = ours(int(rec["pid"]), list(rec["command"]))
         except (ValueError, KeyError, TypeError, OSError):
             up = False
@@ -443,21 +440,26 @@ def status(data_dir: Path, out: Callable[[str], None] = print) -> None:
 
 def stop(data_dir: Path, out: Callable[[str], None] = print) -> bool:
     """Asks the running launcher to stop everything; without one, stops what is left."""
+    done = "stopped what a previous launch left"
     if pid := launcher_running(data_dir):
-        os.kill(pid, signal.SIGTERM)
+        with contextlib.suppress(psutil.Error):
+            psutil.Process(pid).terminate()
         end = time.monotonic() + 60
         while time.monotonic() < end and launcher_running(data_dir) == pid:
             time.sleep(0.2)
-        stopped = launcher_running(data_dir) != pid
-        out("stopped" if stopped else "the launcher did not stop in time")
-        return stopped
+        if launcher_running(data_dir) == pid:
+            out("the launcher did not stop in time")
+            return False
+        # On Windows terminate() is TerminateProcess: the launcher could not stop its services itself.
+        # shortcut: they are killed, not shut down gracefully; send CTRL_BREAK_EVENT if one needs it
+        done = "stopped"
     Launcher([], data_dir, out).cleanup()
-    out("stopped what a previous launch left")
+    out(done)
     return True
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="./hearthside.sh", description="Start, watch and stop Hearthside.")
+    p = argparse.ArgumentParser(prog=LAUNCH, description="Start, watch and stop Hearthside.")
     p.add_argument("action", choices=["check", "start", "stop", "status"])
     a = p.parse_args(argv)
     port = int(os.environ.get("HEARTHSIDE_PORT", "8765"))
@@ -491,6 +493,8 @@ def main(argv: list[str] | None = None) -> int:
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
+    if hasattr(signal, "SIGBREAK"):  # Windows: Ctrl-Break
+        signal.signal(signal.SIGBREAK, on_signal)
     if not launcher.start_all():
         return 1
     print(f"Hearthside: http://127.0.0.1:{port}  (Ctrl-C to stop)")

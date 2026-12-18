@@ -153,8 +153,13 @@ def import_avatar(content: Content, data: bytes, filename: str, overwrite: bool 
             raise _issues(errors)
         old = folder.with_name(f".old-{avatar_id}-{secrets.token_hex(4)}")
         if folder.exists():
-            folder.rename(old)
-        staging.rename(folder)
+            folder.rename(old)  # Windows: fails while one of its files is open; nothing has changed yet
+        try:
+            staging.rename(folder)
+        except OSError:
+            if old.exists():
+                old.rename(folder)  # the old avatar back where it was
+            raise
         shutil.rmtree(old, ignore_errors=True)
         atomic_write(item, avatar.model_dump_json(indent=2, exclude_defaults=True, include={"name", "type", "model"}))
     finally:

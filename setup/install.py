@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -57,6 +58,60 @@ TORCH = ["torch==2.4.1", "torchaudio==2.4.1"]  # fish-speech 1.5 wants torch <= 
 TTS_PORT = 8080
 COMPONENTS = ("core", "voice", "tts", "push")
 CHUNK = 1 << 20
+MAC = sys.platform == "darwin"
+INSTALL, LAUNCH = ("install.bat", "hearthside.bat") if os.name == "nt" else ("./install.sh", "./hearthside.sh")
+
+
+def venv_python(venv: Path) -> Path:
+    return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def default_fish_dir() -> Path:
+    """Where each system keeps an app's data; outside data/ so an existing Linux install is found again."""
+    if os.name == "nt":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Hearthside" / "fish-speech"
+    if MAC:
+        return Path.home() / "Library" / "Application Support" / "Hearthside" / "fish-speech"
+    return Path.home() / ".local" / "share" / "fish-speech"
+
+
+def tts_unsupported() -> str:
+    """Why fish-speech 1.5 cannot be installed here, or "" (torch 2.4.1 has wheels for these only)."""
+    machine = platform.machine().lower()
+    if MAC and machine != "arm64":
+        return "torch 2.4.1 has no build for Intel Macs"
+    if os.name == "nt" and machine not in ("amd64", "x86_64"):
+        return "torch 2.4.1 has no build for this processor"
+    return ""
+
+
+# The packages giving each tool, per system (winget ids checked against winget-pkgs).
+POPPLER = {"winget": "oschwartz10612.Poppler", "brew": "poppler", "apt": "poppler-utils", "dnf": "poppler-utils",
+           "pacman": "poppler"}
+PACKAGES = {
+    "git": {"winget": "Git.Git", "brew": "git", "apt": "git", "dnf": "git", "pacman": "git"},
+    "pdftotext": POPPLER,
+    "pdftoppm": POPPLER,
+    "tesseract": {"winget": "UB-Mannheim.TesseractOCR", "brew": "tesseract", "apt": "tesseract-ocr", "dnf": "tesseract",
+                  "pacman": "tesseract tesseract-data-eng"},
+}
+
+
+def install_hint(tools: list[str]) -> str:
+    """The command installing these tools on this system."""
+    def names(key):
+        return " ".join(dict.fromkeys(PACKAGES[t][key] for t in tools))
+    if os.name == "nt":
+        cmd = " then ".join(f"winget install -e --id {n}" for n in names("winget").split())
+        if "tesseract" in tools:  # unverified whether its installer adds itself to PATH
+            cmd += r" (if tesseract is still not found, add C:\Program Files\Tesseract-OCR to PATH)"
+        return cmd + " (then open a new terminal)"
+    if MAC:
+        return f"brew install {names('brew')}"
+    for manager, cmd in (("apt-get", "apt install"), ("dnf", "dnf install"), ("pacman", "pacman -S")):
+        if shutil.which(manager):
+            return f"sudo {cmd} {names(manager.removesuffix('-get'))}"
+    return f"sudo apt install {names('apt')}"
 
 
 class InstallError(Exception):
@@ -124,6 +179,11 @@ def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, check=False, **kw)
 
 
+def capture(cmd: list[str]) -> subprocess.CompletedProcess:
+    """Runs cmd and keeps its output as text; UTF-8 whatever the system's code page."""
+    return run(cmd, capture_output=True, encoding="utf-8", errors="replace")
+
+
 def has_module(name: str, python: str = sys.executable) -> bool:
     return run([python, "-c", f"import {name}"], capture_output=True).returncode == 0
 
@@ -132,7 +192,7 @@ def gpu() -> str:
     """The NVIDIA card's name, or "" (torch's CUDA builds need one)."""
     if not shutil.which("nvidia-smi"):
         return ""
-    r = run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True)
+    r = capture(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"])
     return r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else ""
 
 
@@ -145,6 +205,7 @@ class Installer:
         self.http = http or httpx.Client()
         self.ask = ask or (lambda q: yes or not sys.stdin.isatty() or input(f"{q} [Y/n] ").strip().lower() in ("", "y", "yes", "o", "oui"))
         self.missing: list[str] = []
+        self.unavailable: list[str] = []  # not for this system: reported, never a failure
 
     def models_dir(self, key: str) -> Path:
         return self.data_dir / "models" / "faster-whisper-small" if key == "whisper" else \
@@ -159,14 +220,23 @@ class Installer:
     def system(self) -> None:
         self.out("[1] This computer")
         self.out(f"  ok Python {sys.version.split()[0]}")
-        card = gpu()
-        self.out(f"  {'ok' if card else '--'} graphics card: {card or 'none found (use --cpu)'}")
-        if not card and not self.cpu and "tts" in self.components:
-            self.out("     no NVIDIA card: the speech server will run on the processor (as with --cpu)")
-            self.cpu = True
+        if MAC:
+            self.out("  ok Mac: torch from PyPI, on the Apple graphics (mps) when it is available")
+        else:
+            card = gpu()
+            self.out(f"  {'ok' if card else '--'} graphics card: {card or 'none found (use --cpu)'}")
+            if not card and not self.cpu and "tts" in self.components:
+                self.out("     no NVIDIA card: the speech server will run on the processor (as with --cpu)")
+                self.cpu = True
+        lacking = []
         for tool, what in (("git", "needed for the speech server"), ("pdftotext", "optional: PDF documents"),
-                           ("tesseract", "optional: scanned documents")):
-            self.out(f"  {'ok' if shutil.which(tool) else '--'} {tool} ({what})")
+                           ("pdftoppm", "optional: scanned PDF pages"), ("tesseract", "optional: scanned documents")):
+            found = shutil.which(tool)
+            self.out(f"  {'ok' if found else '--'} {tool} ({what})")
+            if not found:
+                lacking.append(tool)
+        if lacking:
+            self.out(f"     to install them: {install_hint(lacking)}")
         need = sum(self._left(k) for k, c in (("whisper", "voice"), ("fish", "tts")) if c in self.components)
         free = shutil.disk_usage(self.data_dir if self.data_dir.exists() else self.project).free
         self.out(f"  {'ok' if free > need * 1.2 else '--'} disk: {free / 1e9:.1f} GB free, about {need / 1e9:.1f} GB to download")
@@ -227,9 +297,13 @@ class Installer:
 
     def tts(self) -> None:
         self.out("[4] Speech server (fish-speech 1.5)")
-        d, python = self.fish_dir, self.fish_dir / ".venv" / "bin" / "python"
+        d, python = self.fish_dir, venv_python(self.fish_dir / ".venv")
+        if why := tts_unsupported():
+            self.out(f"  -- not available on this system ({why})")
+            self.unavailable.append(f"tts ({why})")
+            return
         if self.check:
-            tag = run(["git", "-C", str(d), "describe", "--tags", "--exact-match"], capture_output=True, text=True)
+            tag = capture(["git", "-C", str(d), "describe", "--tags", "--exact-match"])
             self.note(tag.returncode == 0 and tag.stdout.strip() == FISH_TAG, f"fish-speech {FISH_TAG} in {d}")
             self.note(python.is_file() and has_module("torch, fish_speech", str(python)), "its environment (torch)")
             self.fetch("fish")
@@ -239,17 +313,25 @@ class Installer:
                 raise InstallError(f"{d} exists and is not a fish-speech copy: move it, or choose another --fish-dir")
             if run(["git", "clone", "--depth", "1", "--branch", FISH_TAG, FISH_GIT, str(d)]).returncode != 0:
                 raise InstallError("git clone failed")
-        tag = run(["git", "-C", str(d), "describe", "--tags", "--exact-match"], capture_output=True, text=True).stdout.strip()
+        tag = capture(["git", "-C", str(d), "describe", "--tags", "--exact-match"]).stdout.strip()
         if tag != FISH_TAG:
             raise InstallError(f"{d} is not at {FISH_TAG} ({tag or 'unknown version'}): left untouched")
         if not python.is_file() and run(["uv", "venv", "--python", "3.12", str(d / ".venv")]).returncode != 0:
             raise InstallError("cannot create the speech server's environment")
         if not has_module("torch, fish_speech", str(python)):
-            index = "https://download.pytorch.org/whl/" + ("cpu" if self.cpu else "cu121")
-            if not self.ask(f"  Install torch for the {'processor' if self.cpu else 'graphics card'} (about {1 if self.cpu else 3} GB)?"):
+            if MAC and not any(Path(p, "include", "portaudio.h").is_file() for p in ("/opt/homebrew", "/usr/local")):
+                self.note(False, "speech server: pyaudio needs portaudio first: brew install portaudio")
+                return
+            if MAC:  # PyPI's torch is the one with Apple graphics support; there is no CUDA there.
+                index, what = [], "Mac"
+            elif self.cpu:
+                index, what = ["--index-url", "https://download.pytorch.org/whl/cpu"], "processor"
+            else:
+                index, what = ["--index-url", "https://download.pytorch.org/whl/cu121"], "graphics card"
+            if not self.ask(f"  Install torch for the {what} (about {3 if what == 'graphics card' else 1} GB)?"):
                 self.note(False, "speech server environment: skipped")
                 return
-            for cmd in (["uv", "pip", "install", "--python", str(python), *TORCH, "--index-url", index],
+            for cmd in (["uv", "pip", "install", "--python", str(python), *TORCH, *index],
                         ["uv", "pip", "install", "--python", str(python), "-e", str(d)]):
                 if run(cmd).returncode != 0:
                     raise InstallError(f"failed: {' '.join(cmd)}")
@@ -259,11 +341,17 @@ class Installer:
         command = [str(python), "tools/api_server.py", "--listen", f"127.0.0.1:{TTS_PORT}",
                    "--llama-checkpoint-path", str(ckpt), "--decoder-checkpoint-path",
                    str(ckpt / "firefly-gan-vq-fsq-8x1024-21hz-generator.pth"), "--decoder-config-name", "firefly_gan_vq",
-                   *(["--device", "cpu"] if self.cpu else ["--half"])]
+                   *self.device(python)]
         self.service({"name": "tts", "command": command, "cwd": str(d), "health": f"http://127.0.0.1:{TTS_PORT}/v1/health",
                       "start_timeout": 600, "restart": True, "optional": True})
         self.settings({"tts": {"url": f"http://127.0.0.1:{TTS_PORT}"}}, only_if_default=True)
-        self.out("  ok ./hearthside.sh starts it")
+        self.out(f"  ok {LAUNCH} starts it")
+
+    def device(self, python: Path) -> list[str]:
+        if MAC:  # no --half: mps and the processor run fish-speech in bfloat16
+            mps = capture([str(python), "-c", "import torch; print(torch.backends.mps.is_available())"]).stdout.strip() == "True"
+            return ["--device", "mps" if mps else "cpu"]
+        return ["--device", "cpu"] if self.cpu else ["--half"]
 
     def push(self) -> None:
         self.out("[5] Phone notifications")
@@ -284,7 +372,7 @@ class Installer:
     def service(self, entry: dict) -> None:
         from setup.launch import Config, Service
         path = self.data_dir / "launcher.json"
-        config = json.loads(path.read_text()) if path.exists() else {"services": []}
+        config = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"services": []}
         config["services"] = [s for s in config.get("services", []) if s.get("name") != entry["name"]] + [entry]
         Config.model_validate(config)
         Service.model_validate(entry)
@@ -295,23 +383,30 @@ class Installer:
         steps = {"core": self.core, "voice": self.voice, "tts": self.tts, "push": self.push}
         for name in COMPONENTS:
             if name in self.components:
-                steps[name]()
+                try:
+                    steps[name]()
+                except InstallError as e:
+                    if name == "core":
+                        raise
+                    self.note(False, f"{name}: {e}")  # optional features are isolated: the others go on
+        for what in self.unavailable:
+            self.out(f"Not available on this system: {what}")
         if self.check:
             self.out("Complete." if not self.missing else f"{len(self.missing)} thing(s) to install: run without --check.")
         elif self.missing:
             self.out(f"Done, except: {', '.join(self.missing)}. Run again to finish.")
         else:
-            self.out("Done. Start it with: ./hearthside.sh")
+            self.out(f"Done. Start it with: {LAUNCH}")
         return not self.missing
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="./install.sh", description="Install or check Hearthside.")
+    p = argparse.ArgumentParser(prog=INSTALL, description="Install or check Hearthside.")
     p.add_argument("--check", action="store_true", help="verify only, change nothing")
     p.add_argument("--cpu", action="store_true", help="no graphics card")
     p.add_argument("--only", default=",".join(COMPONENTS), help=f"some of: {', '.join(COMPONENTS)}")
     p.add_argument("--yes", action="store_true", help="do not ask before large downloads")
-    p.add_argument("--fish-dir", default=str(Path.home() / ".local" / "share" / "fish-speech"))
+    p.add_argument("--fish-dir", default=str(default_fish_dir()))
     a = p.parse_args(argv)
     components = [c.strip() for c in a.only.split(",") if c.strip()]
     if unknown := [c for c in components if c not in COMPONENTS]:

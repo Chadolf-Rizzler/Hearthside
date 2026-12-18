@@ -1,0 +1,28 @@
+@echo off
+rem Starts Hearthside and the services it uses. Installs nothing: that is install.bat.
+rem   hearthside.bat [check|stop|status]
+setlocal
+chcp 65001 >nul
+set "PYTHONUTF8=1"
+cd /d "%~dp0"
+rem where uv's installer puts uv, maybe not on PATH yet
+set "PATH=%USERPROFILE%\.local\bin;%PATH%"
+set "action=%~1"
+if "%action%"=="" set "action=start"
+for %%a in (check start stop status) do if /i "%action%"=="%%a" goto known
+echo usage: hearthside.bat [check^|stop^|status] 1>&2
+exit /b 2
+:known
+where uv >nul 2>nul || goto missing
+if not exist ".venv\" goto missing
+rem --no-sync: a plain `uv run` would resync and drop the voice/push extras the installer added.
+uv run --no-sync python -m setup.launch %action%
+goto end
+:missing
+echo Hearthside n'est pas installé : lancez d'abord install.bat 1>&2
+cmd /c exit 1
+:end
+set "code=%errorlevel%"
+rem Opened by a double-click: keep the window until it is read.
+echo %cmdcmdline% | findstr /i /c:"%~nx0" >nul && pause
+exit /b %code%

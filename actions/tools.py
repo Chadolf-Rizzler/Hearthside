@@ -9,8 +9,8 @@ connection, then its server is set aside for REST seconds. Results are announced
 conversation is calm, as data (cleaned, capped), never stored as the person's words, and an
 announcement never runs a steward.
 
-Isolated mode: the program sees only PATH and a private home under data/tools/<id>/, none of the
-person's environment variables. It limits what it sees; it is not a sandbox.
+Isolated mode: the program sees only PATH and a private home under data/tools/<id>/ (on Windows also
+the system variables programs need to start), none of the person's environment variables. It limits what it sees; it is not a sandbox.
 Secrets (the server's env values) are masked in every error and log line."""
 
 import asyncio
@@ -19,7 +19,7 @@ import json
 import logging
 import os
 import re
-import signal
+import shutil
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timezone
@@ -28,6 +28,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+import processes
 from knowledge.documents import SECRET, clean
 from conversation.expression import spoken
 from actions.hermes import HermesError
@@ -130,17 +131,31 @@ class Connection:
         base = dict(os.environ) if not self.server.isolated else {
             "PATH": os.environ.get("PATH", os.defpath), "HOME": str(self.home),
             "TMPDIR": str(self.home / "tmp"), "LANG": "C.UTF-8"}
+        if self.server.isolated and os.name == "nt":  # without these, Python and Node do not start on Windows
+            base |= {k: os.environ[k] for k in ("SYSTEMROOT", "COMSPEC", "PATHEXT", "WINDIR") if k in os.environ}
+            base |= dict.fromkeys(("TEMP", "TMP"), str(self.home / "tmp"))
+            base |= dict.fromkeys(("USERPROFILE", "APPDATA", "LOCALAPPDATA"), str(self.home))
         return {**base, **self.server.env}
+
+    def program(self, env: dict[str, str]) -> str:
+        """command[0] found on the program's own PATH: on Windows `npx` is npx.cmd, which exec does not find."""
+        exe = self.server.command[0]
+        if os.sep in exe or (os.altsep and os.altsep in exe):
+            return exe  # a path: relative ones are from the program's home, its cwd
+        if found := shutil.which(exe, path=env.get("PATH", os.defpath)):
+            return found
+        raise ToolError("tool_start", self.mask(f"command not found: {exe} (install it, or give its full path)"))
 
     async def start(self) -> list[dict]:
         """Starts the program, handshakes, and returns its tools."""
         (self.home / "tmp").mkdir(parents=True, exist_ok=True)
+        env = self.environment()
         try:
             self.proc = await asyncio.create_subprocess_exec(
-                *self.server.command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE, env=self.environment(), cwd=self.home, limit=MAX_LINE,
-                start_new_session=True)  # its own process group: close() also stops what it spawned (npx)
-        except OSError as e:
+                self.program(env), *self.server.command[1:], stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env, cwd=self.home,
+                limit=MAX_LINE, start_new_session=True)  # POSIX: a Ctrl-C in the terminal is not sent to it
+        except (OSError, NotImplementedError) as e:  # NotImplementedError: an event loop without subprocesses
             raise ToolError("tool_start", self.mask(f"{type(e).__name__}: {e}")) from None
         self._tasks = [asyncio.create_task(self._read()), asyncio.create_task(self._drain())]
         await self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
@@ -222,17 +237,17 @@ class Connection:
             task.cancel()
         if not self.alive:
             return
+        started = processes.tree(self.proc.pid)[1:]  # what it spawned (npx: node), found before it stops
         with contextlib.suppress(ProcessLookupError, PermissionError):
-            if hasattr(os, "killpg"):
-                os.killpg(self.proc.pid, signal.SIGTERM)
-            else:
-                self.proc.terminate()
+            self.proc.terminate()
         try:
             await asyncio.wait_for(self.proc.wait(), 3)
         except TimeoutError:
             with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(self.proc.pid, signal.SIGKILL) if hasattr(os, "killpg") else self.proc.kill()
+                self.proc.kill()
             await self.proc.wait()
+        # The program itself is waited by asyncio above: psutil reaping it too would race asyncio.
+        await asyncio.to_thread(processes.stop, started, 3)
 
 
 class Call(BaseModel):

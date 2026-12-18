@@ -224,7 +224,7 @@ def read_pdf(path: Path) -> tuple[list[tuple[int, str]], str]:
             for i in blank:
                 try:
                     _run(["pdftoppm", "-f", str(i + 1), "-l", str(i + 1), "-r", "300", "-gray", "-png",
-                          str(path), f"{tmp}/p{i}"], 120)
+                          str(path), str(Path(tmp) / f"p{i}")], 120)
                     image = next(Path(tmp).glob(f"p{i}-*.png"))
                     pages[i] = _run(["tesseract", str(image), "-", "-l", ocr_languages()], 300).decode("utf-8", errors="replace")
                 except (OSError, StopIteration, subprocess.SubprocessError):

@@ -23,29 +23,55 @@ Un contenu invalide ou absent est remplacé par celui de `defaults/`, sans jamai
 
 ## Installation
 
+Hearthside marche sous Linux, macOS et Windows, avec la même expérience : un script d'installation, un script de lancement.
+
+| Système | Installer | Lancer |
+|---|---|---|
+| Linux, macOS | `./install.sh` | `./hearthside.sh` |
+| Windows | `install.bat` (double-clic ou terminal) | `hearthside.bat` |
+
 ```sh
 ./install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+install.bat  [--check] [--cpu] [--only core,voice,tts,push] [--yes]
 ```
 
-L'installateur installe uv s'il manque, puis l'environnement Python, les modèles (téléchargements vérifiés et reprenables) et le serveur de voix. On peut le relancer sans risque : il ne fait que ce qui manque.
+L'installateur installe uv s'il manque (après confirmation), puis l'environnement Python, les modèles (téléchargements vérifiés et reprenables) et le serveur de voix. On peut le relancer sans risque : il ne fait que ce qui manque.
 
 - `--check` vérifie seulement, sans rien écrire ;
-- `--cpu` pour une machine sans carte graphique ;
+- `--cpu` pour une machine sans carte graphique (automatique si aucune carte NVIDIA n'est trouvée) ;
 - `--only` n'installe que certains composants : `core` (l'application), `voice` (reconnaissance vocale), `tts` (serveur de voix), `push` (notifications sur le téléphone). Par exemple `./install.sh --only voice` ;
-- `--yes` ne demande pas avant les gros téléchargements.
+- `--yes` ne demande pas avant les gros téléchargements ;
+- `--fish-dir` change le dossier du serveur de voix (par défaut : `~/.local/share/fish-speech` sous Linux, `~/Library/Application Support/Hearthside/fish-speech` sous macOS, `%LOCALAPPDATA%\Hearthside\fish-speech` sous Windows).
 
-Outils système optionnels pour les documents : `pdftotext`, `pdftoppm` et `tesseract`.
+Serveur de voix (fish-speech 1.5) selon le système :
+
+- **Linux, Windows (x64)** : sur la carte NVIDIA si elle est trouvée, sinon sur le processeur ;
+- **macOS (Apple Silicon)** : sur la puce graphique (`mps`) si elle est disponible, sinon sur le processeur. Il faut d'abord `brew install portaudio` ;
+- **Mac Intel, Windows ARM** : non disponible (torch 2.4.1 n'existe pas pour ces machines). Le reste de Hearthside marche.
+
+### Outils système
+
+L'installateur ne les installe pas, mais donne la commande quand l'un manque. `git` sert au serveur de voix ; `pdftotext`, `pdftoppm` et `tesseract` sont optionnels (documents PDF et scannés).
+
+| Système | Commande |
+|---|---|
+| Debian, Ubuntu | `sudo apt install git poppler-utils tesseract-ocr` |
+| Fedora | `sudo dnf install git poppler-utils tesseract` |
+| Arch | `sudo pacman -S git poppler tesseract tesseract-data-eng` |
+| macOS | `brew install git poppler tesseract` |
+| Windows | `winget install -e --id Git.Git`, `winget install -e --id oschwartz10612.Poppler`, `winget install -e --id UB-Mannheim.TesseractOCR`, puis ouvrez un nouveau terminal ; si `tesseract` reste introuvable, ajoutez `C:\Program Files\Tesseract-OCR` au PATH |
 
 ## Lancement
 
 ```sh
-./hearthside.sh
+./hearthside.sh        # Linux, macOS
+hearthside.bat         # Windows
 ```
 
 Ouvrez ensuite http://127.0.0.1:8765. Les serveurs LLM se règlent dans la page des réglages. Le script démarre aussi les services déclarés dans `data/launcher.json` (le serveur de voix, par exemple), et Ctrl-C arrête tout.
 
 ```sh
-./hearthside.sh check    # ce qui manque avant de démarrer
+./hearthside.sh check    # ce qui manque avant de démarrer (hearthside.bat check sous Windows)
 ./hearthside.sh stop     # arrête un lancement en cours
 ./hearthside.sh status
 ```
@@ -59,7 +85,7 @@ Ouvrez ensuite http://127.0.0.1:8765. Les serveurs LLM se règlent dans la page 
 | `HEARTHSIDE_DATA` | Dossier des données | `data` |
 | `HEARTHSIDE_REMOTE` | Noms d'un proxy HTTPS du réseau privé (ex. `tailscale serve`), séparés par des virgules, pour le téléphone | aucun |
 
-Par exemple : `HEARTHSIDE_PORT=9000 ./hearthside.sh`.
+Par exemple : `HEARTHSIDE_PORT=9000 ./hearthside.sh` (Windows : `set HEARTHSIDE_PORT=9000` puis `hearthside.bat`).
 
 ## Contenu
 
