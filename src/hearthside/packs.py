@@ -51,8 +51,11 @@ def export_pack(content: Content, name: str, selection: list[str] | None = None)
             zf.write(item, f"{category}/{item.name}")
             folder = root / item_id
             for path in sorted(folder.rglob("*")) if folder.is_dir() else []:
-                if path.is_file() and not path.is_symlink():  # a link could point anywhere on the disk
-                    zf.write(path, path.relative_to(content.content_dir).as_posix())
+                rel = path.relative_to(content.content_dir).as_posix()
+                # Links could point anywhere on the disk; files import would refuse (temp files, .DS_Store,
+                # unlisted types) would make the pack unimportable.
+                if path.is_file() and not path.is_symlink() and _check_name(rel) is None:
+                    zf.write(path, rel)
     return buf.getvalue()
 
 

@@ -9,8 +9,9 @@
 }
 body {
   margin: 0; font-family: var(--font-body); color: var(--color-text);
-  background: var(--background, var(--color-background));
-  background-image: var(--background-image, none); background-size: cover; background-attachment: fixed;
+  /* One chain: a separate background-image line would reset a gradient set through --background. */
+  background: var(--background-image, var(--background, var(--color-background)));
+  background-size: cover; background-attachment: fixed;
 }
 nav { display: flex; gap: 1rem; padding: 1rem; border-bottom: 1px solid var(--color-border); }
 a { color: var(--color-accent); }

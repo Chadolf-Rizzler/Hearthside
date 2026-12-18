@@ -95,9 +95,10 @@ function addMessage(role, text) {
 function onEvent(ev, msg) {
   if (ev.type === "delta") { msg.body.textContent += ev.text; return; }
   msg.li.removeAttribute("aria-busy");
-  if (ev.type === "replied") msg.note.textContent = timingText(ev.timing);
+  if (ev.type === "replied") { msg.replied = true; msg.note.textContent = timingText(ev.timing); }
   if (ev.type === "considered") addMessage("assistant", ev.text).note.textContent = timingText(ev.timing);
-  if (ev.type === "interrupted") msg.note.textContent = t("chat.interrupted");
+  // After "replied" the fast reply is complete: an interruption only dropped the considered draft.
+  if (ev.type === "interrupted" && !msg.replied) msg.note.textContent = t("chat.interrupted");
   if (ev.type === "error") { msg.note.textContent = errorText(ev); msg.li.classList.add("error"); }
 }
 

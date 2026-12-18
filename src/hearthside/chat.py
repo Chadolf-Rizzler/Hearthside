@@ -26,11 +26,12 @@ log = logging.getLogger(__name__)
 CONTEXT_MESSAGES = 40  # shortcut: fixed window of recent messages, upgrade when long-term memory lands
 TERMINAL = {"done", "interrupted", "error"}  # last event of a turn; others: delta, replied, considered
 PASS = "[PASS]"
-# Engine mechanism, not identity: how the considered role is asked for a follow-up.
+# Engine mechanism, not identity: how the considered role is asked for a follow-up. Sent as a final
+# user-role turn: a trailing assistant message is continued as a prefill by some servers, refused by others.
 CONSIDER = (
-    "The last assistant message is your quick reply. Think it over. If something important is "
-    "missing, wrong or worth adding, write only a short follow-up message, in the same voice and "
-    f"language, that does not repeat the quick reply. If the quick reply was enough, answer exactly {PASS}"
+    "(Engine note, not from the person.) Your previous message was a quick reply. Think it over. If "
+    "something important is missing, wrong or worth adding, write only a short follow-up message, in the "
+    f"same voice and language, that does not repeat the quick reply. If it was enough, answer exactly {PASS}"
 )
 
 
@@ -83,13 +84,13 @@ class Chat:
         self._save(self.timings_path, Timings.dump_json(list(self.timings)))
         return timing
 
-    def prompt(self, extra: str = "") -> list[dict]:
+    def prompt(self) -> list[dict]:
         s = self.settings.value
         # Read every turn: hot reload and fallback to the default personality come for free.
         persona = self.content.get("personalities", s.personality)
         speech = self.content.get("languages", s.speech_language).speech
         name_line = speech.phrases.get("user_name", "").replace("{name}", s.user_name) if s.user_name else ""
-        system = "\n\n".join(p for p in (persona.text, speech.instructions, speech.style, name_line, extra) if p)
+        system = "\n\n".join(p for p in (persona.text, speech.instructions, speech.style, name_line) if p)
         recent: list[dict] = []
         for m in self.history[-CONTEXT_MESSAGES:]:
             # Merged: a failed turn leaves two user messages in a row, which many chat templates refuse.
@@ -97,6 +98,8 @@ class Chat:
                 recent[-1]["content"] += "\n\n" + m.content
             else:
                 recent.append({"role": m.role, "content": m.content})
+        while recent and recent[0]["role"] == "assistant":  # the window may start mid-turn; templates refuse that
+            recent.pop(0)
         return [{"role": "system", "content": system}, *recent]
 
     async def clear(self) -> None:
@@ -126,6 +129,7 @@ class Chat:
     async def _reply(self, events: asyncio.Queue) -> None:
         roles = self.settings.value.roles
         try:
+            # No considered stage after an empty reply: its instruction would follow the user's message.
             if await self._fast(events, roles.fast) and roles.considered.url and roles.considered.model:
                 await self._consider(events, roles.considered)
             events.put_nowait({"type": "done"})
@@ -134,7 +138,7 @@ class Chat:
             raise
 
     async def _fast(self, events: asyncio.Queue, role: Role) -> bool:
-        """Streams the fast reply. Returns False if the turn ended with an error event."""
+        """Streams the fast reply. Returns True if it produced text without error."""
         start, first, parts = time.monotonic(), None, []
         failure, cancelled = None, False
         try:
@@ -157,13 +161,14 @@ class Chat:
                 self._add("assistant", "".join(parts), interrupted=status != "done")
             timing = self._record("fast", role, start, first, status)
         events.put_nowait({**(failure or {"type": "replied"}), "timing": timing})
-        return failure is None
+        return failure is None and bool(parts)
 
     async def _consider(self, events: asyncio.Queue, role: Role) -> None:
         """Drafts the considered follow-up. Its failure never affects the fast reply."""
         start, first, parts, status = time.monotonic(), None, [], "error"
         try:
-            async for text in stream_chat(self.http, role, self.prompt(extra=CONSIDER)):
+            prompt = [*self.prompt(), {"role": "user", "content": CONSIDER}]
+            async for text in stream_chat(self.http, role, prompt):
                 if first is None:
                     first = time.monotonic() - start
                 parts.append(text)

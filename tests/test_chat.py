@@ -235,7 +235,8 @@ def test_considered_reply_follows_the_fast_one(content, tmp_path):
     assert [e["type"] for e in events if e["type"] != "delta"] == ["replied", "considered", "done"]
     assert [m.content for m in chat.history] == ["hi", "Hello", "Also, take care."]
     # The considered role saw the fast reply, and the two replies are one assistant turn next time.
-    assert seen[0]["messages"][-1] == {"role": "assistant", "content": "Hello"}
+    assert seen[0]["messages"][-2] == {"role": "assistant", "content": "Hello"}
+    assert seen[0]["messages"][-1]["role"] == "user" and "[PASS]" in seen[0]["messages"][-1]["content"]
     assert chat.prompt()[-1]["content"] == "Hello\n\nAlso, take care."
     assert [(t["role"], t["status"]) for t in chat.timings] == [("fast", "done"), ("considered", "done")]
 
@@ -356,3 +357,24 @@ def test_first_launch_shows_the_welcome_screen(content, tmp_path):
     assert client.get("/api/settings").json()["first_launch"] is True
     client.put("/api/settings", json={})  # "skip" saves the defaults once
     assert client.get("/", follow_redirects=False).status_code == 200
+
+
+def test_no_considered_stage_after_an_empty_fast_reply(content, tmp_path):
+    seen = []
+    empty = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: (seen.append(r.url.host), httpx.Response(200, content=b"data: [DONE]\n\n"))[1]))
+
+    async def run():
+        chat = make_chat(content, tmp_path, empty)
+        chat.settings.update({"roles": {"considered": CONSIDERED}})
+        return await drain(await chat.send("hi"))
+
+    assert asyncio.run(run())[-1]["type"] == "done" and seen == ["llm.test"]
+
+
+def test_context_window_never_starts_with_an_assistant_message(content, tmp_path, monkeypatch):
+    monkeypatch.setattr("hearthside.chat.CONTEXT_MESSAGES", 2)
+    chat = make_chat(content, tmp_path, fake_server())
+    for role, text in [("user", "a"), ("assistant", "b"), ("assistant", "c"), ("user", "d")]:
+        chat._add(role, text)
+    assert [m["role"] for m in chat.prompt()[1:]] == ["user"]

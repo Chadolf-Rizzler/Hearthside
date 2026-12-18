@@ -37,6 +37,8 @@ def test_export_then_import_into_another_install(tmp_path):
     (avatars / "luna").mkdir()
     (avatars / "luna" / "luna.model3.json").write_text("{}")
     (avatars / "luna" / "tex.png").write_bytes(b"png")
+    (avatars / "luna" / ".DS_Store").write_bytes(b"x")  # files import would refuse are left out
+    (avatars / "luna" / "notes.lab").write_text("x")
     (content.content_dir / "personalities" / "kai.md").write_text("---\nname: Kai\n---\nCalm.")
     content.reload()
     r = client.get("/api/packs/export", params={"name": "luna pack", "item": ["avatars/luna", "personalities/kai"]})
