@@ -236,6 +236,14 @@ function pump() {
   });
 }
 
+// While her voice plays, the server holds the muse and tool results back; the signal expires on its own.
+let saidSpeaking = false;
+setInterval(() => {
+  const now = speaking();
+  if (now || saidSpeaking) sendJSON("POST", "/api/voice/speaking", { speaking: now }).catch(() => {});
+  saidSpeaking = now;
+}, 4000);
+
 function speakItem(item) {
   if (!prefs.speak || speaker.off || item.msg?.silenced) return;
   speaker.queue.push(item);
@@ -552,7 +560,7 @@ function roleFieldset(role) {
   if (role === "muse") {
     const note = node.querySelector("[data-role-note]");
     note.hidden = false;
-    note.textContent = t("settings.role_later");
+    note.textContent = t("settings.role_muse");
   }
   for (const el of node.querySelectorAll("[data-field]")) { el.id = `${role}-${el.dataset.field}`; el.name = `${role}.${el.dataset.field}`; }
   for (const el of node.querySelectorAll("[data-for]")) el.htmlFor = `${role}-${el.dataset.for}`;
@@ -581,6 +589,7 @@ async function setupSettings() {
       form.elements.ui_language.prepend(new Option(t("settings.ui_language_auto"), "", false, !s.ui_language));
     }
     if (form.elements.style) fillSelect(form.elements.style, s.styles, s.style);
+    if (form.elements.muse_frequency) form.elements.muse_frequency.value = s.muse_frequency;
     if (form.elements.timezone) form.elements.timezone.value = s.timezone;
     if (form.elements.voice) {
       fillSelect(form.elements.voice, s.voices, s.voice);
@@ -633,6 +642,7 @@ async function setupSettings() {
     e.preventDefault();
     const patch = { user_name: form.user_name.value, personality: form.personality.value, speech_language: form.speech_language.value, roles: {} };
     if (form.elements.style) patch.style = form.elements.style.value;
+    if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
     if (form.elements.ui_language) patch.ui_language = form.elements.ui_language.value;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
     if (form.elements.voice) {
@@ -812,6 +822,27 @@ async function setupDocuments() {
   await showDocuments();
 }
 
+// --- private thoughts -----------------------------------------------------
+async function showMuse() {
+  const list = $("muse-journal");
+  if (!list) return;
+  let data;
+  try { data = await getJSON("/api/muse"); } catch { return; }
+  $("muse-none").hidden = data.journal.length > 0;
+  list.replaceChildren(...data.journal.map((e) => {
+    const li = document.createElement("li");
+    const lines = [`${new Date(e.at).toLocaleString()} — ${e.thought}`]; // textContent only: model output
+    if (e.hints.length) lines.push(`${t("muse.hints")}: ${e.hints.join(" · ")}`);
+    if (e.plan) lines.push(`${t("muse.plan")}: ${e.plan}`);
+    if (e.speak) lines.push(`${t("muse.speak")}: ${e.speak}${e.spoken ? ` ${t("muse.spoken")}` : ""}`);
+    li.append(...lines.map((l) => Object.assign(document.createElement("p"), { textContent: l })));
+    return li;
+  }));
+  $("muse-clear").onclick = async () => {
+    if (confirm(t("muse.clear_confirm"))) { await sendJSON("DELETE", "/api/muse"); showMuse(); }
+  };
+}
+
 // --- tools ----------------------------------------------------------------
 // NAME=value lines. A saved variable is shown as "NAME=" (its value never reaches the page): empty keeps it.
 const envLines = (text) => Object.fromEntries(text.split("\n").map((l) => l.trim()).filter((l) => l.includes("="))
@@ -899,5 +930,5 @@ async function setupTools() {
 singleTab();
 const translated = translate();
 translated.then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(),
+  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(),
 ]));

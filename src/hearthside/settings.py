@@ -64,6 +64,7 @@ class Settings(Strict):
     stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
     avatar: str = "default"  # content/avatars/<id>.json, the one on the scene
     collections: list[Collection] = Field([], max_length=100)  # reference documents
+    muse_frequency: Literal["normal", "rare", "off"] = "normal"  # private thoughts after a silence (muse.py)
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
 
 

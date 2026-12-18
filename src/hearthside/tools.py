@@ -406,7 +406,7 @@ class Tools:
         return "\n".join([ANNOUNCE, *lines])
 
     def calm(self) -> bool:
-        if self.chat.busy:
+        if self.chat.busy or self.chat.speaking:
             return False
         if not self.chat.history:
             return True

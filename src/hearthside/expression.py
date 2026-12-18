@@ -25,7 +25,7 @@ TAG = re.compile(
 PARTIAL = re.compile(rf"(?:\[\s*(?:{_NAME}\s*(?:[:=]\s*[\w-]*\s*)?)?|\{{\s*[\w-]*\s*|<\s*/?\s*[A-Za-z]*\s*)$")
 
 
-ENGINE_TAGS = ("remind", "tool")  # [remind]: reminders.HOW, [tool]: tools.HOW; never emotions
+ENGINE_TAGS = ("remind", "tool", "muse")  # reminders.HOW, tools.NOTE, chat.CONSIDER; never emotions
 
 # A reasoning server's thinking (unclosed: up to the end), not the companion's own <thought>.
 REASONING = re.compile(r"<\s*think(?:ing)?\s*>.*?(?:<\s*/\s*think(?:ing)?\s*>|$)", re.I | re.S)

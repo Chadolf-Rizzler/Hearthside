@@ -24,6 +24,7 @@ from .llm import LLMError, Role, stream_chat
 from .memory import Memory, MemoryStore
 from . import reminders as rem
 from . import tools as tl
+from .muse import Muse
 from .settings import SettingsStore
 
 log = logging.getLogger(__name__)
@@ -38,8 +39,10 @@ PASS = "[PASS]"
 CONSIDER = (
     "(Engine note, not from the person.) Your previous message was a quick reply. Think it over. If "
     "something important is missing, wrong or worth adding, write only a short follow-up message, in the "
-    f"same voice and language, that does not repeat the quick reply. If it was enough, answer exactly {PASS}"
+    f"same voice and language, that does not repeat the quick reply. If it was enough, answer exactly {PASS}. "
+    "If the conversation deserves more thought later, add [muse] (with your follow-up or your pass)."
 )
+SPEAKING = 8.0  # seconds a "speaking" signal from the page lasts: it expires if the tab dies mid-sentence
 
 
 class Message(BaseModel):
@@ -75,6 +78,8 @@ class Chat:
         self.reminders = rem.Reminders(rem.ReminderStore(Path(data_dir) / "reminders.json",
                                                          lambda: self.settings.value.timezone), settings, http, self)
         self.tools = tl.Tools(settings, http, self, Path(data_dir))
+        self.muse = Muse(settings, http, self, Path(data_dir) / "muse.json")
+        self._speaking_until = 0.0
         self._recalled = ""  # this turn's memory, documents and reminders notes, shared by both stages
         self._remind = False  # the reply asked the engine to change reminders ([remind])
         self._tool = False  # the reply asked the engine to call a tool ([tool])
@@ -82,6 +87,16 @@ class Chat:
     @property
     def busy(self) -> bool:
         return self._task is not None and not self._task.done()
+
+    @property
+    def speaking(self) -> bool:
+        """The page is playing her voice (it owns the audio and says so while it plays)."""
+        return time.monotonic() < self._speaking_until
+
+    def heard_speaking(self, speaking: bool) -> None:
+        self._speaking_until = time.monotonic() + SPEAKING if speaking else 0.0
+        if not speaking:
+            self.tools._wake.set()
 
     def _save(self, path: Path, data: bytes) -> None:
         try:
@@ -220,7 +235,7 @@ class Chat:
                     log.error("%s failed", name, exc_info=found)
                 else:
                     notes.append(found)
-            notes += [self.reminders.note(), self.tools.note()]
+            notes += [self.reminders.note(), self.tools.note(), self.muse.note()]
             self._recalled = "\n\n".join(n for n in notes if n)
             # No considered stage after an empty reply: its instruction would follow the user's message.
             if await self._fast(events, roles.fast) and roles.considered.url and roles.considered.model:
@@ -268,6 +283,9 @@ class Chat:
         for event in parsed:
             if event["type"] in ("remind", "tool"):
                 setattr(self, f"_{event['type']}", True)
+                continue
+            if event["type"] == "muse":  # more thought asked for: the muse runs once the turn is quiet
+                self.muse.kick()
                 continue
             if event["type"] == "language":  # kept for the next turns: the prompt is rebuilt from settings
                 try:
@@ -320,6 +338,8 @@ class Chat:
             parsed = parser.feed(draft, final=True)
             # Tolerant: "[neutral] [PASS]" or a reply with nothing said is a pass too.
             status = "passed" if not parser.text or PASS.lower() in draft.lower() else "done"
+            if {"type": "muse"} in parsed:  # asked for with a pass too
+                self.muse.kick()
         except asyncio.CancelledError:
             status = "abandoned"  # a newer message or stop: the draft is dropped, nothing written
             raise

@@ -52,6 +52,10 @@ class MappingIn(Strict):
     motions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
 
 
+class SpeakingIn(Strict):
+    speaking: bool
+
+
 class ToolIn(Strict):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     command: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8192)]
@@ -110,8 +114,11 @@ def create_app(
         scheduler = asyncio.create_task(chat.reminders.run())
         scanner = asyncio.create_task(chat.documents.run())
         tools = asyncio.create_task(chat.tools.run())
+        muse = asyncio.create_task(chat.muse.run())
         yield
         tools.cancel()
+        muse.cancel()
+        await chat.muse.close()
         await chat.tools.close()  # stops the tool programs
         task.cancel()
         scheduler.cancel()
@@ -204,6 +211,21 @@ def create_app(
         except VoiceError as e:
             return JSONResponse({"code": e.code}, status_code=e.status)
         return {"text": text}
+
+    @app.post("/api/voice/speaking")
+    def voice_speaking(s: SpeakingIn):
+        """Sent by the page every few seconds while it plays her voice: the muse and tool results wait."""
+        chat.heard_speaking(s.speaking)
+        return {"speaking": chat.speaking}
+
+    @app.get("/api/muse")
+    def muse_journal():
+        return {"journal": chat.muse.public()}
+
+    @app.delete("/api/muse")
+    def muse_clear():
+        chat.muse.clear()
+        return {"journal": []}
 
     @app.get("/api/voice")
     def voice_info():

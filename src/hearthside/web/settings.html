@@ -29,6 +29,12 @@
         <select id="personality" name="personality"></select></p>
       <p><label for="style" data-i18n="settings.style">Interface style</label>
         <select id="style" name="style"></select></p>
+      <p><label for="muse_frequency" data-i18n="settings.muse_frequency">Private thoughts</label>
+        <select id="muse_frequency" name="muse_frequency">
+          <option value="normal" data-i18n="settings.muse.normal">Normal</option>
+          <option value="rare" data-i18n="settings.muse.rare">Rare</option>
+          <option value="off" data-i18n="settings.muse.off">Off</option>
+        </select></p>
       <div id="roles"></div>
       <fieldset>
         <legend data-i18n="settings.voice_title">Voice</legend>
@@ -87,6 +93,11 @@
         <ul class="errors" id="collection-errors"></ul>
       </fieldset>
     </form>
+    <h2 data-i18n="muse.title">Private thoughts</h2>
+    <p data-i18n="muse.help">Her journal.</p>
+    <p id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>
+    <ul id="muse-journal"></ul>
+    <p><button type="button" id="muse-clear" data-i18n="muse.clear">Clear the journal</button></p>
     <h2 data-i18n="tools.title">Tools</h2>
     <p data-i18n="tools.help">Programs she can use for you (MCP servers).</p>
     <ul id="tool-servers"></ul>

@@ -112,14 +112,19 @@ def fingerprint(m) -> str:
     return hashlib.sha256(f"{m.role}\n{m.at}\n{m.content}".encode()).hexdigest()[:16]
 
 
-def operations(reply: str):
-    """The model's {"operations": [...]} (or bare list), found in prose or code fences; None if absent."""
+def first_json(reply: str):
+    """The first JSON object or list in the model's reply, found in prose or code fences; None if absent."""
     text = strip_reasoning(reply)
     starts = [i for i in (text.find("{"), text.find("[")) if i >= 0]
     try:
-        data, _ = json.JSONDecoder().raw_decode(text[min(starts):]) if starts else (None, 0)
+        return json.JSONDecoder().raw_decode(text[min(starts):])[0] if starts else None
     except ValueError:
-        data = None
+        return None
+
+
+def operations(reply: str):
+    """The model's {"operations": [...]} (or bare list); None if absent."""
+    data = first_json(reply)
     return data.get("operations") if isinstance(data, dict) else data
 
 

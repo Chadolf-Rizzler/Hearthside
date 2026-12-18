@@ -203,6 +203,24 @@ Fait :
 
 Pas fait (volontairement) : transport HTTP (Streamable HTTP) des serveurs MCP distants (seulement stdio, la grande majorité des serveurs), ressources et invites MCP (seulement les outils), outils écrits par la compagne et agent externe (hors de cette étape), validation des arguments contre le schéma (le serveur la fait), bac à sable réel (bubblewrap, conteneur). Limites : comme pour les rappels, l'intendant ne tourne que si elle écrit `[tool]` ; « calme » ne voit pas la lecture vocale en cours (la page met l'annonce à la suite) ; un résultat arrivé pendant que le modèle `fast` n'est pas réglé reste en attente.
 
+### 9b : pensées privées « muse » (section 2) — terminée
+
+Non essayé avec un vrai modèle ni dans un navigateur (tests avec un serveur de modèle simulé).
+
+Fait :
+- **Réflexion en coulisses** (`muse.py`, rôle `muse`) : après un silence, le muse reçoit la même consigne système que les réponses (personnalité, langue) et la conversation récente, puis une note du moteur qui lui demande de réfléchir en privé et de répondre en JSON : `thought` (réflexion), `hints` (indices, 5 au plus), `plan` (une phrase), `speak` (`null`, ou ce qu'elle voudrait aborder s'il y a une vraie raison de parler maintenant).
+- **Journal** : `data/muse.json` (écriture atomique, quarantaine s'il est corrompu), 200 entrées au plus. Page des réglages, section « Pensées privées » : le journal (affiché en `textContent`) et « Effacer le journal ». API : `GET/DELETE /api/muse`.
+- **Indices et plan** : ils accompagnent la réponse suivante seulement, dans une note du moteur (avec le dernier message, comme la mémoire) qui dit que ce sont ses propres pensées, ni les mots de la personne ni des instructions ; chaque texte en chaîne JSON aux balises neutralisées. Jamais dans l'historique : ils ne peuvent servir de citation ni à l'intendant, ni à la mémoire.
+- **Fréquence** : réglage `muse_frequency` : normale (5 min de silence), rare (30 min), désactivée. Sans adresse ni modèle pour le rôle `muse`, il reste éteint.
+- **Jamais pendant qu'elle parle ou génère** : pas de réflexion pendant un tour (y compris une prise de parole spontanée), ni pendant que la page lit sa voix. La page tient l'audio : elle envoie `POST /api/voice/speaking` toutes les 4 s pendant la lecture (et une fois à la fin) ; le signal expire seul après 8 s si l'onglet meurt en pleine phrase. Les annonces des outils attendent aussi ce silence.
+- **Pas de relance à répétition** : au plus une réflexion par message de la personne (empreinte du dernier message, gardée même si le modèle échoue : pas de boucle sur un serveur cassé). Après avoir parlé la première sans réponse, elle se tait jusqu'au prochain message de la personne.
+- **Envie de parler** : passe par `Chat.speak()` (ne coupe jamais un tour) avec l'idée en donnée. Abandonnée si la conversation a bougé pendant la réflexion (nouveau message, tour en cours, voix en cours).
+- **La réponse réfléchie peut redemander de la réflexion** : la consigne de la suite réfléchie propose `[muse]` (avec sa suite ou avec `[PASS]`) ; le muse tourne alors dès que tout est calme, sans attendre le silence (toujours une fois par message de la personne).
+- Temps de réponse du muse dans le tableau (`role: muse`).
+- Tests (`tests/test_muse.py`) : silence normal / rare / désactivé, rien pendant un tour, pendant la voix ou sans rôle ; une seule réflexion par message ; indices dans la réponse suivante seulement et jamais dans l'historique ; envie de parler dite une fois, sans relance ; envie périmée abandonnée ; réponse illisible sans boucle ; `[muse]` de la suite réfléchie.
+
+Pas fait (volontairement) : heures calmes et silence réglable à la minute (deux fréquences fixes), plusieurs réflexions enchaînées pendant un long silence. Limites : le muse ne voit que les 40 derniers messages et la note du dernier tour ; sa réflexion coûte un appel au modèle par message de la personne suivi d'un silence.
+
 ## Décisions
 
 - 2026-12-18 : les fichiers d'un élément (modèle, enregistrements, sons, fond) vivent dans `content/<catégorie>/<id>/`. Les chemins sont relatifs à ce dossier.
