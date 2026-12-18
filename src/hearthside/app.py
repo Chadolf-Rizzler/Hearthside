@@ -25,6 +25,7 @@ from .chat import TERMINAL, Chat
 from .atomic import atomic_write
 from .content import IMAGE_SUFFIXES, Content, Strict, Style, watch
 from .expression import spoken
+from .hermes import HermesError
 from .llm import LLMError, Role, list_models
 from .packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from .push import Subscription
@@ -121,6 +122,16 @@ class TelegramIn(Strict):
     max_length: int = Field(2000, ge=1, le=4000)
 
 
+class HermesIn(Strict):
+    enabled: bool = False
+    url: str = Field("", max_length=500)
+    key: str | None = Field(None, max_length=500)  # None or empty: keep the saved one (the page never has it)
+
+
+class AnswerIn(Strict):
+    text: str = Field(min_length=1, max_length=1000)
+
+
 class UnsubscribeIn(Strict):
     endpoint: str = Field(max_length=2000)
 
@@ -153,7 +164,9 @@ def create_app(
         tools = asyncio.create_task(chat.tools.run())
         muse = asyncio.create_task(chat.muse.run())
         telegram = asyncio.create_task(chat.telegram.run())
+        hermes = asyncio.create_task(chat.hermes.run())
         yield
+        hermes.cancel()
         telegram.cancel()
         await chat.telegram.close()
         tools.cancel()
@@ -518,6 +531,48 @@ def create_app(
     async def telegram_test():
         return {**await chat.telegram.test(), "status": chat.telegram.status()}
 
+    @app.get("/api/hermes")
+    def hermes_status():
+        return chat.hermes.status()
+
+    @app.put("/api/hermes")
+    def hermes_put(h: HermesIn):
+        value = {**h.model_dump(exclude={"key"}), "url": h.url.strip(),
+                 "key": (h.key or "").strip() or settings.value.hermes.key}
+        try:
+            settings.update({"hermes": value})
+        except ValidationError as e:
+            return _invalid(e.errors())
+        except OSError:
+            return JSONResponse({"error": "cannot save settings"}, status_code=500)
+        chat.hermes.changed()
+        return chat.hermes.status()
+
+    @app.post("/api/hermes/test")
+    async def hermes_test():
+        return {**await chat.hermes.test(), "status": chat.hermes.status()}
+
+    async def _hermes_do(action) -> JSONResponse | dict:
+        try:
+            await action
+        except HermesError as e:
+            return JSONResponse({"error": e.code}, status_code={"no_task": 404, "not_configured": 409}.get(e.code, 502))
+        return chat.hermes.status()
+
+    @app.post("/api/hermes/tasks/{job}/answer")
+    async def hermes_answer(job: str, a: AnswerIn):
+        return await _hermes_do(chat.hermes.answer(job, a.text))
+
+    @app.post("/api/hermes/tasks/{job}/stop")
+    async def hermes_stop(job: str):
+        return await _hermes_do(chat.hermes.stop(job))
+
+    @app.delete("/api/hermes/tasks/{job}")
+    def hermes_forget(job: str):
+        if not chat.hermes.forget(job):
+            return JSONResponse({"error": "no_task"}, status_code=404)
+        return chat.hermes.status()
+
     @app.get("/api/timings")
     def timings():
         return list(chat.timings)
@@ -534,6 +589,7 @@ def create_app(
     async def put_settings(patch: dict, force: bool = False):
         patch.pop("tools", None)  # /api/tools only: the page never has the env values to send back
         patch.pop("telegram", None)  # /api/telegram only: same for the token
+        patch.pop("hermes", None)  # /api/hermes only: same for the key
         try:
             value = settings.preview(patch)
         except ValidationError as e:

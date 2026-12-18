@@ -20,6 +20,7 @@ from .atomic import atomic_write, load_json
 from .content import Content
 from .documents import Documents, DocumentStore
 from .expression import ReplyParser, closest_emotion, cut_to_heard, strip_reasoning, vocabulary
+from .hermes import Hermes
 from .llm import LLMError, Role, stream_chat
 from .memory import Memory, MemoryStore
 from . import reminders as rem
@@ -83,6 +84,7 @@ class Chat:
         self.reminders = rem.Reminders(rem.ReminderStore(Path(data_dir) / "reminders.json",
                                                          lambda: self.settings.value.timezone), settings, http, self)
         self.tools = tl.Tools(settings, http, self, Path(data_dir))
+        self.hermes = Hermes(settings, http, self, Path(data_dir) / "hermes.json")
         self.muse = Muse(settings, http, self, Path(data_dir) / "muse.json")
         self._speaking_until = 0.0
         self.bonds = Bonds(Path(data_dir) / "relationship.json", settings, content)

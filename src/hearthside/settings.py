@@ -65,6 +65,14 @@ class TelegramSettings(Strict):
     max_length: int = Field(2000, ge=1, le=4000)
 
 
+class HermesSettings(Strict):
+    """The external agent (hermes.py), its Runs API. `key` is never sent to the page, never logged.
+    Changed through /api/hermes only."""
+    enabled: bool = False
+    url: str = Field("", max_length=500, pattern=r"^(https?://\S+)?$")
+    key: str = Field("", max_length=500)
+
+
 # Fields are only ever added: Settings is strict, so a renamed one would quarantine existing files.
 class Settings(Strict):
     personality: str = "default"
@@ -85,6 +93,7 @@ class Settings(Strict):
     muse_frequency: Literal["normal", "rare", "off"] = "normal"  # private thoughts after a silence (muse.py)
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)  # changed through /api/telegram only
+    hermes: HermesSettings = Field(default_factory=HermesSettings)  # changed through /api/hermes only
     notify_hide_text: bool = False  # notifications say "a reminder", without its text (push.py, the page)
 
 
@@ -124,4 +133,5 @@ class SettingsStore:
         for server in data["tools"]:
             server["env"] = sorted(server["env"])  # the names only
         data["telegram"]["has_token"] = bool(data["telegram"].pop("token"))
+        data["hermes"]["has_key"] = bool(data["hermes"].pop("key"))
         return data

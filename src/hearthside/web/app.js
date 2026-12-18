@@ -635,6 +635,7 @@ function connectEvents(visibility, delay = 2000) {
   events.onmessage = (e) => {
     const ev = JSON.parse(e.data);
     if (ev.type === "avatar") { window.Scene?.refresh(); return; } // another avatar, or its files changed
+    if (ev.type === "hermes") { showAgent(); return; } // the agent's tasks changed
     if (ev.type !== "reminder") { handle(ev); return; }
     showNotice(ev);
     if (document.hidden) systemNotice(ev);
@@ -1178,8 +1179,106 @@ async function setupTelegram() {
   await showTelegram();
 }
 
+// --- agent ----------------------------------------------------------------
+const AGENT_ENDED = ["done", "failed", "stopped"];
+
+async function agentDo(method, url, body) {
+  const res = await sendJSON(method, url, body);
+  if (res.ok) showAgent(res.data);
+  else $("agent-state").textContent = t(`hermes.error.${res.data.error}`);
+}
+
+async function showAgent(data) {
+  const list = $("agent-tasks");
+  if (!list) return;
+  if (list.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // an answer is being typed
+  try { data ??= await getJSON("/api/hermes"); } catch { return; }
+  $("agent").hidden = !data.enabled && !data.tasks.length;
+  $("agent-none").hidden = data.tasks.length > 0;
+  $("agent-state").textContent = data.error ? t(`hermes.error.${data.error}`) : "";
+  const button = (label, action) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: t(label) });
+    b.addEventListener("click", action);
+    return b;
+  };
+  // textContent only: everything the agent writes is data
+  list.replaceChildren(...data.tasks.map((task) => {
+    const li = document.createElement("li");
+    const head = document.createElement("p");
+    const what = document.createElement("b");
+    what.textContent = task.task;
+    head.append(what, ` — ${t(`hermes.state.${task.state}`)} `);
+    const job = encodeURIComponent(task.job);
+    const ended = AGENT_ENDED.includes(task.state);
+    if (!ended) head.append(button("hermes.stop", () => { if (confirm(t("hermes.stop_confirm"))) agentDo("POST", `/api/hermes/tasks/${job}/stop`); }), " ");
+    head.append(button("hermes.forget", () => { if (ended || confirm(t("hermes.forget_confirm"))) agentDo("DELETE", `/api/hermes/tasks/${job}`); }));
+    li.append(head);
+    const dialogue = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = `${t("hermes.dialogue")} (${task.events.length})`;
+    const lines = document.createElement("ol");
+    lines.append(...task.events.map((e) => {
+      const line = document.createElement("li");
+      line.textContent = `${ui[`hermes.kind.${e.kind}`] ?? e.kind}${e.text ? `: ${e.text}` : ""}`; // a kind we don't know: as sent
+      return line;
+    }));
+    dialogue.append(summary, lines);
+    li.append(dialogue);
+    if (task.result || task.error) {
+      const out = document.createElement("p");
+      out.textContent = task.result || task.error;
+      li.append(out);
+    }
+    if (task.question) {
+      const form = document.createElement("form");
+      const asks = document.createElement("p");
+      asks.textContent = `${t("hermes.asks")} ${task.question.text}`;
+      const input = Object.assign(document.createElement("input"), { required: true, maxLength: 1000 });
+      input.setAttribute("aria-label", `${t("hermes.answer")}: ${task.question.text}`);
+      const send = Object.assign(document.createElement("button"), { type: "submit", textContent: t("hermes.answer") });
+      form.append(asks, input, " ", send);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = input.value;
+        input.blur();
+        agentDo("POST", `/api/hermes/tasks/${job}/answer`, { text });
+      });
+      li.append(form);
+    }
+    return li;
+  }));
+}
+
+async function setupHermes() {
+  const form = $("hermes-form");
+  if (!form) return;
+  const el = form.elements;
+  const show = (data) => {
+    el.enabled.checked = data.enabled;
+    el.url.value = data.url;
+    el.key.value = "";
+    el.key.placeholder = data.has_key ? t("settings.key_saved") : "";
+  };
+  try { show(await getJSON("/api/hermes")); } catch { return; }
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { enabled: el.enabled.checked, url: el.url.value.trim() };
+    if (el.key.value.trim()) body.key = el.key.value.trim(); // left empty: the saved key is kept
+    const res = await sendJSON("PUT", "/api/hermes", body);
+    if (!res.ok) { showFieldErrors($("hermes-errors"), res); return; }
+    $("hermes-errors").replaceChildren();
+    $("hermes-status").textContent = t("settings.saved");
+    show(res.data);
+  });
+  $("hermes-test").addEventListener("click", async () => {
+    $("hermes-status").textContent = "…";
+    const { data } = await sendJSON("POST", "/api/hermes/test");
+    $("hermes-status").textContent = data.ok ? t("hermes.test_ok") : t(`hermes.error.${data.error}`);
+  });
+}
+
 singleTab();
 const translated = translate();
 translated.then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(), setupBond(), setupTelegram(), setupApp(), setupNotifications(),
+  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(), setupBond(), setupTelegram(), setupHermes(), showAgent(), setupApp(), setupNotifications(),
 ]));

@@ -139,6 +139,19 @@
         <span id="telegram-status" role="status" aria-live="polite"></span></p>
       <ul class="errors" id="telegram-errors"></ul>
     </form>
+    <h2 data-i18n="hermes.title">Agent (Hermes)</h2>
+    <p data-i18n="hermes.help">An external agent she can hand tasks to.</p>
+    <form id="hermes-form">
+      <p><label><input type="checkbox" name="enabled"> <span data-i18n="hermes.enabled">Enabled</span></label></p>
+      <p><label for="hermes-url" data-i18n="hermes.url">Address</label>
+        <input id="hermes-url" name="url" type="url" maxlength="500" placeholder="http://127.0.0.1:8642"></p>
+      <p><label for="hermes-key" data-i18n="hermes.key">Key</label>
+        <input id="hermes-key" name="key" type="password" autocomplete="off" maxlength="500"></p>
+      <p><button type="submit" data-i18n="hermes.save">Save</button>
+        <button type="button" id="hermes-test" data-i18n="hermes.test">Test</button>
+        <span id="hermes-status" role="status" aria-live="polite"></span></p>
+      <ul class="errors" id="hermes-errors"></ul>
+    </form>
     <h2 data-i18n="tools.title">Tools</h2>
     <p data-i18n="tools.help">Programs she can use for you (MCP servers).</p>
     <ul id="tool-servers"></ul>
