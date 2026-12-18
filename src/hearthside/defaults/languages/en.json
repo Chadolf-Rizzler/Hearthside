@@ -80,7 +80,8 @@
     "packs.failed": "Not imported, nothing was changed:",
     "timings.role": "Role",
     "settings.ui_language": "Interface language",
-    "settings.ui_language_auto": "Same as the browser"
+    "settings.ui_language_auto": "Same as the browser",
+    "settings.role.embeddings": "Embeddings (optional, lets memory search by meaning as well as by keywords)"
   },
   "speech": {
     "instructions": "Speak natural, everyday English.",
@@ -88,7 +89,13 @@
     "phrases": {
       "greeting": "Hi!",
       "farewell": "See you soon.",
-      "user_name": "The person you are talking with is called {name}."
+      "user_name": "The person you are talking with is called {name}.",
+      "memory.today": "today",
+      "memory.yesterday": "yesterday",
+      "memory.days_ago": "{n} days ago",
+      "memory.weeks_ago": "{n} weeks ago",
+      "memory.months_ago": "{n} months ago",
+      "memory.years_ago": "{n} years ago"
     }
   }
 }

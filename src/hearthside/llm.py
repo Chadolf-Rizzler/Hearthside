@@ -68,6 +68,19 @@ async def list_models(http: httpx.AsyncClient, role: Role) -> list[str]:
         return sorted(m["id"] for m in r.json()["data"])
 
 
+async def embed(http: httpx.AsyncClient, role: Role, texts: list[str]) -> list[list[float]]:
+    """One vector per text, from an OpenAI-compatible /embeddings endpoint."""
+    if not role.url or not role.model:
+        raise LLMError("not_configured")
+    async with _errors(role):
+        r = await http.post(f"{role.url}/embeddings", json={"model": role.model, "input": texts}, **_request_args(role))
+        r.raise_for_status()
+        vectors = [[float(x) for x in d["embedding"]] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
+        if len(vectors) != len(texts):
+            raise ValueError("wrong number of vectors")
+        return vectors
+
+
 async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict]) -> AsyncIterator[str]:
     """Yields text deltas of one streamed chat completion."""
     if not role.url or not role.model:

@@ -32,7 +32,7 @@ class ChatIn(Strict):
 
 
 class ModelsIn(Strict):
-    role: Literal["fast", "considered", "muse", "memory"] = "fast"
+    role: Literal["fast", "considered", "muse", "memory", "embeddings"] = "fast"
     url: str = ""  # empty: the role's saved address
     key: str | None = None  # None: the role's saved key, only if the address is the saved one
 
@@ -50,9 +50,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app):
         task = asyncio.create_task(watch(content, watch_interval))
+        chat.memory.kick()  # catches up on messages a crash or a failure left unprocessed
         yield
         task.cancel()
         await chat.stop()
+        await chat.memory.close()
         await http.aclose()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -124,6 +126,14 @@ def create_app(
     async def clear_history():
         await chat.clear()
         return {"cleared": True}
+
+    @app.get("/api/memories")
+    async def memories():  # async: on the event loop like the writer, which shares the connection
+        return chat.memory.store.all()
+
+    @app.delete("/api/memories/{memory_id}")
+    async def forget_memory(memory_id: int):
+        return {"forgotten": chat.memory.store.forget(memory_id)}
 
     @app.get("/api/timings")
     def timings():

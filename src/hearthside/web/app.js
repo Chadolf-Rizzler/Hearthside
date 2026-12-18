@@ -169,7 +169,7 @@ function fillSelect(select, options, current) {
 function roleFieldset(role) {
   const node = $("role-template").content.cloneNode(true);
   node.querySelector("[data-role-legend]").textContent = t(`settings.role.${role}`);
-  if (role === "muse" || role === "memory") {
+  if (role === "muse") {
     const note = node.querySelector("[data-role-note]");
     note.hidden = false;
     note.textContent = t("settings.role_later");

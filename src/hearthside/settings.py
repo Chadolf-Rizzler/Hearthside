@@ -16,10 +16,11 @@ log = logging.getLogger(__name__)
 
 
 class Roles(Strict):
-    fast: Role = Field(default_factory=Role)  # the only role in use so far
+    fast: Role = Field(default_factory=Role)
     considered: Role = Field(default_factory=Role)
     muse: Role = Field(default_factory=Role)
     memory: Role = Field(default_factory=Role)
+    embeddings: Role = Field(default_factory=Role)  # /embeddings, for recall by meaning; optional
 
 
 # Fields are only ever added: Settings is strict, so a renamed one would quarantine existing files.

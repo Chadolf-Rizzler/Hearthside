@@ -80,7 +80,8 @@
     "packs.failed": "Non importé, rien n'a été modifié :",
     "timings.role": "Rôle",
     "settings.ui_language": "Langue de l'interface",
-    "settings.ui_language_auto": "Celle du navigateur"
+    "settings.ui_language_auto": "Celle du navigateur",
+    "settings.role.embeddings": "Plongements (facultatif, permet à la mémoire de chercher par le sens en plus des mots-clés)"
   },
   "speech": {
     "instructions": "Parle un français naturel et courant.",
@@ -88,7 +89,13 @@
     "phrases": {
       "greeting": "Salut !",
       "farewell": "À bientôt.",
-      "user_name": "La personne avec qui tu parles s'appelle {name}."
+      "user_name": "La personne avec qui tu parles s'appelle {name}.",
+      "memory.today": "aujourd'hui",
+      "memory.yesterday": "hier",
+      "memory.days_ago": "il y a {n} jours",
+      "memory.weeks_ago": "il y a {n} semaines",
+      "memory.months_ago": "il y a {n} mois",
+      "memory.years_ago": "il y a {n} ans"
     }
   }
 }

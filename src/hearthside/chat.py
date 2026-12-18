@@ -20,11 +20,12 @@ from .atomic import atomic_write, load_json
 from .content import Content
 from .expression import ReplyParser, strip_reasoning, vocabulary
 from .llm import LLMError, Role, stream_chat
+from .memory import Memory, MemoryStore
 from .settings import SettingsStore
 
 log = logging.getLogger(__name__)
 
-CONTEXT_MESSAGES = 40  # shortcut: fixed window of recent messages, upgrade when long-term memory lands
+CONTEXT_MESSAGES = 40  # recent messages sent as is; older ones reach the model through memory recall
 TERMINAL = {"done", "interrupted", "error"}  # last event of a turn
 # others: delta, emotion, sound, language (see expression.py), replied, considered
 PASS = "[PASS]"
@@ -56,6 +57,9 @@ class Chat:
         self.timings: deque[dict] = deque(load_json(self.timings_path, Timings, []), maxlen=200)
         self._task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
+        self.memory = Memory(MemoryStore(Path(data_dir) / "memory.db"), settings, content, http,
+                             lambda: self.history, lambda: self.busy)
+        self._recalled = ""  # this turn's memory note, shared by both stages
 
     @property
     def busy(self) -> bool:
@@ -108,6 +112,11 @@ class Chat:
                 recent.append({"role": m.role, "content": text})
         while recent and recent[0]["role"] == "assistant":  # the window may start mid-turn; templates refuse that
             recent.pop(0)
+        # The memory note goes with the newest message, not the system one: a prefix that stays the same
+        # between turns lets local servers reuse their prompt cache.
+        last_user = max((i for i, m in enumerate(recent) if m["role"] == "user"), default=None)
+        if self._recalled and last_user is not None:
+            recent[last_user] = {"role": "user", "content": f"{self._recalled}\n\n{recent[last_user]['content']}"}
         return [{"role": "system", "content": system}, *recent]
 
     async def clear(self) -> None:
@@ -137,10 +146,17 @@ class Chat:
     async def _reply(self, events: asyncio.Queue) -> None:
         roles = self.settings.value.roles
         try:
+            try:
+                self._recalled = await self.memory.recall(self.history)
+            except Exception:  # memory is optional: a reply without it beats no reply
+                log.exception("memory recall failed")
+                self._recalled = ""
             # No considered stage after an empty reply: its instruction would follow the user's message.
             if await self._fast(events, roles.fast) and roles.considered.url and roles.considered.model:
                 await self._consider(events, roles.considered)
             events.put_nowait({"type": "done"})
+            # Runs once this task has ended (nothing awaits after it), so the writer doesn't see it busy.
+            self.memory.kick()
         except asyncio.CancelledError:
             events.put_nowait({"type": "interrupted"})
             raise
