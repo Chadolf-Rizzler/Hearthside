@@ -1,31 +1,57 @@
-"""Local web server: pages, health, content diagnostics, cross-site protection."""
+"""Local web server: pages, chat, settings, health, content diagnostics, cross-site protection."""
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
+import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import StringConstraints, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .content import Content, watch
+from .chat import Chat
+from .content import Content, Strict, watch
+from .llm import LLMError, Role, list_models
+from .settings import SettingsStore
 
 WEB_DIR = Path(__file__).parent / "web"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
-def create_app(content: Content, port: int, watch_interval: float = 1.0) -> FastAPI:
+class ChatIn(Strict):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)]
+
+
+class ModelsIn(Strict):
+    role: Literal["fast", "considered", "muse", "memory"] = "fast"
+    url: str = ""  # empty: the role's saved address
+    key: str | None = None  # None: the role's saved key, only if the address is the saved one
+
+
+def create_app(
+    content: Content, port: int, data_dir: Path, http: httpx.AsyncClient | None = None,
+    watch_interval: float = 1.0,
+) -> FastAPI:
     # Fixed allowlist, not "Origin equals Host": a DNS-rebinding page controls both.
     allowed_origins = {f"http://{h}:{port}" for h in LOCAL_HOSTS}
+    settings = SettingsStore(Path(data_dir) / "settings.json")
+    http = http or httpx.AsyncClient()
+    chat = Chat(content, settings, http, Path(data_dir) / "history.json")
 
     @asynccontextmanager
     async def lifespan(_app):
         task = asyncio.create_task(watch(content, watch_interval))
         yield
         task.cancel()
+        await chat.stop()
+        await http.aclose()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -37,6 +63,10 @@ def create_app(content: Content, port: int, watch_interval: float = 1.0) -> Fast
             if cross_site or (source and _origin(source) not in allowed_origins):
                 return JSONResponse({"error": "cross-origin request refused"}, status_code=403)
         return await call_next(request)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request, exc):
+        return _invalid(exc.errors())
 
     # Added last so it runs first: rejects rebinding hosts on every request, reads included.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
@@ -59,10 +89,70 @@ def create_app(content: Content, port: int, watch_interval: float = 1.0) -> Fast
     def i18n(lang: str):
         return content.get("languages", lang).ui
 
+    @app.post("/api/chat")
+    async def send(message: ChatIn):
+        events = await chat.send(message.text)
+
+        async def stream():
+            while True:
+                event = await events.get()
+                yield json.dumps(event) + "\n"
+                if event["type"] != "delta":
+                    return
+
+        return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+    @app.post("/api/chat/stop")
+    async def stop():
+        return {"stopped": await chat.stop()}
+
+    @app.get("/api/history")
+    def history():
+        return chat.history
+
+    @app.get("/api/timings")
+    def timings():
+        return list(chat.timings)
+
+    @app.get("/api/settings")
+    def get_settings():
+        names = lambda c: {i: content.get(c, i).name for i in content.defaults[c] | content.items[c]}  # noqa: E731
+        return {**settings.public(), "personalities": names("personalities"), "languages": names("languages")}
+
+    @app.put("/api/settings")
+    def put_settings(patch: dict):
+        try:
+            settings.update(patch)
+        except ValidationError as e:
+            return _invalid(e.errors())
+        except OSError:
+            return JSONResponse({"error": "cannot save settings"}, status_code=500)
+        return get_settings()
+
+    @app.post("/api/models")
+    async def models(req: ModelsIn):
+        saved = getattr(settings.value.roles, req.role)
+        try:
+            probe = Role(url=req.url or saved.url, timeout=min(saved.timeout, 15.0))
+        except ValidationError as e:
+            return _invalid(e.errors())
+        # The saved key is only ever sent to the saved address.
+        probe.key = req.key if req.key is not None else (saved.key if probe.url == saved.url else "")
+        try:
+            return {"models": await list_models(http, probe)}
+        except LLMError as e:
+            return JSONResponse({"code": e.code, "detail": e.detail}, status_code=502)
+
     for route, page in [("/", "index.html"), ("/settings", "settings.html"), ("/errors", "errors.html")]:
         app.add_api_route(route, _page(page), methods=["GET"], include_in_schema=False)
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     return app
+
+
+def _invalid(errors: list[dict]) -> JSONResponse:
+    # Field and message only: the default 422 echoes the input back, keys included.
+    fields = [{"field": ".".join(map(str, e["loc"])), "message": e["msg"]} for e in errors]
+    return JSONResponse({"errors": fields}, status_code=422)
 
 
 def _origin(url: str) -> str:

@@ -4,19 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Step 1 (engine skeleton) is done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
+Steps 1 (engine skeleton) and 2 (text conversation) are done; see `docs/PROGRESS.md`. The spec is `docs/FEATURES.md` (in French).
 
 ## Commands
 
 - Install: `uv sync`
-- Run: `uv run python -m hearthside` (serves http://127.0.0.1:8765; env `HEARTHSIDE_PORT`, `HEARTHSIDE_CONTENT`)
+- Run: `uv run python -m hearthside` (serves http://127.0.0.1:8765; env `HEARTHSIDE_PORT`, `HEARTHSIDE_CONTENT`, `HEARTHSIDE_DATA`)
 - Tests: `uv run pytest`
 
 ## Layout
 
 - `src/hearthside/content.py`: schemas, generic loader, fallback, hot reload. Add a content category in `CATEGORIES`.
 - `src/hearthside/defaults/`: built-in fallback content, seeded into `content/` (gitignored) on first launch. A test requires it to load without errors.
-- `src/hearthside/app.py`: routes, origin and host checks. `atomic.py`: atomic writes for every data file.
+- `src/hearthside/app.py`: routes, origin and host checks. `atomic.py`: atomic writes and quarantine for every data file.
+- `llm.py`: OpenAI-compatible client and `Role` (url/key/model/timeout). `settings.py`: `data/settings.json`, the four roles. `chat.py`: turns, preemption, history, timings.
 
 ## What Hearthside is
 

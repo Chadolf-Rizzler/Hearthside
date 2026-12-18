@@ -1,9 +1,13 @@
 """Crash-safe file writes: a reader sees either the old file or the new one, never a partial one."""
 
 import contextlib
+import logging
 import os
 import tempfile
+import time
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 def atomic_write(path: str | os.PathLike, data: str | bytes) -> None:
@@ -27,3 +31,14 @@ def atomic_write(path: str | os.PathLike, data: str | bytes) -> None:
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
+
+
+def quarantine(path: str | os.PathLike) -> None:
+    """Moves a corrupt data file aside (kept for inspection, never used again)."""
+    path = Path(path)
+    target = path.with_name(f"{path.name}.corrupt-{int(time.time())}")
+    try:
+        os.replace(path, target)
+        log.error("%s is corrupt or unreadable, moved to %s", path, target.name)
+    except OSError as e:
+        log.error("%s is corrupt or unreadable and cannot be moved aside: %s", path, e.strerror)

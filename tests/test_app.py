@@ -16,8 +16,8 @@ def content(tmp_path):
 
 
 @pytest.fixture
-def client(content):
-    return TestClient(create_app(content, PORT), base_url=SAME)
+def client(content, tmp_path):
+    return TestClient(create_app(content, PORT, tmp_path / "data"), base_url=SAME)
 
 
 def test_health(client):

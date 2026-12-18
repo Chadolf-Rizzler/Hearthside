@@ -20,6 +20,16 @@
       <p id="status" role="status" aria-live="polite" data-i18n="status.checking">Checking…</p>
       <p><a id="issues" href="/errors" hidden></a></p>
     </section>
+    <section aria-labelledby="chat-label">
+      <h2 id="chat-label" data-i18n="chat.title">Conversation</h2>
+      <ol id="messages" role="log"></ol>
+      <form id="chat-form">
+        <label for="chat-input" data-i18n="chat.label">Your message</label>
+        <textarea id="chat-input" rows="2" maxlength="20000" required></textarea>
+        <button type="submit" data-i18n="chat.send">Send</button>
+        <button type="button" id="chat-stop" data-i18n="chat.stop">Stop</button>
+      </form>
+    </section>
   </main>
 </body>
 </html>

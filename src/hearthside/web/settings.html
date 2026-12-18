@@ -15,7 +15,39 @@
   </nav>
   <main>
     <h1 data-i18n="settings.title">Settings</h1>
-    <p data-i18n="settings.empty">Nothing to configure yet.</p>
+    <form id="settings-form">
+      <p><label for="personality" data-i18n="settings.personality">Personality</label>
+        <select id="personality" name="personality"></select></p>
+      <p><label for="speech_language" data-i18n="settings.speech_language">Speaking language</label>
+        <select id="speech_language" name="speech_language"></select></p>
+      <fieldset>
+        <legend data-i18n="settings.model_section">Main model</legend>
+        <p><label for="url" data-i18n="settings.url">Server address (with /v1)</label>
+          <input id="url" name="url" type="url" placeholder="http://127.0.0.1:11434/v1"></p>
+        <p><label for="key" data-i18n="settings.key">Key</label>
+          <input id="key" name="key" type="password" autocomplete="off"></p>
+        <p><label for="model" data-i18n="settings.model">Model</label>
+          <input id="model" name="model" list="model-list">
+          <datalist id="model-list"></datalist>
+          <button type="button" id="detect" data-i18n="settings.detect">Detect models</button></p>
+        <p><label for="timeout" data-i18n="settings.timeout">Time limit (seconds)</label>
+          <input id="timeout" name="timeout" type="number" min="1" max="600" step="1"></p>
+      </fieldset>
+      <p><button type="submit" data-i18n="settings.save">Save</button></p>
+      <p id="settings-status" role="status" aria-live="polite"></p>
+    </form>
+    <h2 data-i18n="timings.title">Response times</h2>
+    <p id="timings-none" data-i18n="timings.none" hidden>No replies yet.</p>
+    <table id="timings" hidden>
+      <thead><tr>
+        <th scope="col" data-i18n="timings.at">When</th>
+        <th scope="col" data-i18n="timings.model">Model</th>
+        <th scope="col" data-i18n="timings.first">First words (s)</th>
+        <th scope="col" data-i18n="timings.total">Total (s)</th>
+        <th scope="col" data-i18n="timings.status">Result</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
   </main>
 </body>
 </html>
