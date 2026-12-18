@@ -1,9 +1,9 @@
 """Launcher: checks, starts, watches and stops Hearthside and the services it uses.
 
-  uv run python -m hearthside.launch check    the review before starting, with what to fix (exit 1: blocking)
-  uv run python -m hearthside.launch start    clean up, check, start in order, watch (Ctrl-C stops all)
-  uv run python -m hearthside.launch stop     stops a running launcher (or what a crashed one left)
-  uv run python -m hearthside.launch status
+  uv run python -m hearthside.setup.launch check    the review before starting, with what to fix (exit 1: blocking)
+  uv run python -m hearthside.setup.launch start    clean up, check, start in order, watch (Ctrl-C stops all)
+  uv run python -m hearthside.setup.launch stop     stops a running launcher (or what a crashed one left)
+  uv run python -m hearthside.setup.launch status
 
 Other services (a model server, the speech server) are machine configuration, not content: they are
 listed in data/launcher.json (the installer adds the ones it installs):
@@ -37,8 +37,8 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import Field, StringConstraints, TypeAdapter, ValidationError
 
-from .atomic import atomic_write
-from .content.schemas import Strict
+from ..atomic import atomic_write
+from ..content.schemas import Strict
 
 Arg = Annotated[str, StringConstraints(min_length=1, max_length=4096)]
 MAX_RESTARTS, RESTART_WINDOW = 5, 600.0
@@ -174,8 +174,8 @@ Check = tuple[str, str, str]  # level (ok, warn, error), what, how to fix
 
 
 def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: int, running: bool = False) -> list[Check]:
-    from .content.loader import Content
-    from .settings import Settings
+    from ..content.loader import Content
+    from ..settings import Settings
     out: list[Check] = [("ok", f"Python {sys.version.split()[0]}", "")]
     try:
         order(services)
@@ -457,7 +457,7 @@ def stop(data_dir: Path, out: Callable[[str], None] = print) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="python -m hearthside.launch", description="Start, watch and stop Hearthside.")
+    p = argparse.ArgumentParser(prog="python -m hearthside.setup.launch", description="Start, watch and stop Hearthside.")
     p.add_argument("action", choices=["check", "start", "stop", "status"])
     a = p.parse_args(argv)
     port = int(os.environ.get("HEARTHSIDE_PORT", "8765"))
