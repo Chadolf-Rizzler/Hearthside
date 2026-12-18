@@ -20,11 +20,11 @@ from ..atomic import atomic_write, load_json
 from ..content.loader import Content
 from ..knowledge.documents import Documents, DocumentStore
 from .expression import ReplyParser, closest_emotion, cut_to_heard, strip_reasoning, vocabulary
-from ..hermes import Hermes
+from ..actions.hermes import Hermes
 from .llm import LLMError, Role, stream_chat
 from ..knowledge.memory import Memory, MemoryStore
-from .. import reminders as rem
-from .. import tools as tl
+from ..actions import reminders as rem
+from ..actions import tools as tl
 from .muse import Muse
 from .relationship import Bonds
 from ..settings import SettingsStore

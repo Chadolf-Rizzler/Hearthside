@@ -26,11 +26,11 @@ from .atomic import atomic_write
 from .content.loader import Content, watch
 from .content.schemas import IMAGE_SUFFIXES, Strict, Style
 from .conversation.expression import spoken
-from .hermes import HermesError
+from .actions.hermes import HermesError
 from .conversation.llm import LLMError, Role, list_models
 from .content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from .push import Subscription
-from .reminders import Repeat, Text, valid_zone
+from .actions.reminders import Repeat, Text, valid_zone
 from .settings import HHMM, Collection, SettingsStore, ToolServer
 from .telegram import TOKEN
 from .voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
