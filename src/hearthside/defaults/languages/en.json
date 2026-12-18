@@ -286,7 +286,7 @@
     "telegram.state.ok": "connected",
     "telegram.state.error": "problem",
     "telegram.error.auth": "the token is refused",
-    "telegram.error.conflict": "another program is reading this bot's messages",
+    "telegram.error.conflict": "another program is reading this bot's messages, or a webhook is set on it",
     "telegram.error.unreachable": "Telegram cannot be reached",
     "telegram.error.timeout": "no answer in time",
     "telegram.error.blocked": "an allowed account has not started the bot (send it /start) or blocked it",

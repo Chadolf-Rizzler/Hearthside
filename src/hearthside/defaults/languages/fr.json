@@ -286,7 +286,7 @@
     "telegram.state.ok": "connectée",
     "telegram.state.error": "problème",
     "telegram.error.auth": "le jeton est refusé",
-    "telegram.error.conflict": "un autre programme lit les messages de ce bot",
+    "telegram.error.conflict": "un autre programme lit les messages de ce bot, ou un webhook est réglé dessus",
     "telegram.error.unreachable": "Telegram est injoignable",
     "telegram.error.timeout": "pas de réponse à temps",
     "telegram.error.blocked": "un compte autorisé n'a pas démarré le bot (envoie-lui /start) ou l'a bloqué",

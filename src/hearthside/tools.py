@@ -395,14 +395,15 @@ class Tools:
             if c.tool in tools and quoted(c.quote, words) and len(args) <= MAX_ARGS and len(calls) < MAX_CALLS:
                 calls.setdefault((c.tool, args), c)  # the same call twice runs once
         for c in calls.values():
-            self._spawn(self._run(c, *tools[c.tool]))
+            self._spawn(self._run(c, *tools[c.tool], self.chat.via))
         return "" if calls else FAILED
 
-    async def _run(self, c: Call, server: ToolServer, tool: dict) -> None:
+    async def _run(self, c: Call, server: ToolServer, tool: dict, via: str = "page") -> None:
         try:
-            self.results.append({"tool": c.tool, "quote": c.quote, "text": await self.call(server, tool["name"], c.arguments)})
+            self.results.append({"tool": c.tool, "quote": c.quote, "via": via,
+                                 "text": await self.call(server, tool["name"], c.arguments)})
         except ToolError:
-            self.results.append({"tool": c.tool, "quote": c.quote, "failed": True})
+            self.results.append({"tool": c.tool, "quote": c.quote, "via": via, "failed": True})
         self._wake.set()
 
     def announcement(self, items: list[dict]) -> str:
@@ -446,7 +447,9 @@ class Tools:
         if events is None:  # a turn started meanwhile
             self.results = items + self.results
         else:
-            self._spawn(self.chat.reminders.forward(events, "tool"))
+            # Asked for from the phone: the answer goes back there, like any reply (not a message she starts).
+            reply = any(i.get("via") == "telegram" for i in items)
+            self._spawn(self.chat.reminders.forward(events, "tool", reply=reply))
 
     def status(self) -> dict:
         now, servers = time.monotonic(), []

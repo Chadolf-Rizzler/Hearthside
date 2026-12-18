@@ -125,7 +125,8 @@ function turnHandler(first) {
       msg = addMessage("assistant", "");
       msg.li.setAttribute("aria-busy", "true");
       msg.silent = ev.via === "telegram"; // the person is on their phone: not said aloud here
-    } else if (ev.type === "message") addMessage(ev.role, ev.text); // written on the phone else if (ev.type === "reminders") showReminders();
+    } else if (ev.type === "message") addMessage(ev.role, ev.text); // written on the phone
+    else if (ev.type === "reminders") showReminders();
     else if (ev.type === "relationship") { showBond(ev, true); window.Scene?.emotion(ev.emotion); }
     else if (msg) onEvent(ev, msg); // a page opened mid-message has nothing to add to
   };

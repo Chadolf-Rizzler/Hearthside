@@ -373,9 +373,11 @@ class Reminders:
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
 
-    async def forward(self, events: asyncio.Queue, origin: Literal["reminder", "muse", "tool"] = "reminder") -> None:
+    async def forward(self, events: asyncio.Queue, origin: Literal["reminder", "muse", "tool"] = "reminder",
+                      reply: bool = False) -> None:
         """A spontaneous message to the open pages; if none is on screen, a muse or tool one goes to
-        messaging (which applies the person's consent, quiet hours and daily cap)."""
+        messaging (which applies the person's consent, quiet hours and daily cap). `reply`: it answers
+        something asked through messaging (tool results): it goes back there, without those limits."""
         from .chat import TERMINAL
         self.broadcast({"type": "turn"})
         said, parts = [], []
@@ -389,8 +391,8 @@ class Reminders:
                 said.append(event["text"])
         self.broadcast(event)
         said = [t for t in [*said, "".join(parts)] if t.strip()]
-        if origin != "reminder" and said and not self.present and self.relay:
-            await self.relay(said)
+        if said and self.relay and (reply or (origin != "reminder" and not self.present)):
+            await self.relay(said, gated=not reply)
 
     async def close(self) -> None:
         for task in list(self._tasks):

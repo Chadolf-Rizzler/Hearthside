@@ -73,6 +73,8 @@ class Chat:
         self.history: list[Message] = load_json(self.path, History, [])
         self.timings: deque[dict] = deque(load_json(self.timings_path, Timings, []), maxlen=200)
         self._task: asyncio.Task | None = None
+        self._events: asyncio.Queue | None = None  # the running turn's queue
+        self._started = False  # its coroutine has begun (it then always ends with a terminal event)
         self._lock = asyncio.Lock()
         self.memory = Memory(MemoryStore(Path(data_dir) / "memory.db"), settings, content, http,
                              lambda: self.history, lambda: self.busy)
@@ -92,6 +94,7 @@ class Chat:
         self._recalled = ""  # this turn's memory, documents and reminders notes, shared by both stages
         self._remind = False  # the reply asked the engine to change reminders ([remind])
         self._tool = False  # the reply asked the engine to call a tool ([tool])
+        self.via = "page"  # where the person's last message came from: tool results answer there
 
     @property
     def busy(self) -> bool:
@@ -169,10 +172,11 @@ class Chat:
             self.history = []
             self._save(self.path, History.dump_json(self.history))
 
-    async def send(self, text: str) -> asyncio.Queue:
+    async def send(self, text: str, via: str = "page") -> asyncio.Queue:
         """Starts a reply to `text`, interrupting the one in progress. Returns its event queue;
-        the last event has a type other than "delta"."""
+        the last event has a type other than "delta". `via`: where the person wrote (page, telegram)."""
         async with self._lock:
+            self.via = via
             self.muse.cancel()
             await self.stop()  # the old turn records its partial reply before this message is added
             self._add("user", text)
@@ -181,7 +185,7 @@ class Chat:
             # Sent at the end of the turn: the reply's own emotions would hide the avatar's reaction.
             level_up = self.bonds.count() and {"type": "relationship", **self.bonds.explain(),
                                                "emotion": closest_emotion(self.bonds.reaction(), self.content.get("emotions"))}
-            self._task = asyncio.create_task(self._reply(events, level_up))
+            self._start(self._reply(events, level_up), events)
             return events
 
     async def speak(self, note: str) -> asyncio.Queue | None:
@@ -191,10 +195,15 @@ class Chat:
             if self.busy:
                 return None
             events: asyncio.Queue = asyncio.Queue()
-            self._task = asyncio.create_task(self._spontaneous(events, note))
+            self._start(self._spontaneous(events, note), events)
             return events
 
+    def _start(self, coro, events: asyncio.Queue) -> None:
+        self._started, self._events = False, events
+        self._task = asyncio.create_task(coro)
+
     async def _spontaneous(self, events: asyncio.Queue, note: str) -> None:
+        self._started = True
         try:
             self._recalled = self.reminders.note()  # the previous turn's time and list would be stale
             await self._fast(events, self.settings.value.roles.fast, note)
@@ -210,6 +219,8 @@ class Chat:
             return False
         task.cancel()
         await asyncio.wait([task])  # wait, not await: never re-raises the task's cancellation here
+        if not self._started and self._events:  # cancelled before its first step: its handler never ran
+            self._events.put_nowait({"type": "interrupted"})
         return True
 
     async def interrupt(self, heard: str | None = None) -> bool:
@@ -236,6 +247,7 @@ class Chat:
             return stopped
 
     async def _reply(self, events: asyncio.Queue, level_up: dict | None = None) -> None:
+        self._started = True
         roles = self.settings.value.roles
         try:
             notes, self._remind, self._tool = [], False, False

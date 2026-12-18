@@ -244,7 +244,7 @@ Plan : 10a Telegram, 10b application installable et mobile, 10c lanceur, 10d ins
 
 ### 10a : Telegram (section 11) — terminée
 
-Essayé sur le serveur lancé avec un faux jeton : Telegram répond « refusé », le voyant passe à « problème » (`auth`), le jeton n'apparaît nulle part dans le journal. Page non essayée dans un navigateur (pas de Chromium sur la machine) ; pas essayé avec un vrai bot.
+Essayé sur le serveur lancé avec un faux jeton : Telegram répond « refusé », le voyant passe à « problème » (`auth`), le jeton n'apparaît nulle part dans le journal. La section de la page s'affiche dans Chromium. Pas essayé avec un vrai bot.
 
 Fait :
 - **Canal** (`telegram.py`, API Bot par httpx, aucune dépendance) : long polling `getUpdates` (25 s, `allowed_updates: ["message"]`), jamais de webhook ni de port ouvert. Désactivé par défaut. Un compte Telegram dédié : un bot créé avec @BotFather.
@@ -262,7 +262,7 @@ Pas fait (volontairement) : messages vocaux et photos (texte seulement, comme de
 
 ### 10b : application installable et mobile (section 12) — terminée
 
-Vérifié sur le serveur lancé (manifeste, `/sw.js` avec son empreinte, page hors ligne, nom du réseau privé accepté et autre nom refusé) et le chiffrement Web Push réel (pywebpush, clé VAPID, requête signée vers un service simulé). **Non essayé dans un navigateur ni sur un téléphone** (pas de Chromium sur la machine) : installation, mise à jour, hors ligne, notifications et mise en page sont à essayer à la main.
+Vérifié sur le serveur lancé (manifeste, `/sw.js` avec son empreinte, nom du réseau privé accepté et autre nom refusé), le chiffrement Web Push réel (pywebpush, clé VAPID, requête signée vers un service simulé), et dans Chromium sans écran (Playwright, script hors du dépôt) : la page passe sous le service worker, un rappel arrive par le flux, une nouvelle version attend puis s'applique au clic sur « Mettre à jour », hors ligne la page hors ligne s'affiche puis l'accueil revient seul, en téléphone émulé (390 × 844, tactile) la transcription est affichée d'abord, boutons de 44 px, bascule vers la scène ; aucune erreur dans la console. **Pas essayé** : un vrai téléphone, l'installation sur l'écran d'accueil, une vraie notification push (il faut un service de push réel).
 
 Fait :
 - **Installable** : manifeste (`/manifest.webmanifest`, nom tiré des textes de langue, couleur du style si c'est une couleur simple), icônes 192 et 512 (aussi « maskable »), `theme-color`, icône Apple. Service worker servi à la racine (`/sw.js`), sinon il ne contrôlerait que `/static/`.
@@ -305,10 +305,18 @@ Fait :
 
 Pas fait (volontairement) : installation des outils système (poppler, tesseract, git : signalés, jamais installés avec `sudo`), autres modèles de reconnaissance (seulement `small`, celui qui a été essayé), serveur de modèle de langue (au choix de la personne ; il s'ajoute à `data/launcher.json`), Windows et macOS (le script est en `sh`, le serveur de voix suppose `.venv/bin/python`). Limites : torch pour carte graphique suppose CUDA 12.1 (`cu121`) ; l'adresse `/v1/health` de fish-speech vient de son code source (1.5.1), pas d'un essai.
 
+### Correctifs après relecture
+
+- Page : un événement `reminders` (rappel créé, annulé ou reporté par l'intendant) ne rafraîchissait plus la liste (branche avalée par un commentaire à l'étape 10a).
+- **Tour annulé avant d'avoir commencé** (antérieur à l'étape 10) : deux messages au même instant (deux messages Telegram d'un même lot, ou deux envois rapides depuis la page), le premier tour était annulé avant sa première instruction ; sa file ne recevait jamais d'événement final et celui qui l'attendait restait bloqué. `Chat.stop()` envoie maintenant `interrupted` dans ce cas.
+- Telegram : les messages d'un même lot gardent leur ordre dans l'historique (`Chat.send()` avant l'indicateur « écrit… », qui part en tâche de fond).
+- Telegram : les résultats d'un outil demandé depuis Telegram reviennent sur Telegram comme une réponse, sans le consentement, les heures calmes ni le plafond des messages qu'elle commence (`Chat.via`, `forward(..., reply=True)`).
+- Le texte de l'erreur « conflit » cite aussi un webhook resté réglé sur le bot.
+
 ### Relecture de sécurité de tout le projet — faite
 
 - **Points d'entrée** : le serveur web (boucle locale seulement, `127.0.0.1` et `::1`, jamais une adresse joker ; un proxy de réseau privé seulement si `HEARTHSIDE_REMOTE` le nomme), la messagerie (long polling sortant, pas de port ouvert), les programmes d'outils (lancés par argv, jamais par un shell) et le lanceur (pid vérifiés par leur ligne de commande). Aucun autre port n'écoute.
-- **Origine des requêtes** : toutes les routes d'écriture (POST, PUT, PATCH, DELETE) et le flux d'événements refusent une autre origine (`Origin`/`Referer` hors liste fixe, ou `Sec-Fetch-Site: cross-site`) ; tous les hôtes inconnus sont refusés, lectures comprises (contre le DNS rebinding). Vérifié par un test qui parcourt toutes les routes (`tests/test_security.py`). Aucune route GET ne change d'état, sauf `/api/events` (abonnement), elle aussi contrôlée. Pas d'en-têtes CORS : une autre page ne peut rien lire.
+- **Origine des requêtes** : toutes les routes d'écriture (POST, PUT, PATCH, DELETE) et le flux d'événements refusent une autre origine (`Origin`/`Referer` hors liste fixe, ou `Sec-Fetch-Site: cross-site`) ; tous les hôtes inconnus sont refusés, lectures comprises (contre le DNS rebinding). Vérifié par un test qui parcourt toutes les routes (`tests/test_security.py`). Aucune route GET ne change d'état, sauf `/api/events` (abonnement, elle aussi contrôlée) et `GET /api/push`, qui crée la clé VAPID au premier appel (sans effet visible : une autre origine ne peut pas lire la réponse). Pas d'en-têtes CORS : une autre page ne peut rien lire.
 - **Secrets** : clés des rôles et de la voix, variables des outils, jeton de la messagerie, clé privée VAPID. Tous sont dans des fichiers créés en 0600 (`data/settings.json`, `data/push.json`), jamais renvoyés (le test met chaque sorte de secret puis lit toutes les routes GET), jamais journalisés (le même test, journal au niveau DEBUG ; le journal `httpx`, qui écrit les URL, est réduit aux avertissements), erreurs en codes sans corps de réponse ni URL (adresses de push comprises : elles contiennent un jeton). Les erreurs de validation ne recopient jamais la valeur reçue.
 - **Texte non fiable** (extraits de documents, résultats d'outils, texte des rappels, pensées du muse, noms d'inconnus Telegram) : toujours en donnée dans une note du moteur, jamais dans l'historique comme mots de la personne, affiché en `textContent`. Les messages Telegram transférés ou passés par un bot ne sont pas acceptés comme mots de la personne ; les aperçus de liens sont désactivés.
 - **Corrigé pendant la relecture** : un flot de messages d'inconnus sur Telegram réécrivait `data/telegram.json` à chaque message (une écriture seulement quand l'inconnu change).

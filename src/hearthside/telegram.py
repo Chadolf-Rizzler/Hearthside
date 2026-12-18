@@ -236,11 +236,11 @@ class Telegram:
     async def converse(self, uid: int, text: str) -> None:
         """One turn, as if typed on the page: the open page sees it too. Each companion message is sent
         once complete: the quick reply does not wait for the considered follow-up."""
-        with contextlib.suppress(TelegramError):
-            await self.call("sendChatAction", chat_id=uid, action="typing")
         page = self.chat.reminders
         page.broadcast({"type": "message", "role": "user", "text": text, "via": "telegram"})
-        events = await self.chat.send(text)
+        # First, before any network wait: messages of one batch keep their order in the history.
+        events = await self.chat.send(text, via="telegram")
+        self._spawn(self._typing(uid))
         page.broadcast({"type": "turn", "via": "telegram"})
         parts: list[str] = []
 
@@ -264,6 +264,10 @@ class Telegram:
             if kind in TERMINAL:
                 return
 
+    async def _typing(self, uid: int) -> None:
+        with contextlib.suppress(TelegramError):
+            await self.call("sendChatAction", chat_id=uid, action="typing")
+
     # --- messages she starts ---
     def quiet(self, now: datetime | None = None) -> bool:
         c = self.conf
@@ -280,10 +284,13 @@ class Telegram:
     def sent_today(self, now: datetime | None = None) -> int:
         return self.state.sent if self.state.day == self._today(now or datetime.now(timezone.utc)) else 0
 
-    async def relay(self, texts: list[str], now: datetime | None = None) -> bool:
-        """A message she started (muse, tool results) while no page is on screen."""
+    async def relay(self, texts: list[str], now: datetime | None = None, gated: bool = True) -> bool:
+        """A message she started (muse, tool results) while no page is on screen. gated=False: the answer
+        to something asked here (tool results), sent like any reply and not counted."""
         now = now or datetime.now(timezone.utc)
         c = self.conf
+        if not gated:
+            return self.ready() and bool(await self.send_all("\n\n".join(texts)))
         if not self.ready() or not c.spontaneous or self.quiet(now) or self.sent_today(now) >= c.daily_cap:
             return False
         if not await self.send_all("\n\n".join(texts)):

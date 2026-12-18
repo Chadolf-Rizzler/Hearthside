@@ -237,3 +237,34 @@ def test_poll_loop_stops_on_a_wrong_token_until_settings_change(make):
         loop.cancel()
 
     asyncio.run(run())
+
+
+def test_messages_of_one_batch_keep_their_order(make):
+    fake = Fake(["first reply", "second reply"])
+    chat = make(fake)
+
+    async def run():
+        fake.updates = [message("one", update_id=1), message("two", update_id=2)]
+        await chat.telegram._poll()
+        await settle(chat)
+
+    asyncio.run(run())
+    assert [m.content for m in chat.history if m.role == "user"] == ["one", "two"]
+
+
+def test_tool_results_asked_from_the_phone_come_back_without_the_spontaneous_limits(make):
+    fake = Fake(["The weather is sunny."])
+    chat = make(fake, daily_cap=0)  # spontaneous off by default, and no cap left
+
+    async def run():
+        page = chat.reminders.subscribe()  # even with a page on screen: the question came from the phone
+        events = await chat.speak("(Engine note.) results")
+        await chat.reminders.forward(events, "tool", reply=True)
+        assert not page.empty()
+        events = await chat.speak("(Engine note.) a thought")
+        chat.reminders.unsubscribe(page)
+        await chat.reminders.forward(events, "muse")  # a thought she starts: still gated
+
+    fake.replies.append("Thinking of you.")
+    asyncio.run(run())
+    assert fake.texts() == ["The weather is sunny."]
