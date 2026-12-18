@@ -4,8 +4,10 @@
 // /api/* is never cached: conversation, settings and reminders are always live.
 const VERSION = "__VERSION__";
 const CACHE = `hearthside-${VERSION}`;
-const SHELL = ["/offline", "/static/app.js", "/static/scene.js", "/static/vrm.js", "/static/style.css",
-  "/static/mic-worklet.js", "/static/icon-192.png", "/static/icon-512.png", "/manifest.webmanifest"];
+const SHELL = ["/offline", "/static/page.js", "/static/chat.js", "/static/speech.js", "/static/listen.js",
+  "/static/reminders.js", "/static/settings.js", "/static/connections.js", "/static/app.js", "/static/scene.js",
+  "/static/vrm.js", "/static/style.css", "/static/mic-worklet.js", "/static/icon-192.png", "/static/icon-512.png",
+  "/manifest.webmanifest"];
 const PAGES = ["/", "/settings", "/errors", "/welcome"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))));

@@ -1,0 +1,230 @@
+// Connections: MCP tool servers, the messaging channel, the external agent.
+// --- tools ----------------------------------------------------------------
+// NAME=value lines. A saved variable is shown as "NAME=" (its value never reaches the page): empty keeps it.
+const envLines = (text) => Object.fromEntries(text.split("\n").map((l) => l.trim()).filter((l) => l.includes("="))
+  .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1)]));
+const commandLine = (argv) => argv.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", "'\\''")}'`)).join(" ");
+
+function toolServerItem(s) {
+  const li = document.createElement("li");
+  const form = document.createElement("form");
+  const box = (checked, label) => {
+    const input = Object.assign(document.createElement("input"), { type: "checkbox", checked });
+    const l = document.createElement("label");
+    l.append(input, ` ${label}`);
+    return [input, l];
+  };
+  const [enabled, enabledLabel] = box(s.enabled, t("tools.enabled"));
+  const [isolated, isolatedLabel] = box(s.isolated, t("tools.isolated"));
+  const name = Object.assign(document.createElement("input"), { value: s.name, maxLength: 100, required: true });
+  const command = Object.assign(document.createElement("input"), { value: commandLine(s.command), maxLength: 8192, required: true });
+  const env = Object.assign(document.createElement("textarea"), { value: s.env.map((k) => `${k}=`).join("\n"), rows: 2 });
+  name.setAttribute("aria-label", t("tools.name"));
+  command.setAttribute("aria-label", `${t("tools.command")}: ${s.name}`);
+  env.setAttribute("aria-label", `${t("tools.env")}: ${s.name}`);
+  const state = document.createElement("p");
+  state.textContent = t(`tools.state.${s.state}`) + (s.error ? ` (${t(`tools.error.${s.error}`)})` : "");
+  const tools = document.createElement("ul");
+  const toggles = s.tools.map((tool) => {
+    const [input, label] = box(tool.on, "");
+    const item = document.createElement("li");
+    const desc = document.createElement("span");
+    desc.textContent = tool.description; // data from the server
+    label.append(tool.name);
+    item.append(label, " — ", desc);
+    tools.append(item);
+    return [tool.name, input];
+  });
+  if (!toggles.length) tools.append(Object.assign(document.createElement("li"), { textContent: t("tools.none") }));
+  const errors = Object.assign(document.createElement("ul"), { className: "errors" });
+  const save = Object.assign(document.createElement("button"), { type: "submit", textContent: t("tools.save") });
+  const remove = Object.assign(document.createElement("button"), { type: "button", textContent: t("tools.remove") });
+  const put = async () => {
+    const res = await sendJSON("PUT", `/api/tools/${s.id}`, {
+      name: name.value, command: command.value, env: envLines(env.value), enabled: enabled.checked,
+      isolated: isolated.checked, off: toggles.filter(([, i]) => !i.checked).map(([n]) => n),
+    });
+    if (res.ok) showTools(res.data); else showFieldErrors(errors, res);
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); put(); });
+  for (const input of [enabled, ...toggles.map(([, i]) => i)]) input.addEventListener("change", put);
+  remove.addEventListener("click", async () => {
+    if (!confirm(t("tools.remove_confirm"))) return;
+    const res = await sendJSON("DELETE", `/api/tools/${s.id}`);
+    if (res.ok) showTools(res.data);
+  });
+  form.append(enabledLabel, " ", name, " ", command, " ", env, " ", isolatedLabel, " ", save, " ", remove, state, tools, errors);
+  li.append(form);
+  return li;
+}
+
+async function showTools(data) {
+  const list = $("tool-servers");
+  if (!list) return;
+  try { data ??= await getJSON("/api/tools"); } catch { return; }
+  list.replaceChildren(...data.servers.map(toolServerItem));
+  if (data.servers.some((s) => s.state === "starting")) setTimeout(showTools, 2000);
+}
+
+async function setupTools() {
+  const form = $("tool-add");
+  if (!form) return;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const el = form.elements;
+    const res = await sendJSON("POST", "/api/tools", {
+      name: el.name.value, command: el.command.value, env: envLines(el.env.value), isolated: el.isolated.checked,
+    });
+    if (!res.ok) { showFieldErrors($("tool-errors"), res); return; }
+    $("tool-errors").replaceChildren();
+    form.reset();
+    showTools(res.data);
+  });
+  await showTools();
+}
+
+// --- messaging ------------------------------------------------------------
+async function showTelegram(data) {
+  const form = $("telegram-form");
+  if (!form) return;
+  try { data ??= await getJSON("/api/telegram"); } catch { return; }
+  const el = form.elements;
+  for (const k of ["enabled", "spontaneous"]) el[k].checked = data[k];
+  for (const k of ["quiet_start", "quiet_end", "daily_cap", "per_minute", "max_length"]) el[k].value = data[k];
+  el.allowed.value = data.allowed.join(", ");
+  el.token.value = "";
+  el.token.placeholder = data.has_token ? t("settings.key_saved") : "123456789:AA…";
+  $("telegram-light").dataset.state = data.state;
+  $("telegram-state").textContent = [t(`telegram.state.${data.state}`), data.error && t(`telegram.error.${data.error}`),
+    data.bot && `${t("telegram.bot")} @${data.bot}`, `${t("telegram.sent_today")} ${data.sent_today}`].filter(Boolean).join(" · ");
+  $("telegram-refused").hidden = !data.refused;
+  if (data.refused) $("telegram-refused-who").textContent = `${data.refused.name} (${data.refused.id})`; // a stranger's name: text only
+  form.dataset.refused = data.refused?.id ?? "";
+  if (data.state === "connecting") setTimeout(showTelegram, 2000);
+}
+
+async function setupTelegram() {
+  const form = $("telegram-form");
+  if (!form) return;
+  const el = form.elements;
+  const ids = () => el.allowed.value.split(/[\s,]+/).filter(Boolean).map(Number);
+  const save = async (allowed = ids()) => {
+    const body = { enabled: el.enabled.checked, spontaneous: el.spontaneous.checked, allowed, quiet_start: el.quiet_start.value,
+      quiet_end: el.quiet_end.value, daily_cap: Number(el.daily_cap.value), per_minute: Number(el.per_minute.value),
+      max_length: Number(el.max_length.value) };
+    if (el.token.value.trim()) body.token = el.token.value.trim(); // left empty: the saved token is kept
+    const res = await sendJSON("PUT", "/api/telegram", body);
+    if (!res.ok) { showFieldErrors($("telegram-errors"), res); return; }
+    $("telegram-errors").replaceChildren();
+    $("telegram-status").textContent = t("settings.saved");
+    showTelegram(res.data);
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); save(); });
+  $("telegram-allow").addEventListener("click", () => save([...ids(), Number(form.dataset.refused)]));
+  $("telegram-test").addEventListener("click", async () => {
+    $("telegram-status").textContent = "…";
+    const { data } = await sendJSON("POST", "/api/telegram/test");
+    $("telegram-status").textContent = data.error ? t(`telegram.error.${data.error}`)
+      : data.sent ? `${t("telegram.test_sent")} ${data.sent}` : t("telegram.test_none");
+    showTelegram(data.status);
+  });
+  await showTelegram();
+}
+
+// --- agent ----------------------------------------------------------------
+const AGENT_ENDED = ["done", "failed", "stopped"];
+
+async function agentDo(method, url, body) {
+  const res = await sendJSON(method, url, body);
+  if (res.ok) showAgent(res.data);
+  else $("agent-state").textContent = t(`hermes.error.${res.data.error}`);
+}
+
+async function showAgent(data) {
+  const list = $("agent-tasks");
+  if (!list) return;
+  if (list.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // an answer is being typed
+  try { data ??= await getJSON("/api/hermes"); } catch { return; }
+  $("agent").hidden = !data.enabled && !data.tasks.length;
+  $("agent-none").hidden = data.tasks.length > 0;
+  $("agent-state").textContent = data.error ? t(`hermes.error.${data.error}`) : "";
+  const button = (label, action) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: t(label) });
+    b.addEventListener("click", action);
+    return b;
+  };
+  // textContent only: everything the agent writes is data
+  list.replaceChildren(...data.tasks.map((task) => {
+    const li = document.createElement("li");
+    const head = document.createElement("p");
+    const what = document.createElement("b");
+    what.textContent = task.task;
+    head.append(what, ` — ${t(`hermes.state.${task.state}`)} `);
+    const job = encodeURIComponent(task.job);
+    const ended = AGENT_ENDED.includes(task.state);
+    if (!ended) head.append(button("hermes.stop", () => { if (confirm(t("hermes.stop_confirm"))) agentDo("POST", `/api/hermes/tasks/${job}/stop`); }), " ");
+    head.append(button("hermes.forget", () => { if (ended || confirm(t("hermes.forget_confirm"))) agentDo("DELETE", `/api/hermes/tasks/${job}`); }));
+    li.append(head);
+    const dialogue = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = `${t("hermes.dialogue")} (${task.events.length})`;
+    const lines = document.createElement("ol");
+    lines.append(...task.events.map((e) => {
+      const line = document.createElement("li");
+      line.textContent = `${ui[`hermes.kind.${e.kind}`] ?? e.kind}${e.text ? `: ${e.text}` : ""}`; // a kind we don't know: as sent
+      return line;
+    }));
+    dialogue.append(summary, lines);
+    li.append(dialogue);
+    if (task.result || task.error) {
+      const out = document.createElement("p");
+      out.textContent = task.result || task.error;
+      li.append(out);
+    }
+    if (task.question) {
+      const form = document.createElement("form");
+      const asks = document.createElement("p");
+      asks.textContent = `${t("hermes.asks")} ${task.question.text}`;
+      const input = Object.assign(document.createElement("input"), { required: true, maxLength: 1000 });
+      input.setAttribute("aria-label", `${t("hermes.answer")}: ${task.question.text}`);
+      const send = Object.assign(document.createElement("button"), { type: "submit", textContent: t("hermes.answer") });
+      form.append(asks, input, " ", send);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = input.value;
+        input.blur();
+        agentDo("POST", `/api/hermes/tasks/${job}/answer`, { text });
+      });
+      li.append(form);
+    }
+    return li;
+  }));
+}
+
+async function setupHermes() {
+  const form = $("hermes-form");
+  if (!form) return;
+  const el = form.elements;
+  const show = (data) => {
+    el.enabled.checked = data.enabled;
+    el.url.value = data.url;
+    el.key.value = "";
+    el.key.placeholder = data.has_key ? t("settings.key_saved") : "";
+  };
+  try { show(await getJSON("/api/hermes")); } catch { return; }
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { enabled: el.enabled.checked, url: el.url.value.trim() };
+    if (el.key.value.trim()) body.key = el.key.value.trim(); // left empty: the saved key is kept
+    const res = await sendJSON("PUT", "/api/hermes", body);
+    if (!res.ok) { showFieldErrors($("hermes-errors"), res); return; }
+    $("hermes-errors").replaceChildren();
+    $("hermes-status").textContent = t("settings.saved");
+    show(res.data);
+  });
+  $("hermes-test").addEventListener("click", async () => {
+    $("hermes-status").textContent = "…";
+    const { data } = await sendJSON("POST", "/api/hermes/test");
+    $("hermes-status").textContent = data.ok ? t("hermes.test_ok") : t(`hermes.error.${data.error}`);
+  });
+}
