@@ -32,6 +32,7 @@
 .hs-page { font-size: 16px; }
 .hs-head { background: var(--g-ink); border-bottom: 0; }
 .hs-head .hs-brand b, .hs-head .hs-brand span { color: var(--g-cream); }
+.hs-head .hs-logo { background: var(--hs-accent); }
 .hs-head .hs-icon, .hs-head .hs-btn { border: 2px solid var(--g-cream); color: var(--g-cream); }
 .hs-head .hs-icon:hover, .hs-head .hs-btn:hover { background: color-mix(in srgb, var(--g-cream) 15%, transparent); }
 .hs-scene, .hs-talk, .hs-sheet, .hs-out-card { border: 4px solid var(--g-ink); box-shadow: 5px 5px 0 var(--g-ink); }

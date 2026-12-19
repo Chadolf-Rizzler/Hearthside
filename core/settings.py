@@ -73,6 +73,9 @@ class HermesSettings(Strict):
     key: str = Field("", max_length=500)
 
 
+RemoteHost = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$", max_length=253)]
+
+
 # Settings is strict: a field no longer used goes in REMOVED, so older files are read, not quarantined.
 REMOVED = ("style", "ui_language", "relationship")
 
@@ -95,6 +98,8 @@ class Settings(Strict):
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)  # changed through /api/telegram only
     hermes: HermesSettings = Field(default_factory=HermesSettings)  # changed through /api/hermes only
     notify_hide_text: bool = False  # notifications say "a reminder", without its text (push.py, the page)
+    # The phone: host names of a private-network HTTPS proxy (`tailscale serve`), "name" or "name:port"; read at start.
+    remote: list[RemoteHost] = Field([], max_length=5)
 
     @model_validator(mode="before")
     @classmethod

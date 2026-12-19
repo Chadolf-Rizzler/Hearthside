@@ -31,6 +31,7 @@ from pathlib import Path
 import httpx
 
 from core.atomic import atomic_write
+from core.paths import DATA_DIR, PROJECT
 
 HF = "https://huggingface.co/{repo}/resolve/{revision}/{name}"
 # Pinned: a file is accepted only if its sha256 matches.
@@ -447,9 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     components = [c.strip() for c in a.only.split(",") if c.strip()]
     if unknown := [c for c in components if c not in COMPONENTS]:
         p.error(f"unknown component(s): {', '.join(unknown)}")
-    project = Path(__file__).resolve().parents[1]
-    data_dir = Path(os.environ.get("HEARTHSIDE_DATA", project / "data")).absolute()
-    installer = Installer(project, data_dir, Path(a.fish_dir).expanduser().absolute(), components, a.check, a.cpu, a.yes)
+    installer = Installer(PROJECT, DATA_DIR, Path(a.fish_dir).expanduser().absolute(), components, a.check, a.cpu, a.yes)
     try:
         ok = installer.go()
     except InstallError as e:

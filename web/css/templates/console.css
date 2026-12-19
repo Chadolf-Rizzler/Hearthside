@@ -23,7 +23,6 @@
 .hs-page { font-size: 15px; font-weight: 400; }
 .hs-page *, .hs-page *::before, .hs-page *::after { border-radius: 0 !important; }
 .hs-brand b { letter-spacing: .04em; text-transform: uppercase; }
-.hs-brand b::before { content: "$ "; opacity: .6; }
 
 /* her page: one-pixel accent frames, the conversation as a log */
 .hs-scene, .hs-talk, .hs-float-bubble, #subtitle, .hs-voice, .hs-menu, .hs-import { border: 1px solid var(--hs-accent); }
@@ -36,13 +35,8 @@
 #chat-input::placeholder { color: var(--hs-muted); }
 .hs-btn.hs-primary, .hs-round.hs-primary, #chat-send { background: var(--hs-accent); color: var(--hs-accent-ink); }
 
-/* settings: a two-column sheet, the title on the left of each block */
+/* settings: blocks parted by accent lines, titles above their fields */
 .hs-group { border-width: 1px 0 0; border-color: var(--hs-accent); background: none; padding-left: 0; padding-right: 0; }
 .hs-section > h2, .hs-snav h1, .hs-doc > h1 { text-transform: uppercase; letter-spacing: .06em; font-size: 22px; }
 .hs-snav a[aria-current] { justify-content: flex-start; gap: 0; background: var(--hs-accent); color: var(--hs-accent-ink); }
 .hs-snav a[aria-current]::before { content: ">\00a0"; } /* a plain space would be trimmed in the flex row */
-@media (min-width: 900px) {
-  .hs-group:has(> h3) { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 0 24px; }
-  .hs-group:has(> h3) > * { grid-column: 2; }
-  .hs-group:has(> h3) > h3 { grid-column: 1; grid-row: 1 / span 20; }
-}

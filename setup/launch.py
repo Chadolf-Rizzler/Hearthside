@@ -48,6 +48,7 @@ except ImportError:  # an install from before psutil: ./hearthside.sh never sync
     sys.exit("psutil manque : relancez " + ("setup\\install.bat" if os.name == "nt" else "./setup/install.sh"))
 
 from core.atomic import atomic_write
+from core.paths import CONTENT_DIR, DATA_DIR, PORT
 from content.schemas import Strict
 from setup.install import INSTALL, LAUNCH, install_hint
 
@@ -189,7 +190,7 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
         else:
             out.append(("ok", f"service {s.name}", ""))
     if not running and not port_free(port):
-        out.append(("error", f"port {port} is already in use", "stop the other program, or set HEARTHSIDE_PORT"))
+        out.append(("error", f"port {port} is already in use", "stop the other program using it"))
     try:
         Path(data_dir).mkdir(parents=True, exist_ok=True)
         probe = Path(data_dir) / ".write-test"
@@ -197,7 +198,7 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
         probe.unlink()
         out.append(("ok", f"data folder {data_dir}", ""))
     except OSError:
-        out.append(("error", f"data folder {data_dir} is not writable", "check its permissions or HEARTHSIDE_DATA"))
+        out.append(("error", f"data folder {data_dir} is not writable", "check its permissions"))
     settings = Settings()
     path = Path(data_dir) / "settings.json"
     if path.exists():
@@ -463,10 +464,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog=LAUNCH, description="Start, watch and stop Hearthside.")
     p.add_argument("action", choices=["check", "start", "stop", "status"])
     a = p.parse_args(argv)
-    port = int(os.environ.get("HEARTHSIDE_PORT", "8765"))
-    data_dir = Path(os.environ.get("HEARTHSIDE_DATA", "data")).absolute()
-    content_dir = Path(os.environ.get("HEARTHSIDE_CONTENT", "user-content")).absolute()
-    os.environ.update(HEARTHSIDE_DATA=str(data_dir), HEARTHSIDE_CONTENT=str(content_dir))  # services may cd elsewhere
+    port, data_dir, content_dir = PORT, DATA_DIR, CONTENT_DIR
     if a.action == "status":
         status(data_dir)
         return 0

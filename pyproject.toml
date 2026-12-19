@@ -16,16 +16,6 @@ push = [
     "pywebpush>=2",
 ]
 
-[dependency-groups]
-dev = [
-    "playwright>=1.66",
-    "pytest>=8",
-]
-
 # An app run from its folder (`python -m core.hearthside`), not an installed package.
 [tool.uv]
 package = false
-
-[tool.pytest.ini_options]
-pythonpath = ["."]  # the repository root is the app: `import setup.launch` from tests/
-testpaths = ["tests"]

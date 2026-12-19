@@ -77,7 +77,7 @@ L'installateur ne les installe pas, mais donne la commande quand l'un manque. `g
 hearthside.bat         # Windows
 ```
 
-Ouvrez ensuite http://127.0.0.1:8765. Les serveurs LLM se règlent dans la page des réglages. Le script démarre aussi les services déclarés dans `data/launcher.json` (le serveur de voix, par exemple), et Ctrl-C arrête tout.
+Ouvrez ensuite http://127.0.0.1:4228. Les serveurs LLM se règlent dans la page des réglages. Le script démarre aussi les services déclarés dans `data/launcher.json` (le serveur de voix, par exemple), et Ctrl-C arrête tout.
 
 ```sh
 ./hearthside.sh check    # ce qui manque avant de démarrer (hearthside.bat check sous Windows)
@@ -85,27 +85,11 @@ Ouvrez ensuite http://127.0.0.1:8765. Les serveurs LLM se règlent dans la page 
 ./hearthside.sh status
 ```
 
-### Variables d'environnement
-
-| Variable | Rôle | Défaut |
-|---|---|---|
-| `HEARTHSIDE_PORT` | Port d'écoute | `8765` |
-| `HEARTHSIDE_CONTENT` | Dossier du contenu | `user-content` |
-| `HEARTHSIDE_DATA` | Dossier des données | `data` |
-| `HEARTHSIDE_REMOTE` | Noms d'un proxy HTTPS du réseau privé (ex. `tailscale serve`), séparés par des virgules, pour le téléphone | aucun |
-
-Par exemple : `HEARTHSIDE_PORT=9000 ./hearthside.sh` (Windows : `set HEARTHSIDE_PORT=9000` puis `hearthside.bat`).
+Pour l'ouvrir sur le téléphone, servez-le en HTTPS sur votre réseau privé (par exemple avec `tailscale serve`) et écrivez le nom de cette adresse dans Réglages › Général › L'ouvrir sur le téléphone.
 
 ## Contenu
 
 Au premier lancement, `defaults/` est copié dans `user-content/`. Chaque élément a son dossier `user-content/<catégorie>/<id>/` : `avatars`, `emotions`, `personalities`, `voices`. Les fichiers sont validés au chargement et les erreurs nomment le fichier et le champ. Les langues ne sont pas du contenu utilisateur : elles sont lues dans `defaults/languages/`.
-
-Vérifications, pour qui crée du contenu :
-
-```sh
-uv run --no-sync python -m content.check_languages   # traductions complètes
-uv run --no-sync python -m content.check_voice       # pack de voix
-```
 
 Le Cubism Core de Live2D est fourni dans `web/vendor/live2d/` (code redistribuable selon la licence de Live2D).
 

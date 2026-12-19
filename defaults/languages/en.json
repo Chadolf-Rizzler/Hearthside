@@ -378,7 +378,10 @@
     "template.import": "Import a .css file",
     "template.export": "Download",
     "template.revert": "Undo the preview",
-    "template.outdated": "This CSS targets the page before its redesign (.u-…, use-page): it no longer changes anything. Start again from the current template."
+    "template.outdated": "This CSS targets the page before its redesign (.u-…, use-page): it no longer changes anything. Start again from the current template.",
+    "settings.remote_title": "Open it on the phone",
+    "settings.remote_help": "Hearthside only listens on this computer. To open it on the phone, serve it over HTTPS on your private network (for example with tailscale serve), then write that address's name here. Taken into account at the next start.",
+    "settings.remote": "Proxy address names, separated by commas"
   },
   "speech": {
     "instructions": "Speak natural, everyday English.",

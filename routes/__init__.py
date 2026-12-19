@@ -27,14 +27,15 @@ UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 def create_app(
     content: Content, port: int, data_dir: Path, http: httpx.AsyncClient | None = None,
-    watch_interval: float = 1.0, remote: list[str] = (),
+    watch_interval: float = 1.0,
 ) -> FastAPI:
-    """`remote`: host names of a private-network proxy that serves this app over HTTPS (e.g. `tailscale
-    serve`), as "name" or "name:port". The server still listens on loopback only; the proxy connects there."""
+    settings = SettingsStore(Path(data_dir) / "settings.json")
+    # settings.remote: host names of a private-network proxy that serves this app over HTTPS (e.g. `tailscale serve`),
+    # as "name" or "name:port"; read here, at start. The server still listens on loopback only; the proxy connects there.
+    remote = settings.value.remote
     # Fixed allowlist, not "Origin equals Host": a DNS-rebinding page controls both.
     allowed_origins = {f"http://{h}:{port}" for h in LOCAL_HOSTS} | {f"https://{r}" for r in remote}
     allowed_hosts = [*LOCAL_HOSTS, *(r.rsplit(":", 1)[0] if r.count(":") == 1 else r for r in remote)]
-    settings = SettingsStore(Path(data_dir) / "settings.json")
     http = http or httpx.AsyncClient()
     chat = Chat(content, settings, http, Path(data_dir))
     scene_changed = lambda: chat.reminders.broadcast({"type": "avatar"})  # noqa: E731  the page redraws

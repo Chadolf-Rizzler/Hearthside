@@ -9,7 +9,7 @@ const SHELL = ["/offline", "/static/js/page.js", "/static/js/ui.js", "/static/js
   "/static/js/connections.js", "/static/js/app.js", "/static/js/scene.js", "/static/js/vrm.js", "/static/js/mic-worklet.js",
   "/static/css/app.css", "/static/css/offline.css",
   "/static/css/templates/console.css", "/static/vendor/fonts/fonts.css",
-  "/static/icons/icon-192.png", "/static/icons/icon-512.png", "/manifest.webmanifest"];
+  "/static/icons/logo.svg", "/static/icons/icon-192.png", "/static/icons/icon-512.png", "/manifest.webmanifest"];
 const PAGES = ["/", "/settings", "/errors", "/welcome"];
 
 self.addEventListener("install", (e) => e.waitUntil((async () => {

@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/logo.svg" type="image/svg+xml">
 <link rel="icon" href="/static/icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <title>Hearthside</title>
@@ -30,7 +31,7 @@
 <body class="hs-page hs-settings-page">
 
 <header class="hs-head">
-  <a class="hs-brand" href="/"><b data-i18n="app.title">Hearthside</b></a>
+  <a class="hs-brand" href="/"><i class="hs-logo" aria-hidden="true"></i><b data-i18n="app.title">Hearthside</b></a>
   <a class="hs-btn" href="/" data-i18n="settings.back">Back to her</a>
 </header>
 <div class="hs-banner" id="banner" role="status"></div>
@@ -73,6 +74,14 @@
       <div class="hs-group" id="notify" hidden>
         <button type="button" class="hs-btn hs-primary" id="notify-on" data-i18n="notify.enable">Notify me on this device</button>
         <p class="hs-hint" id="notify-status" role="status" aria-live="polite"></p>
+      </div>
+      <div class="hs-group">
+        <details class="hs-fold">
+          <summary data-i18n="settings.remote_title">Open it on the phone</summary>
+          <p class="hs-hint" data-i18n="settings.remote_help">Hearthside only listens on this computer. To open it on the phone, serve it over HTTPS on your private network (for example with tailscale serve), then write that address's name here. Taken into account at the next start.</p>
+          <label class="hs-field"><span data-i18n="settings.remote">Proxy address names, separated by commas</span>
+            <input type="text" id="remote" name="remote" form="settings-form" autocomplete="off" spellcheck="false" placeholder="pc.tailnet.ts.net"></label>
+        </details>
       </div>
       <div class="hs-group">
         <h3 data-i18n="muse.title">Private thoughts</h3>

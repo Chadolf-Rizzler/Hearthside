@@ -378,7 +378,10 @@
     "template.import": "Importer un fichier .css",
     "template.export": "Télécharger",
     "template.revert": "Annuler l'aperçu",
-    "template.outdated": "Ce CSS vise l'ancienne interface (.u-…, use-page) : il ne change plus rien. Repartez du thème actuel."
+    "template.outdated": "Ce CSS vise l'ancienne interface (.u-…, use-page) : il ne change plus rien. Repartez du thème actuel.",
+    "settings.remote_title": "L'ouvrir sur le téléphone",
+    "settings.remote_help": "Hearthside n'écoute que sur cet ordinateur. Pour l'ouvrir sur le téléphone, servez-le en HTTPS sur votre réseau privé (par exemple avec tailscale serve), puis écrivez ici le nom de cette adresse. Pris en compte au prochain démarrage.",
+    "settings.remote": "Noms d'adresse du proxy, séparés par des virgules"
   },
   "speech": {
     "instructions": "Parle un français naturel et courant.",

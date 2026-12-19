@@ -41,6 +41,7 @@ async function setupSettings() {
     language = s.speech_language;
     if (form.elements.muse_frequency) form.elements.muse_frequency.value = s.muse_frequency;
     if (form.elements.timezone) form.elements.timezone.value = s.timezone;
+    if (form.elements.remote) form.elements.remote.value = s.remote.join(", ");
     if (form.elements.voice) {
       fillSelect(form.elements.voice, s.voices, s.voice);
       form.elements["tts.url"].value = s.tts.url;
@@ -96,6 +97,7 @@ async function setupSettings() {
     const patch = { user_name: form.user_name.value, personality: form.personality.value, speech_language: form.speech_language.value, roles: {} };
     if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
+    if (form.elements.remote) patch.remote = form.elements.remote.value.toLowerCase().split(",").map((h) => h.trim()).filter(Boolean);
     if (form.elements.voice) {
       const e = form.elements;
       patch.tts = { url: e["tts.url"].value, timeout: Number(e["tts.timeout"].value) };

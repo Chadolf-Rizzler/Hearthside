@@ -1,12 +1,12 @@
 import logging
 import os
 import socket
-from pathlib import Path
 
 import uvicorn
 
 from routes import create_app
 from content.loader import Content
+from core.paths import CONTENT_DIR, DATA_DIR, PORT
 
 log = logging.getLogger("hearthside")
 
@@ -38,15 +38,11 @@ def loopback_sockets(port: int) -> list[socket.socket]:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    port = int(os.environ.get("HEARTHSIDE_PORT", "8765"))
-    content = Content(Path(os.environ.get("HEARTHSIDE_CONTENT", "user-content")))
-    data_dir = Path(os.environ.get("HEARTHSIDE_DATA", "data"))
+    # The phone's private-network HTTPS proxy (Settings, General) is read once, at start.
+    app = create_app(Content(CONTENT_DIR), PORT, DATA_DIR)
     # Bounded: an open page keeps its event stream alive forever, which would block the shutdown.
-    # Host names of a private-network HTTPS proxy (e.g. `tailscale serve`), comma-separated: for the phone.
-    remote = [h.strip() for h in os.environ.get("HEARTHSIDE_REMOTE", "").split(",") if h.strip()]
-    config = uvicorn.Config(create_app(content, port, data_dir, remote=remote), host="127.0.0.1", port=port,
-                            timeout_graceful_shutdown=3)
-    uvicorn.Server(config).run(sockets=loopback_sockets(port))
+    config = uvicorn.Config(app, host="127.0.0.1", port=PORT, timeout_graceful_shutdown=3)
+    uvicorn.Server(config).run(sockets=loopback_sockets(PORT))
 
 
 if __name__ == "__main__":

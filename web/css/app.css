@@ -100,6 +100,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 }
 .hs-brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; color: var(--hs-text); text-decoration: none; white-space: nowrap; }
 .hs-brand b { color: var(--hs-accent-text); font-size: 23px; font-weight: 700; letter-spacing: .01em; }
+.hs-logo { width: 26px; height: 26px; flex: none; align-self: center; background: var(--hs-accent-text); -webkit-mask: url(/static/icons/logo.svg) center / contain no-repeat; mask: url(/static/icons/logo.svg) center / contain no-repeat; }
 .hs-brand span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hs-muted); font-size: 17px; }
 .hs-head-actions { display: flex; flex: none; gap: 8px; }
 .hs-count {
