@@ -80,7 +80,7 @@ window.Scene = (() => {
 
   // --- loading ---
   const viewKey = (id) => `hearthside.view.${id}`;
-  const note = (key, extra = "") => { const el = $("scene-note"); if (el) { el.textContent = key ? t(key) + extra : ""; el.hidden = !key; } };
+  const note = (key) => { const el = $("scene-note"); if (el) { el.textContent = key ? t(key) : ""; el.hidden = !key; } };
 
   async function show(id) {
     const token = ++state.token;
