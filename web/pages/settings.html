@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#1e1b18">
+  <meta name="theme-color" content="#070d0a">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <title>Hearthside</title>
@@ -21,14 +21,16 @@
   <p id="update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
     <button type="button" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
   <nav aria-label="main">
+    <a href="/" class="brand" data-i18n="app.title">Hearthside</a>
     <a href="/" data-i18n="nav.home">Home</a>
-    <a href="/settings" data-i18n="nav.settings">Settings</a>
+    <a href="/settings" aria-current="page" data-i18n="nav.settings">Settings</a>
     <a href="/errors" data-i18n="nav.errors">Customization problems</a>
   </nav>
   <main>
     <h1 data-i18n="settings.title">Settings</h1>
     
-    <form id="settings-form" data-roles="fast considered muse memory embeddings" data-done="">
+    <form id="settings-form" data-roles="fast considered muse memory embeddings" data-done="" novalidate>
+      <fieldset>
       <p><label for="user_name" data-i18n="settings.user_name">Your name</label>
         <input id="user_name" name="user_name" maxlength="100" autocomplete="given-name"></p>
       <p><label for="speech_language" data-i18n="settings.speech_language">Speaking language</label>
@@ -47,6 +49,7 @@
           <option value="rare" data-i18n="settings.muse.rare">Rare</option>
           <option value="off" data-i18n="settings.muse.off">Off</option>
         </select></p>
+      </fieldset>
       <div id="roles"></div>
       <fieldset>
         <legend data-i18n="settings.voice_title">Voice</legend>
@@ -87,6 +90,7 @@
           <input data-field="timeout" type="number" min="1" max="600" step="1"></p>
       </fieldset>
     </template>
+    <section class="card">
     <h2 data-i18n="documents.title">Documents</h2>
     <p data-i18n="documents.help">Folders she can answer from. Files stay where they are: nothing is copied or moved.</p>
     <p id="documents-tools" class="warning" hidden></p>
@@ -94,7 +98,7 @@
     <ul id="collections"></ul>
     <p><button type="button" id="documents-scan" data-i18n="documents.scan">Rescan now</button>
       <span id="documents-status" role="status" aria-live="polite"></span></p>
-    <form id="collection-add">
+    <form id="collection-add" novalidate>
       <fieldset>
         <legend data-i18n="documents.add">Add a collection</legend>
         <p><label for="collection-name" data-i18n="documents.name">Name</label>
@@ -105,6 +109,8 @@
         <ul class="errors" id="collection-errors"></ul>
       </fieldset>
     </form>
+    </section>
+    <section class="card">
     <h2 data-i18n="bond.title">Relationship</h2>
     <p data-i18n="bond.help">How familiar she is with you.</p>
     <p id="bond-explain"></p>
@@ -114,17 +120,21 @@
     <p><button type="button" id="bond-reset" data-i18n="bond.reset">Start over</button>
       <button type="button" id="bond-erase" data-i18n="bond.erase">Erase its data</button>
       <span id="bond-status" role="status" aria-live="polite"></span></p>
+    </section>
+    <section class="card">
     <h2 data-i18n="muse.title">Private thoughts</h2>
     <p data-i18n="muse.help">Her journal.</p>
     <p id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>
     <ul id="muse-journal"></ul>
     <p><button type="button" id="muse-clear" data-i18n="muse.clear">Clear the journal</button></p>
+    </section>
+    <section class="card">
     <h2 data-i18n="telegram.title">Messaging (Telegram)</h2>
     <p data-i18n="telegram.help">Write to her from Telegram.</p>
     <p><span id="telegram-light" class="light" aria-hidden="true"></span> <span id="telegram-state" role="status" aria-live="polite"></span></p>
     <p id="telegram-refused" hidden><span data-i18n="telegram.refused">Not allowed, wrote to her:</span> <span id="telegram-refused-who"></span>
       <button type="button" id="telegram-allow" data-i18n="telegram.allow">Allow this account</button></p>
-    <form id="telegram-form">
+    <form id="telegram-form" novalidate>
       <p><label><input type="checkbox" name="enabled"> <span data-i18n="telegram.enabled">Enabled</span></label></p>
       <p><label for="telegram-token" data-i18n="telegram.token">Bot token</label>
         <input id="telegram-token" name="token" type="password" autocomplete="off" maxlength="100"></p>
@@ -146,9 +156,11 @@
         <span id="telegram-status" role="status" aria-live="polite"></span></p>
       <ul class="errors" id="telegram-errors"></ul>
     </form>
+    </section>
+    <section class="card">
     <h2 data-i18n="hermes.title">Agent (Hermes)</h2>
     <p data-i18n="hermes.help">An external agent she can hand tasks to.</p>
-    <form id="hermes-form">
+    <form id="hermes-form" novalidate>
       <p><label><input type="checkbox" name="enabled"> <span data-i18n="hermes.enabled">Enabled</span></label></p>
       <p><label for="hermes-url" data-i18n="hermes.url">Address</label>
         <input id="hermes-url" name="url" type="url" maxlength="500" placeholder="http://127.0.0.1:8642"></p>
@@ -159,10 +171,12 @@
         <span id="hermes-status" role="status" aria-live="polite"></span></p>
       <ul class="errors" id="hermes-errors"></ul>
     </form>
+    </section>
+    <section class="card">
     <h2 data-i18n="tools.title">Tools</h2>
     <p data-i18n="tools.help">Programs she can use for you (MCP servers).</p>
     <ul id="tool-servers"></ul>
-    <form id="tool-add">
+    <form id="tool-add" novalidate>
       <fieldset>
         <legend data-i18n="tools.add">Add a tool server</legend>
         <p><label for="tool-name" data-i18n="tools.name">Name</label>
@@ -176,6 +190,8 @@
         <ul class="errors" id="tool-errors"></ul>
       </fieldset>
     </form>
+    </section>
+    <section class="card">
     <h2 data-i18n="packs.title">Packs</h2>
     <form id="pack-export">
       <fieldset>
@@ -196,6 +212,8 @@
         <ul id="pack-errors"></ul>
       </fieldset>
     </form>
+    </section>
+    <section class="card">
     <h2 data-i18n="timings.title">Response times</h2>
     <p id="timings-none" data-i18n="timings.none" hidden>No replies yet.</p>
     <table id="timings" hidden>
@@ -209,6 +227,7 @@
       </tr></thead>
       <tbody></tbody>
     </table>
+    </section>
   </main>
 </body>
 </html>

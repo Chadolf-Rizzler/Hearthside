@@ -26,7 +26,7 @@ def routes(content: Content, settings: SettingsStore) -> APIRouter:
         return JSONResponse({
             "name": ui.get("app.title", "Hearthside"), "short_name": ui.get("app.title", "Hearthside"),
             "start_url": "/", "scope": "/", "display": "standalone", "icons": icons,
-            "background_color": colour("background", "#1e1b18"), "theme_color": colour("background", "#1e1b18"),
+            "background_color": colour("background", "#070d0a"), "theme_color": colour("background", "#070d0a"),
         }, media_type="application/manifest+json")
 
     @api.get("/sw.js", include_in_schema=False)

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#1e1b18">
+  <meta name="theme-color" content="#070d0a">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <title>Hearthside</title>
@@ -23,7 +23,8 @@
   <p id="update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
     <button type="button" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
   <nav aria-label="main">
-    <a href="/" data-i18n="nav.home">Home</a>
+    <a href="/" class="brand" data-i18n="app.title">Hearthside</a>
+    <a href="/" data-i18n="nav.home" aria-current="page">Home</a>
     <a href="/settings" data-i18n="nav.settings">Settings</a>
     <a href="/errors" data-i18n="nav.errors">Customization problems</a>
   </nav>
@@ -90,17 +91,17 @@
       <ol id="messages" role="log"></ol>
       <form id="chat-form">
         <label for="chat-input" data-i18n="chat.label">Your message</label>
-        <textarea id="chat-input" rows="2" maxlength="20000" required></textarea>
-        <button type="submit" data-i18n="chat.send">Send</button>
+        <textarea id="chat-input" rows="1" maxlength="20000" required></textarea>
+        <button type="button" id="voice-listen" aria-pressed="false" data-i18n="voice.listen">Listen</button>
+        <button type="button" id="voice-stop" data-i18n="voice.stop">Stop the voice</button>
         <button type="button" id="chat-stop" data-i18n="chat.stop">Stop</button>
         <button type="button" id="chat-clear" data-i18n="chat.clear">Clear the conversation</button>
+        <button type="submit" data-i18n="chat.send">Send</button>
+        <span id="voice-status" role="status" aria-live="polite"></span>
       </form>
     </section>
     <section aria-labelledby="voice-label">
-      <h2 id="voice-label" data-i18n="voice.title">Voice</h2>
-      <p><button type="button" id="voice-listen" aria-pressed="false" data-i18n="voice.listen">Listen</button>
-        <button type="button" id="voice-stop" data-i18n="voice.stop">Stop the voice</button>
-        <span id="voice-status" role="status" aria-live="polite"></span></p>
+      <details><summary><h2 id="voice-label" data-i18n="voice.title">Voice</h2></summary>
       <p><label><input type="checkbox" id="voice-speak"> <span data-i18n="voice.speak">Speak the replies</span></label></p>
       <p><label for="voice-volume" data-i18n="voice.volume">Volume</label>
         <input type="range" id="voice-volume" min="0" max="100" step="5"></p>
@@ -108,10 +109,11 @@
         <select id="voice-mic"></select></p>
       <p><label for="voice-speaker" data-i18n="voice.speaker">Speaker</label>
         <select id="voice-speaker"></select></p>
+      </details>
     </section>
     <section aria-labelledby="reminders-label">
-      <h2 id="reminders-label" data-i18n="reminders.title">Reminders</h2>
       <ul id="reminder-notices" role="alert"></ul>
+      <details open><summary><h2 id="reminders-label" data-i18n="reminders.title">Reminders</h2></summary>
       <p id="notify" hidden><button type="button" id="notify-on" data-i18n="notify.enable">Notify me on this device</button>
         <label><input type="checkbox" id="notify-hide"> <span data-i18n="notify.hide">Hide the text in notifications</span></label>
         <span id="notify-status" role="status" aria-live="polite"></span></p>
@@ -133,6 +135,7 @@
         <p><button type="submit" data-i18n="reminders.add">Add</button>
           <span id="reminder-status" role="status" aria-live="polite"></span></p>
       </form>
+      </details>
     </section>
     <section id="agent" aria-labelledby="agent-label" hidden>
       <h2 id="agent-label" data-i18n="hermes.home_title">Agent</h2>

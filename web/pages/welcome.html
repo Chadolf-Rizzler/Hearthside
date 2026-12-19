@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#1e1b18">
+  <meta name="theme-color" content="#070d0a">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <title>Hearthside</title>
@@ -23,14 +23,15 @@
   <main>
     <h1 data-i18n="welcome.title">Welcome</h1>
     <p data-i18n="welcome.intro">Let us set up the basics. Everything can be changed later in the settings.</p>
-    <form id="settings-form" data-roles="fast" data-done="/">
+    <form id="settings-form" data-roles="fast embeddings" data-done="/" novalidate>
+      <fieldset>
       <p><label for="user_name" data-i18n="settings.user_name">Your name</label>
         <input id="user_name" name="user_name" maxlength="100" autocomplete="given-name"></p>
       <p><label for="speech_language" data-i18n="settings.speech_language">Speaking language</label>
         <select id="speech_language" name="speech_language"></select></p>
       <p><label for="personality" data-i18n="settings.personality">Personality</label>
         <select id="personality" name="personality"></select></p>
-      
+      </fieldset>
       <div id="roles"></div>
       <p><button type="submit" data-i18n="welcome.start">Start</button> <button type="button" id="skip" data-i18n="welcome.skip">Skip for now</button></p>
       <p id="settings-status" role="status" aria-live="polite"></p>

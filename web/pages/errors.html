@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#1e1b18">
+  <meta name="theme-color" content="#070d0a">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <title>Hearthside</title>
@@ -21,9 +21,10 @@
   <p id="update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
     <button type="button" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
   <nav aria-label="main">
+    <a href="/" class="brand" data-i18n="app.title">Hearthside</a>
     <a href="/" data-i18n="nav.home">Home</a>
     <a href="/settings" data-i18n="nav.settings">Settings</a>
-    <a href="/errors" data-i18n="nav.errors">Customization problems</a>
+    <a href="/errors" aria-current="page" data-i18n="nav.errors">Customization problems</a>
   </nav>
   <main>
     <h1 data-i18n="errors.title">Customization problems</h1>

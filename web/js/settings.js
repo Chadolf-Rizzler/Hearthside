@@ -82,13 +82,15 @@ async function setupSettings() {
     if (res.status === 409 && confirm(t("settings.busy"))) res = await sendJSON("PUT", "/api/settings?force=1", patch);
     if (res.ok) {
       if (form.dataset.done) { location.assign(form.dataset.done); return; }
+      const typing = form.contains(document.activeElement) && document.activeElement.type !== "checkbox" ? document.activeElement : null;
+      const kept = typing?.value;
       show(res.data);
+      if (typing) typing.value = kept; // an auto-save must not wipe the field being typed in
     }
     status.textContent = res.ok ? t("settings.saved") : res.status === 409 ? t("settings.not_saved") : invalid(res.data);
   };
 
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
+  const patchOf = () => {
     const patch = { user_name: form.user_name.value, personality: form.personality.value, speech_language: form.speech_language.value, roles: {} };
     if (form.elements.style) patch.style = form.elements.style.value;
     if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
@@ -107,8 +109,12 @@ async function setupSettings() {
       else if (field(role, "key").value) r.key = field(role, "key").value; // left empty: the saved key is kept
       patch.roles[role] = r;
     }
-    save(patch);
-  });
+    return patch;
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); save(patchOf()); });
+  // The settings page saves each change by itself; the welcome page waits for its Start button.
+  let pending;
+  if (!form.dataset.done) form.addEventListener("change", () => { clearTimeout(pending); pending = setTimeout(() => save(patchOf()), 300); });
   $("skip")?.addEventListener("click", () => save({})); // saving once marks the first launch as done
 }
 
