@@ -11,7 +11,11 @@ function roleFieldset(role) {
     note.hidden = false;
     note.textContent = t("settings.role_muse");
   }
-  for (const el of node.querySelectorAll("[data-field]")) { el.id = `${role}-${el.dataset.field}`; el.name = `${role}.${el.dataset.field}`; }
+  for (const el of node.querySelectorAll("[data-field]")) {
+    el.id = `${role}-${el.dataset.field}`;
+    el.name = `${role}.${el.dataset.field}`;
+    el.setAttribute("form", "settings-form"); // the fields sit in their section, outside the form element
+  }
   for (const el of node.querySelectorAll("[data-for]")) el.htmlFor = `${role}-${el.dataset.for}`;
   const list = node.querySelector("[data-models]");
   list.id = `${role}-models`;
@@ -61,14 +65,14 @@ async function setupSettings() {
       field(role, "key").value = "";
       field(role, "key").placeholder = r.has_key ? t("settings.key_saved") : "";
       field(role, "remove_key").checked = false;
-      form.querySelector(`#${role}-remove_key`).closest("[data-key-remove]").hidden = !r.has_key;
+      $(`${role}-remove_key`).closest("[data-key-remove]").hidden = !r.has_key;
     }
   };
   const invalid = (data) => `${t("settings.invalid")} ${(data.errors ?? []).map((e) => e.field).join(", ")}`;
   show(await getJSON("/api/settings"));
 
-  form.addEventListener("click", async (e) => {
-    const role = e.target.dataset?.detect;
+  document.addEventListener("click", async (e) => {
+    const role = e.target.closest?.("[data-detect]")?.dataset.detect;
     if (!role) return;
     const body = { role, url: field(role, "url").value };
     if (field(role, "key").value) body.key = field(role, "key").value;
@@ -85,7 +89,7 @@ async function setupSettings() {
     if (res.ok) {
       if (form.dataset.done) { location.assign(form.dataset.done); return; }
       if ("ui_language" in patch && patch.ui_language !== uiLanguage) { location.reload(); return; } // texts in the new language
-      const typing = form.contains(document.activeElement) && document.activeElement.type !== "checkbox" ? document.activeElement : null;
+      const typing = document.activeElement?.form === form && document.activeElement.type !== "checkbox" ? document.activeElement : null;
       const kept = typing?.value;
       show(res.data);
       if (typing) typing.value = kept; // an auto-save must not wipe the field being typed in
@@ -116,8 +120,11 @@ async function setupSettings() {
   };
   form.addEventListener("submit", (e) => { e.preventDefault(); save(patchOf()); });
   // The settings page saves each change by itself; the welcome page waits for its Start button.
+  // Listened on the document: a field tied by its form attribute does not bubble through the form.
   let pending;
-  if (!form.dataset.done) form.addEventListener("change", () => { clearTimeout(pending); pending = setTimeout(() => save(patchOf()), 300); });
+  if (!form.dataset.done) document.addEventListener("change", (e) => {
+    if (e.target.form === form) { clearTimeout(pending); pending = setTimeout(() => save(patchOf()), 300); }
+  });
   $("skip")?.addEventListener("click", () => save({})); // saving once marks the first launch as done
 }
 
@@ -292,13 +299,7 @@ function bondText(b) {
 
 async function showBond(data, changed = false) {
   try { data ??= await getJSON("/api/relationship"); } catch { return; }
-  if ($("bond")) {
-    $("bond").hidden = !data.enabled;
-    $("bond-badge").textContent = levelName(data.level) + (data.paused ? ` (${t("bond.paused")})` : "");
-    $("bond-next").textContent = data.next ? `→ ${levelName(data.next)}` : "";
-    $("bond-progress").value = data.progress;
-    if (changed) $("bond-news").textContent = `${t("bond.reached")} ${levelName(data.level)}`;
-  }
+  if (changed) toast(`${t("bond.reached")} ${levelName(data.level)}`); // her page shows only the news
   if ($("bond-explain")) {
     $("bond-explain").textContent = `${t("bond.now")} ${levelName(data.level)}. ${bondText(data)}`;
     $("bond-enabled").checked = data.enabled;

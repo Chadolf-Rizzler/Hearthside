@@ -98,7 +98,7 @@ window.Scene = (() => {
     canvas.setAttribute("aria-hidden", "true");
     stage.querySelector("canvas")?.replaceWith(canvas);
     state.view = Object.assign({ x: 0, y: 0, zoom: 1, locked: false }, JSON.parse(localStorage.getItem(viewKey(a.id)) || "{}"));
-    $("scene-lock").setAttribute("aria-pressed", String(state.view.locked));
+    $("scene-lock")?.setAttribute("aria-pressed", String(state.view.locked));
     if (!a.model) { note("scene.no_avatar"); return; }
     if (!a.runtime) { note("scene.no_runtime"); return; }
     if (!DRIVERS[a.type]) { note("scene.unsupported"); return; }
@@ -345,7 +345,7 @@ window.Scene = (() => {
     prefs.mode = mode;
     savePrefs();
     document.body.dataset.mode = mode;
-    $("scene-transcript").setAttribute("aria-pressed", String(mode === "transcript"));
+    $("scene-transcript")?.setAttribute("aria-pressed", String(mode === "transcript"));
     if (mode === "window") requestAnimationFrame(() => state.driver?.resize());
   }
 
@@ -355,6 +355,7 @@ window.Scene = (() => {
     setMode(prefs.mode);
     for (const key of ["bubbles", "subtitles"]) {
       const box = $(`scene-${key}`);
+      if (!box) continue; // the toggles sit on the settings page only
       box.checked = prefs[key];
       box.addEventListener("change", () => { prefs[key] = box.checked; savePrefs(); if (!box.checked) $(key === "bubbles" ? "bubble" : "subtitle").hidden = true; });
     }
@@ -379,21 +380,21 @@ window.Scene = (() => {
       if (step || zoom) { e.preventDefault(); move(...(step ?? [0, 0]), zoom ?? 1); }
     });
 
-    $("scene-recenter").addEventListener("click", () => {
+    $("scene-recenter")?.addEventListener("click", () => {
       if (!state.view) return;
       Object.assign(state.view, { x: 0, y: 0, zoom: 1 });
       state.driver?.place(state.view);
       saveView();
     });
-    $("scene-lock").addEventListener("click", (e) => {
+    $("scene-lock")?.addEventListener("click", (e) => {
       if (!state.view) return;
       state.view.locked = !state.view.locked;
       e.currentTarget.setAttribute("aria-pressed", String(state.view.locked));
       saveView();
     });
     const scene = $("scene");
-    $("scene-fullscreen").addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : scene.requestFullscreen()).catch(() => {}));
-    $("scene-transcript").addEventListener("click", () => setMode(prefs.mode === "transcript" ? "window" : "transcript"));
+    $("scene-fullscreen")?.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : scene.requestFullscreen()).catch(() => {}));
+    $("scene-transcript")?.addEventListener("click", () => setMode(prefs.mode === "transcript" ? "window" : "transcript"));
 
     // Drop anywhere on the scene; the file inputs are the same thing without dragging.
     for (const type of ["dragenter", "dragover"]) scene.addEventListener(type, (e) => { e.preventDefault(); scene.classList.add("dropping"); });
@@ -403,20 +404,20 @@ window.Scene = (() => {
       scene.classList.remove("dropping");
       accept([...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean), [...e.dataTransfer.files]);
     });
-    $("avatar-file").addEventListener("change", (e) => { accept([], [...e.target.files]); e.target.value = ""; });
-    $("avatar-folder").addEventListener("change", async (e) => {
+    $("avatar-file")?.addEventListener("change", (e) => { accept([], [...e.target.files]); e.target.value = ""; });
+    $("avatar-folder")?.addEventListener("change", async (e) => {
       const files = [...e.target.files];
       e.target.value = "";
       if (!files.length) return;
       const root = files[0].webkitRelativePath.split("/")[0];
       upload(await zip(files.map((f) => [f.webkitRelativePath, f])), `${root}.zip`);
     });
-    $("import-keep").addEventListener("click", () => choose(state.previewing));
-    $("import-discard").addEventListener("click", () => remove(state.previewing));
-    $("avatar-select").addEventListener("change", (e) => choose(e.target.value));
-    $("avatar-remove").addEventListener("click", () => remove($("avatar-select").value));
-    $("avatar-mapping-save").addEventListener("click", saveMapping);
-    $("background-remove").addEventListener("click", async () => {
+    $("import-keep")?.addEventListener("click", () => choose(state.previewing));
+    $("import-discard")?.addEventListener("click", () => remove(state.previewing));
+    $("avatar-select")?.addEventListener("change", (e) => choose(e.target.value));
+    $("avatar-remove")?.addEventListener("click", () => remove($("avatar-select").value));
+    $("avatar-mapping-save")?.addEventListener("click", saveMapping);
+    $("background-remove")?.addEventListener("click", async () => {
       const r = await fetch("/api/style/background", { method: "DELETE" });
       if (r.ok) window.applyStyle?.();
     });

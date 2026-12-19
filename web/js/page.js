@@ -1,5 +1,5 @@
-// Shared by every page: translations, requests, the style, the home page's status. Loaded first.
-// Texts come from user-content/languages/*.json; the HTML holds only English placeholders.
+// Shared by every page: translations, requests, the style, the status banner. Loaded first.
+// Texts come from defaults/languages/*.json; the HTML holds only English placeholders.
 let ui = {};
 const t = (key) => ui[key] ?? key;
 const $ = (id) => document.getElementById(id);
@@ -31,21 +31,6 @@ async function translate() {
     document.documentElement.lang = lang;
     applyText(document);
   } catch { /* the HTML's English placeholders stay */ }
-  showLanguages(s);
-}
-
-// The header's language picker, each language in its own name; a change reloads the page in it, so that texts the
-// scripts wrote are translated too.
-function showLanguages(s) {
-  const pick = $("navLang");
-  if (!pick || !s.languages) return;
-  pick.replaceChildren(new Option(t("settings.ui_language_auto"), ""),
-    ...Object.entries(s.languages).map(([id, name]) => new Option(name, id)));
-  pick.value = s.ui_language ?? "";
-  pick.addEventListener("change", async () => {
-    if ((await sendJSON("PUT", "/api/settings", { ui_language: pick.value })).ok) location.reload();
-    else pick.value = s.ui_language ?? "";
-  });
 }
 
 // --- style ---------------------------------------------------------------
@@ -59,25 +44,53 @@ async function applyStyle() {
   }
   if (s.background) root.setProperty("--background", s.background);
   if (s.background_image) root.setProperty("--background-image", `url("${s.background_image}")`); // our own URL
+  else root.removeProperty("--background-image");
   document.body.dataset.layout = s.layout;
 }
 
-// --- home ---------------------------------------------------------------
+// --- the status banner: shown only while something is wrong, each problem with a link to where it is fixed ---
+const problems = new Map();
+
+function problem(id, text, href, label = "status.fix") {
+  if (text) problems.set(id, { text, href, label }); else problems.delete(id);
+  const box = $("banner");
+  if (!box) return;
+  box.replaceChildren(...[...problems.values()].map((p) => {
+    const line = document.createElement("p");
+    line.append(p.text); // text, never HTML: some of it comes from the server
+    if (p.href) line.append(" ", Object.assign(document.createElement("a"), { href: p.href, textContent: t(p.label) }));
+    return line;
+  }));
+}
+
+// Errors the voice reports in its pill (speech.js, listen.js) that mean a server is missing: the banner shows them too.
+const VOICE_PROBLEMS = ["tts_not_configured", "no_voice", "tts_unreachable", "tts_timeout", "tts_auth", "stt_missing", "stt_failed"];
+
+function watchVoice() {
+  const pill = $("voice-status");
+  if (!pill) return;
+  const known = new Map(VOICE_PROBLEMS.map((code) => [t(`voice.error.${code}`), code]));
+  new MutationObserver(() => {
+    const code = known.get(pill.textContent);
+    pill.classList.toggle("hs-said", Boolean(code)); // said in the banner, not twice
+    if (code) problem("voice", pill.textContent, "/settings#voix");
+  }).observe(pill, { childList: true, characterData: true, subtree: true });
+}
+
 async function showStatus() {
-  const status = $("status");
-  if (!status) return;
+  if (!$("banner")) return;
+  watchVoice();
+  let h;
+  try { h = await getJSON("/health"); } catch { problem("server", t("status.unreachable")); return; }
+  problem("server", null);
+  problem("content", h.content.errors ? `${h.content.errors} ${t("status.issues")}` : null, "/errors", "status.see");
   try {
-    const h = await getJSON("/health");
-    status.textContent = t("status.ok");
-    const n = h.content.errors + h.content.warnings;
-    $("statusLight")?.classList.add(h.content.errors ? "err" : n ? "warn" : "ok");
-    const link = $("issues");
-    link.hidden = n === 0;
-    link.textContent = `${n} ${t("status.issues")}`;
-  } catch {
-    status.textContent = t("status.unreachable");
-    $("statusLight")?.classList.add("err");
-  }
+    const [s, v] = await Promise.all([getJSON("/api/settings"), getJSON("/api/voice")]);
+    const fast = s.roles.fast;
+    problem("model", fast.url && fast.model ? null : t("chat.error.not_configured"), "/settings#modeles");
+    const voice = !v.configured ? "tts_not_configured" : !v.voice ? "no_voice" : null;
+    problem("voice", voice && t(`voice.error.${voice}`), "/settings#voix");
+  } catch { /* the server went away between the two calls: the next load says so */ }
 }
 
 async function showIssues() {

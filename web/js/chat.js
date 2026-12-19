@@ -1,12 +1,12 @@
 // --- chat ---------------------------------------------------------------
 let companion = "";
+let replying = 0; // streams still open: the send button is a stop button meanwhile
 
 function addMessage(role, text) {
   const li = document.createElement("li");
   li.className = `chat-line ${role === "user" ? "you" : "her"}`;
-  const who = document.createElement("span");
-  who.className = "who";
-  who.textContent = role === "user" ? t("chat.you") : companion;
+  const who = Object.assign(document.createElement("span"), { className: "u-sr",
+    textContent: `${role === "user" ? t("chat.you") : companion || t("app.title")}: ` });
   const body = document.createElement("span");
   body.className = "text";
   body.textContent = text; // textContent only: model output is untrusted
@@ -17,6 +17,17 @@ function addMessage(role, text) {
   return { li, body, note };
 }
 
+// A reply that set a reminder shows it under her words: "Reminder · tomorrow 10:00".
+function reminderCard(msg, r) {
+  const card = Object.assign(document.createElement("p"), { className: "hs-card" });
+  card.append(Object.assign(document.createElement("b"), { textContent: t("reminders.one") }), ` · ${dueText(r.due)}`);
+  card.title = r.text; // data: textContent and attributes only
+  msg.li.append(card);
+  msg.li.scrollIntoView({ block: "end" });
+}
+
+const MODEL_ERRORS = ["not_configured", "unreachable", "timeout", "auth", "http", "bad_reply", "server_error"];
+
 function onEvent(ev, msg) {
   if (ev.type === "delta") { msg.body.textContent += ev.text; window.Scene?.bubble(msg.body.textContent); speakText(msg, ev.text); return; }
   if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; flushSpeech(); speaker.emotion = ev.emotion; window.Scene?.emotion(ev.emotion); return; }
@@ -25,7 +36,7 @@ function onEvent(ev, msg) {
   msg.li.removeAttribute("aria-busy");
   flushSpeech();
   window.Scene?.bubble(msg.body.textContent, true);
-  if (ev.type === "replied") { msg.replied = true; msg.note.textContent = timingText(ev.timing); }
+  if (ev.type === "replied") { msg.replied = true; msg.note.textContent = timingText(ev.timing); problem("model", null); }
   if (ev.type === "considered") {
     const m = addMessage("assistant", ev.text);
     m.silent = msg.silent;
@@ -38,7 +49,11 @@ function onEvent(ev, msg) {
   }
   // After "replied" the fast reply is complete: an interruption only dropped the considered draft.
   if (ev.type === "interrupted" && !msg.replied) msg.note.textContent = t("chat.interrupted");
-  if (ev.type === "error") { msg.note.textContent = errorText(ev); msg.li.classList.add("error"); }
+  if (ev.type === "error") {
+    msg.note.textContent = errorText(ev);
+    msg.li.classList.add("error");
+    if (MODEL_ERRORS.includes(ev.code)) problem("model", errorText(ev), "/settings#modeles");
+  }
 }
 
 // One stream may hold several companion messages: "turn" starts the next one.
@@ -50,11 +65,23 @@ function turnHandler(first) {
       msg.li.setAttribute("aria-busy", "true");
       msg.silent = ev.via === "telegram"; // the person is on their phone: not said aloud here
     } else if (ev.type === "message") addMessage(ev.role, ev.text); // written on the phone
-    else if (ev.type === "reminders") showReminders();
-    else if (ev.type === "relationship") { showBond(ev, true); window.Scene?.emotion(ev.emotion); }
+    else if (ev.type === "reminders") {
+      showReminders();
+      for (const c of ev.changes ?? []) if (msg && c.op === "create") reminderCard(msg, c.reminder);
+    } else if (ev.type === "relationship") { showBond(ev, true); window.Scene?.emotion(ev.emotion); }
     else if (msg) onEvent(ev, msg); // a page opened mid-message has nothing to add to
   };
 }
+
+// Send while she is quiet, Stop while she answers or speaks.
+function syncSend() {
+  const button = $("chat-send");
+  if (!button) return;
+  const busy = replying > 0 || speaking();
+  button.classList.toggle("hs-busy", busy);
+  button.setAttribute("aria-label", t(busy ? "chat.stop" : "chat.send"));
+}
+setInterval(syncSend, 400); // her voice ends on its own (speech.js): no event to wait for
 
 async function send(text) {
   if (speaking()) await interrupt(); // what she had said goes with the stop: the rest was never heard
@@ -62,6 +89,8 @@ async function send(text) {
   const msg = addMessage("assistant", "");
   msg.li.setAttribute("aria-busy", "true"); // announce the reply once, not every word
   const handle = turnHandler(msg);
+  replying++;
+  syncSend();
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
     if (!r.ok) throw new Error(r.status);
@@ -78,6 +107,8 @@ async function send(text) {
   } catch {
     onEvent({ type: "error", code: "network" }, msg);
   }
+  replying--;
+  syncSend();
   msg.li.removeAttribute("aria-busy");
 }
 
@@ -94,22 +125,27 @@ async function setupChat() {
   try {
     const s = await getJSON("/api/settings");
     companion = s.personalities[s.personality] ?? "";
+    if (companion) $("companion-with").textContent = `${t("app.with")} ${companion}`;
     await showHistory();
-  } catch { /* the status line already reports an unreachable server */ }
+  } catch { /* the banner already reports an unreachable server */ }
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();
+    // while she answers the button stops her; something typed is sent instead, which preempts the reply anyway
+    if (!text) { if ($("chat-send").classList.contains("hs-busy")) interrupt(); return; }
     input.value = "";
-    if (text) send(text); // not awaited: a new message may preempt the reply in progress
+    send(text); // not awaited: a new message may preempt the reply in progress
   });
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
-  });
-  $("chat-stop").addEventListener("click", interrupt);
-  $("chat-clear").addEventListener("click", async () => {
+  syncSend();
+}
+
+// Settings page: erase the whole history.
+function setupClear() {
+  const button = $("chat-clear");
+  if (!button) return;
+  button.addEventListener("click", async () => {
     if (!confirm(t("chat.clear_confirm"))) return;
-    stopSpeaking();
     const { ok } = await sendJSON("DELETE", "/api/history");
-    if (ok) $("messages").replaceChildren();
+    $("chat-clear-status").textContent = t(ok ? "chat.cleared" : "settings.not_saved");
   });
 }

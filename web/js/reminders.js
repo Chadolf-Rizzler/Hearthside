@@ -1,38 +1,66 @@
 // --- reminders ------------------------------------------------------------
 const REPEATS = ["daily", "weekly", "monthly", "yearly"];
-const when = (due) => due.replace("T", " ");
+
+// "tomorrow 10:00", "today 18:30", else "Mon 6 Jan 09:00", in the page's language. due: local "YYYY-MM-DDTHH:MM".
+function dueText(due) {
+  const d = new Date(due), lang = document.documentElement.lang || undefined;
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  const time = d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+  const day = Math.abs(days) <= 1 ? new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(days, "day")
+    : d.toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "short" });
+  return `${day} ${time}`;
+}
+
+const actionButton = (text, onclick, className = "hs-btn") => Object.assign(document.createElement("button"), { type: "button", className, textContent: text, onclick });
+
+function reminderItem(r, next) {
+  const li = document.createElement("li");
+  const text = Object.assign(document.createElement("p"), { className: "hs-r-text", textContent: r.text }); // data: text only
+  const repeat = REPEATS.includes(r.repeat) ? ` · ${t(`reminders.repeat.${r.repeat}`)}` : "";
+  const due = Object.assign(document.createElement("p"), { className: "hs-r-due", textContent: dueText(r.due) + repeat });
+  li.append(text, due);
+  if (!next) return li;
+  // the next one only: postpone (a new time, then confirm) or cancel
+  const later = document.createElement("form");
+  later.className = "hs-row";
+  later.hidden = true;
+  const field = Object.assign(document.createElement("input"), { type: "datetime-local", value: r.due, required: true });
+  field.setAttribute("aria-label", `${t("reminders.postpone_to")}: ${r.text}`);
+  later.append(field, Object.assign(document.createElement("button"), { type: "submit", className: "hs-btn hs-primary", textContent: t("reminders.postpone") }));
+  later.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await sendJSON("PATCH", `/api/reminders/${r.id}`, { due: field.value });
+    showReminders();
+  });
+  const actions = Object.assign(document.createElement("div"), { className: "hs-row" });
+  actions.append(
+    actionButton(t("reminders.postpone"), () => { actions.hidden = true; later.hidden = false; field.focus(); }),
+    actionButton(t("reminders.cancel"), async () => {
+      if (confirm(t("reminders.cancel_confirm"))) { await sendJSON("DELETE", `/api/reminders/${r.id}`); showReminders(); }
+    }));
+  li.append(actions, later);
+  return li;
+}
 
 async function showReminders() {
   const list = $("reminder-list");
   if (!list) return;
   let data;
   try { data = await getJSON("/api/reminders"); } catch { return; }
-  $("reminders-none").hidden = data.reminders.length > 0;
-  list.replaceChildren(...data.reminders.map((r) => {
-    const li = document.createElement("li");
-    const text = document.createElement("span");
-    text.textContent = r.text; // textContent only: reminder text is data
-    const due = Object.assign(document.createElement("input"), { type: "datetime-local", value: r.due });
-    due.setAttribute("aria-label", `${t("reminders.postpone_to")}: ${r.text}`);
-    const postpone = Object.assign(document.createElement("button"), { type: "button", textContent: t("reminders.postpone") });
-    postpone.addEventListener("click", async () => { await sendJSON("PATCH", `/api/reminders/${r.id}`, { due: due.value }); showReminders(); });
-    const cancel = Object.assign(document.createElement("button"), { type: "button", textContent: t("reminders.cancel") });
-    cancel.addEventListener("click", async () => {
-      if (confirm(t("reminders.cancel_confirm"))) { await sendJSON("DELETE", `/api/reminders/${r.id}`); showReminders(); }
-    });
-    const repeat = REPEATS.includes(r.repeat) ? ` (${t(`reminders.repeat.${r.repeat}`)})` : "";
-    li.append(text, ` — ${when(r.due)}${repeat} `, due, " ", postpone, " ", cancel);
-    return li;
-  }));
+  const n = data.reminders.length;
+  $("reminders-none").hidden = n > 0;
+  list.replaceChildren(...data.reminders.map((r, i) => reminderItem(r, i === 0)));
+  const count = $("reminders-count");
+  count.hidden = n === 0;
+  count.textContent = n > 99 ? "99+" : String(n);
+  $("reminders-open").setAttribute("aria-label", n ? `${t("reminders.title")}, ${n} ${t("reminders.upcoming")}` : t("reminders.title"));
 }
 
 function showNotice(ev) {
   const li = document.createElement("li");
   li.className = ev.kind;
   const label = { due: "reminders.now", late: "reminders.late", missed: "reminders.missed" }[ev.kind];
-  const dismiss = Object.assign(document.createElement("button"), { type: "button", textContent: t("reminders.dismiss") });
-  dismiss.addEventListener("click", () => li.remove());
-  li.append(`${t(label)} `, ev.text, ` (${when(ev.due)}) `, dismiss); // append(string): text, never HTML
+  li.append(`${t(label)} `, ev.text, ` (${dueText(ev.due)}) `, actionButton(t("reminders.dismiss"), () => li.remove())); // append(string): text, never HTML
   $("reminder-notices").append(li);
 }
 
@@ -59,9 +87,18 @@ function singleTab() {
   $("other-tab-here")?.addEventListener("click", () => location.reload());
 }
 
+// The panel: a modal dialog (Esc closes it, the page behind is inert, focus goes back to the bell).
+function setupReminderPanel() {
+  const panel = $("reminders");
+  $("reminders-open").addEventListener("click", () => { showReminders(); panel.showModal(); });
+  $("reminders-close").addEventListener("click", () => panel.close());
+  panel.addEventListener("click", (e) => { if (e.target === panel) panel.close(); }); // the backdrop
+}
+
 async function setupReminders() {
   const form = $("reminder-form");
   if (!form) return;
+  setupReminderPanel();
   try {
     const s = await getJSON("/api/settings");
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -153,13 +190,17 @@ async function setupApp() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
 }
 
+// The setting is read on every page (her page shows the notifications); the switches sit on the settings page.
 async function setupNotifications() {
+  let s;
+  try { s = await getJSON("/api/settings"); } catch { return; }
+  notifyHide = s.notify_hide_text;
   const box = $("notify");
   if (!box || !("Notification" in window)) return;
   box.hidden = false;
   const status = $("notify-status");
   const hide = $("notify-hide");
-  try { notifyHide = hide.checked = (await getJSON("/api/settings")).notify_hide_text; } catch { /* default: shown */ }
+  hide.checked = notifyHide;
   hide.addEventListener("change", async () => {
     const { ok } = await sendJSON("PUT", "/api/settings", { notify_hide_text: hide.checked });
     if (ok) notifyHide = hide.checked;

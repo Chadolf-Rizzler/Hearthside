@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#08120e">
+<meta name="theme-color" content="#070d0a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,8 +13,6 @@
 <title>Hearthside</title>
 <script src="/static/js/theme.js"></script>
 <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
-<link rel="stylesheet" href="/static/css/hearthside.css">
-<link rel="stylesheet" href="/static/css/use.css">
 <link rel="stylesheet" href="/static/css/app.css">
 <script src="/static/js/template.js"></script>
 <script type="importmap">{"imports": {"three": "/static/vendor/vrm/three-0.180.0/three.module.min.js", "three/addons/": "/static/vendor/vrm/three-0.180.0/addons/"}}</script>
@@ -29,202 +27,125 @@
 <script src="/static/js/app.js" defer></script>
 <script src="/static/js/scene.js" defer></script>
 </head>
-<body class="use-page">
+<body class="hs-page hs-home-page">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></symbol>
-    <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="m3 3 18 18"/><path d="M9 9v2a3 3 0 0 0 5 2.2"/><path d="M15 9.3V6a3 3 0 0 0-5.7-1.3"/><path d="M19 11a7 7 0 0 1-1 3.5M5 11a7 7 0 0 0 11 5.7"/><path d="M12 18v3"/></symbol>
-    <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
-    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
-    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/></symbol>
-    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
-    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
-    <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   </defs>
 </svg>
 
-<nav class="hs-nav" aria-label="main">
-  <a class="hs-wordmark" href="/" data-i18n-aria-label="nav.home" aria-label="Home"><span class="mark-name">Hearth<em>side</em></span></a>
-  <div class="hs-nav-controls">
-    <label class="hs-theme" data-i18n-title="nav.accent" title="Accent colour">
-      <input type="color" id="navAccent" data-i18n-aria-label="nav.accent" aria-label="Accent colour"><i aria-hidden="true"></i>
-    </label>
-    <label class="hs-lang" data-i18n-title="settings.ui_language" title="Interface language">
-      <select id="navLang" data-i18n-aria-label="settings.ui_language" aria-label="Interface language"></select>
-    </label>
-    <a class="hs-settings" href="/settings" data-i18n-title="nav.settings" data-i18n-aria-label="nav.settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></a>
-    <a class="hs-health" href="/errors" data-i18n-title="nav.errors" title="Customization problems">
-      <span class="light" id="statusLight"></span><span class="label" id="status" role="status" aria-live="polite" data-i18n="status.checking">Checking…</span>
-      <span class="label" id="issues" hidden></span>
-    </a>
+<header class="hs-head">
+  <a class="hs-brand" href="/"><b data-i18n="app.title">Hearthside</b> <span id="companion-with"></span></a>
+  <div class="hs-head-actions">
+    <button type="button" class="hs-icon" id="reminders-open" aria-haspopup="dialog" aria-controls="reminders" data-i18n-aria-label="reminders.title" aria-label="Reminders">
+      <svg class="hs-i" aria-hidden="true"><use href="#i-bell"/></svg><span class="hs-count" id="reminders-count" aria-hidden="true" hidden></span></button>
+    <a class="hs-icon" href="/settings" data-i18n-aria-label="nav.settings" aria-label="Settings"><svg class="hs-i" aria-hidden="true"><use href="#i-gear"/></svg></a>
   </div>
-</nav>
+</header>
+<div class="hs-banner" id="banner" role="status"></div>
 
-<p id="update" class="u-update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
-  <button type="button" class="u-btn" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
+<p id="update" class="hs-update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
+  <button type="button" class="hs-btn" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
 
-<main class="u-main" id="home">
+<main class="hs-home" id="home">
   <h1 class="u-sr" data-i18n="app.title">Hearthside</h1>
-  <div class="u-mobile-switch" role="tablist">
-    <button type="button" id="mStage" role="tab" aria-selected="true" aria-controls="scene" data-i18n="scene.title">Avatar</button>
-    <button type="button" id="mChat" role="tab" aria-selected="false" aria-controls="sidePanel" tabindex="-1" data-i18n="chat.title">Conversation</button>
-  </div>
-  <div class="u-grid">
-    <!-- the stage: her, her scene, and every control needed while talking -->
-    <section class="u-stage" id="scene" aria-labelledby="scene-label">
-      <h2 class="u-sr" id="scene-label" data-i18n="scene.title">Avatar</h2>
-      <div class="u-wallpaper" aria-hidden="true"></div>
-      <div class="u-vignette"></div>
-      <div id="stage" tabindex="0" role="img" aria-labelledby="scene-label" aria-describedby="scene-help"><canvas aria-hidden="true"></canvas></div>
-      <p id="scene-note" class="stage-empty" role="status" hidden></p>
-      <p id="scene-drop" data-i18n="scene.drop_here">Drop it here</p>
-      <p class="bubble her" id="bubble" hidden></p>
 
-      <div class="u-top">
-        <div class="u-top-left">
-          <div class="u-status u-glass">
-            <span class="u-status-text" id="voice-status" role="status" aria-live="polite"></span>
-            <span class="dot"></span>
-          </div>
-          <div class="u-rel u-glass" id="bond" hidden>
-            <span class="u-rel-name" id="bond-badge"></span>
-            <span class="u-rel-next" id="bond-next"></span>
-            <progress class="u-rel-bar" id="bond-progress" max="1" value="0" aria-labelledby="bond-badge"></progress>
-          </div>
-        </div>
-        <div class="u-tools u-glass" role="toolbar" data-i18n-aria-label="scene.title" aria-label="Avatar">
-          <button type="button" class="u-ibtn" id="scene-recenter" data-i18n-title="scene.recenter" title="Recenter">
-            <svg class="u-i"><use href="#i-center"/></svg><span class="u-sr" data-i18n="scene.recenter">Recenter</span></button>
-          <button type="button" class="u-ibtn u-lock" id="scene-lock" aria-pressed="false" data-i18n-title="scene.lock" title="Lock the position">
-            <svg class="u-i u-off"><use href="#i-unlock"/></svg><svg class="u-i u-on"><use href="#i-lock"/></svg><span class="u-sr" data-i18n="scene.lock">Lock the position</span></button>
-          <button type="button" class="u-ibtn" id="scene-transcript" aria-pressed="false" data-i18n-title="scene.transcript" title="Transcript only">
-            <svg class="u-i"><use href="#i-chat"/></svg><span class="u-sr" data-i18n="scene.transcript">Transcript only</span></button>
-          <button type="button" class="u-ibtn" id="scene-fullscreen" data-i18n-title="scene.fullscreen" title="Full screen">
-            <svg class="u-i"><use href="#i-expand"/></svg><span class="u-sr" data-i18n="scene.fullscreen">Full screen</span></button>
-        </div>
+  <section class="hs-scene" id="scene" aria-labelledby="scene-label">
+    <h2 class="u-sr" id="scene-label" data-i18n="scene.title">Avatar</h2>
+    <div class="hs-wallpaper" aria-hidden="true"></div>
+    <div id="stage" tabindex="0" role="img" aria-labelledby="scene-label" aria-describedby="scene-help"><canvas aria-hidden="true"></canvas></div>
+    <p class="u-sr" id="scene-help" data-i18n="scene.help">Drop a Live2D model folder or .zip, or a .vrm file, onto the scene to import it.</p>
+    <p id="scene-note" class="hs-scene-note" role="status" hidden></p>
+    <p id="scene-drop" data-i18n="scene.drop_here">Drop it here</p>
+    <p class="hs-float-bubble" id="bubble" hidden></p>
+    <p class="hs-voice" id="voice-status" role="status" aria-live="polite"></p>
+
+    <div class="hs-more">
+      <button type="button" class="hs-icon hs-glass" id="scene-more" aria-expanded="false" aria-controls="scene-menu" data-i18n-aria-label="scene.more" aria-label="Scene options">
+        <svg class="hs-i" aria-hidden="true"><use href="#i-more"/></svg></button>
+      <div class="hs-menu hs-glass" id="scene-menu" hidden>
+        <button type="button" id="scene-recenter" data-i18n="scene.recenter">Recenter</button>
+        <button type="button" id="scene-lock" aria-pressed="false" data-i18n="scene.lock">Lock the position</button>
+        <button type="button" id="scene-fullscreen" data-i18n="scene.fullscreen">Full screen</button>
+        <button type="button" id="scene-transcript" aria-pressed="false" data-i18n="scene.transcript">Transcript only</button>
       </div>
-      <p class="u-rel-up u-glass" id="bond-news" role="status" aria-live="polite"></p>
+    </div>
 
-      <div class="stage-hud u-caption" aria-hidden="true">
-        <div class="say" id="subtitle" hidden></div>
-      </div>
+    <!-- a file dropped on the scene: what became of it, and the choice to keep the avatar -->
+    <div class="hs-import hs-glass" id="import" hidden>
+      <p id="import-status" role="status" aria-live="polite"></p>
+      <ul class="hs-issues" id="import-issues"></ul>
+      <div class="hs-row" id="import-actions" hidden>
+        <button type="button" class="hs-btn hs-primary" id="import-keep" data-i18n="scene.keep">Use this avatar</button>
+        <button type="button" class="hs-btn" id="import-discard" data-i18n="scene.discard">Remove it</button></div>
+      <p class="hs-hint" id="avatar-status" role="status" aria-live="polite"></p>
+    </div>
 
-      <div class="u-dock u-glass" role="toolbar" data-i18n-aria-label="chat.title" aria-label="Conversation">
-        <button type="button" class="u-dbtn u-mic" id="voice-listen" aria-pressed="false" data-i18n-title="voice.listen" title="Listen">
-          <svg class="u-i u-off"><use href="#i-mic-off"/></svg><svg class="u-i u-on"><use href="#i-mic"/></svg><span class="u-sr" data-i18n="voice.listen">Listen</span></button>
-        <span class="u-sep"></span>
-        <form id="chat-form">
-          <input type="text" id="chat-input" maxlength="20000" autocomplete="off" required data-i18n-placeholder="chat.label" placeholder="Your message" data-i18n-aria-label="chat.label" aria-label="Your message">
-          <button class="u-send" type="submit" data-i18n-title="chat.send" title="Send"><svg class="u-i"><use href="#i-send"/></svg><span class="u-sr" data-i18n="chat.send">Send</span></button>
-        </form>
-        <span class="u-spacer"></span>
-        <button type="button" class="u-dbtn" id="chat-stop" data-i18n-title="chat.stop" title="Stop"><svg class="u-i"><use href="#i-stop"/></svg><span class="u-sr" data-i18n="chat.stop">Stop</span></button>
-      </div>
-    </section>
+    <div class="hs-caption" aria-hidden="true"><p id="subtitle" hidden></p></div>
+  </section>
 
-    <div class="u-grip" id="splitGrip" role="separator" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" tabindex="0"></div>
-
-    <!-- side panel -->
-    <aside class="u-side" id="sidePanel">
-      <div class="u-tabs" role="tablist">
-        <button type="button" class="u-tab" role="tab" aria-selected="true" aria-controls="tp-chat" id="t-chat" data-i18n="chat.title">Conversation</button>
-        <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-reminders" id="t-reminders" tabindex="-1" data-i18n="reminders.title">Reminders</button>
-        <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-avatar" id="t-avatar" tabindex="-1" data-i18n="scene.avatars">Avatars</button>
-        <button type="button" class="u-tab" role="tab" aria-selected="false" aria-controls="tp-agent" id="t-agent" tabindex="-1" data-follows="agent" data-i18n="hermes.home_title">Agent</button>
-      </div>
-
-      <div class="u-tabpanel" role="tabpanel" id="tp-chat" aria-labelledby="t-chat">
-        <ul class="u-reminder-notices" id="reminder-notices" role="alert"></ul>
-        <ol class="u-log" id="messages" aria-live="polite" aria-relevant="additions"></ol>
-        <div class="u-empty" data-i18n="chat.empty">Nothing yet — say hi.</div>
-        <div class="u-inline u-chat-foot"><button type="button" class="u-btn" id="chat-clear" data-i18n="chat.clear">Clear the conversation</button></div>
-      </div>
-
-      <div class="u-tabpanel" role="tabpanel" id="tp-reminders" aria-labelledby="t-reminders" hidden>
-        <div id="notify" hidden>
-          <div class="u-toggle-row"><span><span data-i18n="notify.hide">Hide the text in notifications</span></span>
-            <span class="u-switch"><input type="checkbox" id="notify-hide" data-i18n-aria-label="notify.hide" aria-label="Hide the text in notifications"><i></i></span></div>
-          <div class="u-inline"><button type="button" class="u-btn" id="notify-on" data-i18n="notify.enable">Notify me on this device</button></div>
-          <p class="card-hint" id="notify-status" role="status" aria-live="polite"></p>
-        </div>
-        <div class="u-section-h" data-i18n="reminders.title">Reminders</div>
-        <p class="u-empty" id="reminders-none" data-i18n="reminders.none">No reminders.</p>
-        <ul class="u-list" id="reminder-list"></ul>
-        <form id="reminder-form" novalidate>
-          <label class="u-field"><span data-i18n="reminders.text">Remind me of</span>
-            <input type="text" id="reminder-text" name="text" maxlength="500" required></label>
-          <label class="u-field"><span data-i18n="reminders.due">When</span>
-            <input id="reminder-due" name="due" type="datetime-local" required></label>
-          <label class="u-field"><span data-i18n="reminders.repeat">Repeat</span>
-            <select id="reminder-repeat" name="repeat">
-              <option value="" data-i18n="reminders.repeat.none">Once</option>
-              <option value="daily" data-i18n="reminders.repeat.daily">Every day</option>
-              <option value="weekly" data-i18n="reminders.repeat.weekly">Every week</option>
-              <option value="monthly" data-i18n="reminders.repeat.monthly">Every month</option>
-              <option value="yearly" data-i18n="reminders.repeat.yearly">Every year</option>
-            </select></label>
-          <div class="u-inline"><button type="submit" class="u-btn" data-i18n="reminders.add">Add</button></div>
-          <p class="card-hint" id="reminder-status" role="status" aria-live="polite"></p>
-        </form>
-      </div>
-
-      <div class="u-tabpanel" role="tabpanel" id="tp-avatar" aria-labelledby="t-avatar" hidden>
-        <div class="u-toggle-row"><span><span data-i18n="scene.bubbles">Speech bubbles</span></span>
-          <span class="u-switch"><input type="checkbox" id="scene-bubbles" data-i18n-aria-label="scene.bubbles" aria-label="Speech bubbles"><i></i></span></div>
-        <div class="u-toggle-row"><span><span data-i18n="scene.subtitles">Subtitles</span></span>
-          <span class="u-switch"><input type="checkbox" id="scene-subtitles" data-i18n-aria-label="scene.subtitles" aria-label="Subtitles"><i></i></span></div>
-        <label class="u-field"><span data-i18n="scene.avatar">Avatar on the scene</span>
-          <span class="u-inline"><select id="avatar-select"></select>
-            <button type="button" class="u-btn" id="avatar-remove" data-i18n="scene.remove">Remove this avatar</button></span></label>
-        <p class="card-hint" id="avatar-status" role="status" aria-live="polite"></p>
-        <div class="u-section-h" data-i18n="scene.avatars">Avatars</div>
-        <p class="card-hint" id="scene-help" data-i18n="scene.help">Drop a Live2D model folder or .zip, or a .vrm file, onto the scene to import it.</p>
-        <div class="u-drop">
-          <div class="u-inline">
-            <label class="u-btn"><span data-i18n="scene.choose_file">Import a file (.zip, .vrm, runtime, image)</span>
-              <input type="file" id="avatar-file" accept=".zip,.vrm,.js,image/*" hidden></label>
-            <label class="u-btn"><span data-i18n="scene.choose_folder">Import a model folder</span>
-              <input type="file" id="avatar-folder" webkitdirectory hidden></label>
-          </div>
-        </div>
-        <div id="import" hidden>
-          <p class="card-hint" id="import-status" role="status" aria-live="polite"></p>
-          <ul class="u-model-diags" id="import-issues"></ul>
-          <div class="u-inline" id="import-actions" hidden>
-            <button type="button" class="u-btn" id="import-keep" data-i18n="scene.keep">Use this avatar</button>
-            <button type="button" class="u-btn" id="import-discard" data-i18n="scene.discard">Remove it</button></div>
-        </div>
-        <div class="u-inline"><button type="button" class="u-btn" id="background-remove" data-i18n="scene.background_remove">Remove the background image</button></div>
-        <div class="table-scroll">
-          <table class="hs-table" id="avatar-mapping" hidden>
-            <caption data-i18n="scene.map_title">Emotions: what the avatar shows for each</caption>
-            <thead><tr><th scope="col" data-i18n="scene.map_emotion">Emotion</th><th scope="col" data-i18n="scene.map_expressions">Expression</th>
-              <th scope="col" data-i18n="scene.map_motions">Motion</th><th scope="col"></th></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <div class="u-inline"><button type="button" class="u-btn" id="avatar-mapping-save" hidden data-i18n="scene.map_save">Save the corrections</button></div>
-      </div>
-
-      <div class="u-tabpanel" role="tabpanel" id="tp-agent" aria-labelledby="t-agent" hidden>
-        <section id="agent" hidden>
-          <p class="card-hint" id="agent-state" role="status" aria-live="polite"></p>
-          <p class="u-empty" id="agent-none" data-i18n="hermes.none">No tasks.</p>
-          <ul class="u-list" id="agent-tasks"></ul>
-        </section>
-      </div>
-    </aside>
-  </div>
+  <section class="hs-talk" aria-labelledby="talk-label">
+    <h2 class="u-sr" id="talk-label" data-i18n="chat.title">Conversation</h2>
+    <div class="hs-thread" id="thread">
+      <div role="alert"><ul class="hs-notices" id="reminder-notices"></ul></div>
+      <ol class="hs-log" id="messages" aria-live="polite" aria-relevant="additions"></ol>
+      <p class="hs-empty" data-i18n="chat.empty">Nothing yet — say hi.</p>
+    </div>
+    <form class="hs-compose" id="chat-form">
+      <button type="button" class="hs-round hs-mic" id="voice-listen" aria-pressed="false" data-i18n-aria-label="voice.listen" aria-label="Listen">
+        <svg class="hs-i" aria-hidden="true"><use href="#i-mic"/></svg></button>
+      <input type="text" id="chat-input" maxlength="20000" autocomplete="off" enterkeyhint="send"
+        data-i18n-placeholder="chat.placeholder" placeholder="Write to her…" data-i18n-aria-label="chat.label" aria-label="Your message">
+      <button type="submit" class="hs-round hs-send" id="chat-send" data-i18n-aria-label="chat.send" aria-label="Send">
+        <svg class="hs-i hs-when-idle" aria-hidden="true"><use href="#i-send"/></svg><svg class="hs-i hs-when-busy" aria-hidden="true"><use href="#i-stop"/></svg></button>
+    </form>
+  </section>
 </main>
 
+<dialog class="hs-sheet" id="reminders" aria-labelledby="reminders-title">
+  <div class="hs-sheet-grip" aria-hidden="true"></div>
+  <div class="hs-sheet-head">
+    <h2 id="reminders-title" data-i18n="reminders.title">Reminders</h2>
+    <button type="button" class="hs-icon" id="reminders-close" data-i18n-aria-label="app.close" aria-label="Close">
+      <svg class="hs-i" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="hs-sheet-body">
+    <p class="hs-empty" id="reminders-none" data-i18n="reminders.none">No reminders.</p>
+    <ul class="hs-reminders" id="reminder-list"></ul>
+    <form class="hs-reminder-form" id="reminder-form">
+      <label class="hs-field"><span data-i18n="reminders.new">New reminder</span>
+        <input type="text" id="reminder-text" name="text" maxlength="500" required></label>
+      <label class="hs-field"><span data-i18n="reminders.due">When</span>
+        <input id="reminder-due" name="due" type="datetime-local" required></label>
+      <details class="hs-fold">
+        <summary data-i18n="reminders.repeat_more">Repeat…</summary>
+        <label class="hs-field"><span data-i18n="reminders.repeat">Repeat</span>
+          <select id="reminder-repeat" name="repeat">
+            <option value="" data-i18n="reminders.repeat.none">Once</option>
+            <option value="daily" data-i18n="reminders.repeat.daily">Every day</option>
+            <option value="weekly" data-i18n="reminders.repeat.weekly">Every week</option>
+            <option value="monthly" data-i18n="reminders.repeat.monthly">Every month</option>
+            <option value="yearly" data-i18n="reminders.repeat.yearly">Every year</option>
+          </select></label>
+      </details>
+      <button type="submit" class="hs-btn hs-primary" data-i18n="reminders.add">Add</button>
+      <p class="hs-hint" id="reminder-status" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</dialog>
+
 <!-- a second tab took the conversation: this page is stopped and covered until it is taken back -->
-<section class="u-out" id="other-tab" role="alertdialog" aria-modal="true" aria-labelledby="other-tab-text" hidden>
-  <div class="u-out-card u-glass">
+<section class="hs-out" id="other-tab" role="alertdialog" aria-modal="true" aria-labelledby="other-tab-text" hidden>
+  <div class="hs-out-card">
     <p id="other-tab-text" data-i18n="tab.other">Hearthside is open in another tab. This one is now inactive.</p>
-    <div class="u-out-foot"><button type="button" class="u-btn" id="other-tab-here" data-i18n="tab.here">Use it here</button></div>
+    <button type="button" class="hs-btn hs-primary" id="other-tab-here" data-i18n="tab.here">Use it here</button>
   </div>
 </section>
 </body>
