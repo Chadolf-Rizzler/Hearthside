@@ -371,7 +371,14 @@
     "settings.s.telegram": "Telegram",
     "settings.s.appearance": "Apparence",
     "settings.language": "Langue",
-    "chat.resize": "Taille de la conversation"
+    "chat.resize": "Taille de la conversation",
+    "scene.log": "Conversation",
+    "template.help": "Partez du thème actuel : les variables en tête du fichier règlent les couleurs et les polices. La page montre votre CSS pendant que vous l'écrivez.",
+    "template.from": "Partir du thème actuel",
+    "template.import": "Importer un fichier .css",
+    "template.export": "Télécharger",
+    "template.revert": "Annuler l'aperçu",
+    "template.outdated": "Ce CSS vise l'ancienne interface (.u-…, use-page) : il ne change plus rien. Repartez du thème actuel."
   },
   "speech": {
     "instructions": "Parle un français naturel et courant.",

@@ -75,6 +75,19 @@ function setupResize() {
   restore();
 }
 
+// In full screen her page shows only the scene; this button opens the conversation as a panel over it.
+function setupFullscreenLog() {
+  const button = $("scene-log"), home = $("home");
+  if (!button || !home) return;
+  const open = (on) => { home.classList.toggle("hs-log-open", on); button.setAttribute("aria-expanded", String(on)); };
+  button.addEventListener("click", () => {
+    const on = !home.classList.contains("hs-log-open");
+    open(on);
+    if (on) $("chat-input").focus();
+  });
+  document.addEventListener("fullscreenchange", () => open(false));
+}
+
 // Settings: one section at a time, chosen by the address (#voix); the nav marks the one shown.
 function setupSections() {
   const nav = $("sections");
@@ -102,7 +115,9 @@ function setupTemplates() {
   if (!box || !window.HSTemplate) return;
   const name = $("templateName"), css = $("templateCss"), saveButton = $("templateSave");
   const current = () => HSTemplate.all().find((c) => c.id === HSTemplate.get() && c.custom) ?? null;
-  const fill = () => { name.value = current()?.name ?? ""; css.value = current()?.css ?? ""; };
+  // Written for the page before its redesign (.u-* but .u-sr, body.use-page): kept, but it matches nothing now.
+  const warn = () => { $("templateWarn").textContent = /\.u-(?!sr\b)[a-z]|use-page/.test(css.value) ? t("template.outdated") : ""; };
+  const fill = () => { name.value = current()?.name ?? ""; css.value = current()?.css ?? ""; warn(); };
   const refresh = () => { render(); fill(); };
   const render = () => {
     box.replaceChildren(...HSTemplate.all().map((c) => {
@@ -128,6 +143,32 @@ function setupTemplates() {
   };
   saveButton.addEventListener("click", () => save(true));
   $("templateCreate").addEventListener("click", () => save(false));
+  const edited = () => { HSTemplate.preview(css.value); warn(); };
+  css.addEventListener("input", edited);
+  $("templateRevert").addEventListener("click", () => { HSTemplate.apply(HSTemplate.get()); fill(); });
+  $("templateFrom").addEventListener("click", async () => {
+    const tpl = HSTemplate.find(HSTemplate.get());
+    const text = tpl.custom ? tpl.css : await fetch(tpl.css).then((r) => (r.ok ? r.text() : "")).catch(() => "");
+    if (!text) { toast(t("template.empty"), true); return; }
+    css.value = text;
+    if (!name.value.trim()) name.value = `${tpl.custom ? tpl.name : t(tpl.label)} (2)`;
+    edited();
+  });
+  $("templateImport").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    css.value = await file.text();
+    name.value = file.name.replace(/\.css$/i, "").slice(0, 80);
+    edited();
+  });
+  $("templateExport").addEventListener("click", () => {
+    if (!css.value.trim()) { toast(t("template.empty"), true); return; }
+    const a = Object.assign(document.createElement("a"), {
+      href: URL.createObjectURL(new Blob([css.value], { type: "text/css" })), download: `${name.value.trim() || "template"}.css` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href)); // Firefox still reads the link after click()
+  });
   refresh();
 }
 
@@ -143,6 +184,7 @@ function setupViewport() {
 function setupUi() {
   setupMenu($("scene-more"));
   setupResize();
+  setupFullscreenLog();
   setupSections();
   setupAccent();
   setupTemplates();

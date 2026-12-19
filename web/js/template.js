@@ -1,7 +1,7 @@
 /* Hearthside UI — the page template.
-   A shipped template is one stylesheet over use.css; a custom template is CSS written on the Settings page and kept in
-   this browser. This file reads the saved template, applies it before the first paint, and keeps the choice in this
-   browser. The Settings page offers the list and the editor (js/use/templates.js). */
+   A shipped template is one stylesheet over app.css (css/templates/*.css); a custom template is CSS written on the
+   Settings page and kept in this browser, in place of the shipped one. This file reads the saved template and applies
+   it before the first paint. The Settings page offers the list and the editor (setupTemplates in js/ui.js). */
 (function () {
   "use strict";
   const KEY = "hearthside-template";
@@ -55,15 +55,8 @@
   function apply(id) {
     const tpl = find(id);
     document.documentElement.dataset.template = tpl.id;
-    const style = document.getElementById("hsTemplateCustom");
-    if (tpl.custom) {
-      if (link) { link.remove(); link = null; }
-      const node = style || document.createElement("style");
-      if (!style) { node.id = "hsTemplateCustom"; document.head.append(node); }
-      if (node.textContent !== tpl.css) node.textContent = tpl.css;
-      return;
-    }
-    if (style) style.remove();
+    if (tpl.custom) { preview(tpl.css); return; }
+    document.getElementById("hsTemplateCustom")?.remove();
     if (!link) {
       link = document.createElement("link");
       link.rel = "stylesheet";
@@ -71,6 +64,14 @@
       document.head.append(link);
     }
     if (link.getAttribute("href") !== tpl.css) link.href = tpl.css;
+  }
+
+  // CSS in place of the template, unsaved: the editor shows it while it is written; apply(get()) puts the saved one back.
+  function preview(css) {
+    if (link) { link.remove(); link = null; }
+    let node = document.getElementById("hsTemplateCustom");
+    if (!node) { node = Object.assign(document.createElement("style"), { id: "hsTemplateCustom" }); document.head.append(node); }
+    if (node.textContent !== css) node.textContent = css;
   }
 
   function set(id) {
@@ -110,5 +111,5 @@
 
 
   apply(get());
-  window.HSTemplate = { DEFAULT, LIST, all, get, set, apply, saveCustom, removeCustom };
+  window.HSTemplate = { DEFAULT, LIST, all, find, get, set, apply, preview, saveCustom, removeCustom };
 })();

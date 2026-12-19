@@ -375,7 +375,7 @@ window.Scene = (() => {
       saveView();
     });
     const scene = $("scene");
-    $("scene-fullscreen")?.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : scene.requestFullscreen()).catch(() => {}));
+    $("scene-fullscreen")?.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : ($("home") ?? scene).requestFullscreen()).catch(() => {})); // her page: the conversation can open over it (ui.js)
 
     // Drop anywhere on the scene; the file inputs are the same thing without dragging.
     for (const type of ["dragenter", "dragover"]) scene.addEventListener(type, (e) => { e.preventDefault(); scene.classList.add("dropping"); });

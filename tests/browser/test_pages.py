@@ -64,3 +64,18 @@ def test_her_page_offers_only_the_scene_and_the_conversation(app, watched):
     w.page.keyboard.press("Escape")
     assert w.page.is_hidden("#scene-menu")
     assert w.problems == []
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_changing_settings_section_stays_at_the_top(app, watched, width):
+    phone = width < 900
+    w = watched(viewport={"width": width, "height": 600}, is_mobile=phone, has_touch=phone)
+    w.page.goto(app.url + "/settings", wait_until="networkidle")
+    for section in ["voix", "modeles", "telegram"]:
+        if phone:
+            w.page.goto(app.url + "/settings#sections")
+        w.page.click(f'#sections a[href="#{section}"]')
+        assert w.page.is_visible(f"#{section} h2")
+        w.page.wait_for_timeout(100)  # the browser's jump to the #section comes after the click
+        assert w.page.evaluate("scrollY") == 0
+    assert w.problems == []

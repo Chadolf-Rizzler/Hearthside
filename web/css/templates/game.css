@@ -1,12 +1,13 @@
-/* Hearthside — "Game" template: a bright cartoon look. Thick ink outlines, Baloo, a sky-to-pink scene.
-   Every tone is mixed from the accent (--hs-accent), so a new colour repaints the whole page. */
+/* Hearthside — "Game" template: a bright cartoon look. Thick ink outlines, Baloo, a two-tone scene.
+   Every tone is the accent (--hs-accent) mixed with white or near-black only: mixed with another hue, a green
+   accent turned the pink page brown. */
 :root {
-  --g-ink: color-mix(in srgb, var(--hs-accent) 18%, #1f1840);
-  --g-pink: color-mix(in srgb, var(--hs-accent) 40%, #f6a3bd);
-  --g-sky: color-mix(in srgb, var(--hs-accent) 45%, #4a5bb8);
-  --g-cream: color-mix(in srgb, var(--hs-accent) 10%, #fdf6e3);
-  --g-sand: color-mix(in srgb, var(--hs-accent) 16%, #f3e6c6);
-  --hs-bg: var(--g-pink);
+  --g-ink: color-mix(in srgb, var(--hs-accent) 22%, #15131c);
+  --g-page: color-mix(in srgb, var(--hs-accent) 32%, #fff);
+  --g-sky: color-mix(in srgb, var(--hs-accent) 70%, #fff);
+  --g-cream: color-mix(in srgb, var(--hs-accent) 7%, #fffdf7);
+  --g-sand: color-mix(in srgb, var(--hs-accent) 16%, #fffaf0);
+  --hs-bg: var(--g-page);
   --hs-panel: var(--g-cream);
   --hs-panel-2: var(--g-sand);
   --hs-bubble: var(--g-sand);
@@ -16,10 +17,10 @@
   --hs-line-2: color-mix(in srgb, var(--g-ink) 55%, transparent);
   --hs-field: #fff;
   --hs-glass: color-mix(in srgb, var(--g-cream) 94%, transparent);
-  --hs-scene: linear-gradient(var(--g-sky), var(--g-pink));
+  --hs-scene: linear-gradient(var(--g-sky), var(--g-page));
   --hs-caption-bg: var(--g-cream);
   --hs-caption-text: var(--g-ink);
-  --hs-accent-text: color-mix(in srgb, var(--hs-accent) 30%, #1f1840);
+  --hs-accent-text: color-mix(in srgb, var(--hs-accent) 30%, #15131c);
   --hs-warn: #5c3d00;
   --hs-warn-bg: #ffe9b0;
   --hs-err: #a3221a;

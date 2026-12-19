@@ -64,3 +64,25 @@ def test_older_settings_are_read_without_the_removed_fields(tmp_path):
         assert httpx.get(server.url + "/api/live2d/core").status_code in (404, 405)
     finally:
         server.stop()
+
+
+def test_full_screen_opens_the_conversation_as_a_panel(app, watched):
+    w = watched(viewport={"width": 1440, "height": 900})
+    page = w.page
+    page.goto(app.url + "/", wait_until="networkidle")
+    assert not page.is_visible("#scene-log")  # only in full screen
+    page.hover("#scene")
+    page.click("#scene-more")
+    page.click("#scene-fullscreen")
+    page.wait_for_function("document.fullscreenElement?.id === 'home'")
+    assert page.is_visible("#scene-log") and not page.is_visible("#talk")
+    page.click("#scene-log")
+    assert page.is_visible("#talk") and page.get_attribute("#scene-log", "aria-expanded") == "true"
+    assert page.evaluate("document.activeElement.id") == "chat-input"
+    page.screenshot(path=str(app.data / "fullscreen.png"))
+    page.click("#scene-log")
+    assert not page.is_visible("#talk")
+    page.evaluate("document.exitFullscreen()")
+    page.wait_for_function("!document.fullscreenElement")
+    assert page.is_visible("#talk") and not page.is_visible("#scene-log")
+    assert w.problems == []

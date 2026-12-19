@@ -359,11 +359,20 @@
           <summary data-i18n="template.custom_hint">Or write your own template in CSS. It stays in this browser.</summary>
           <label class="hs-field"><span data-i18n="template.name">Template name</span>
             <input type="text" id="templateName" autocomplete="off" maxlength="80"></label>
-          <label class="hs-field"><span data-i18n="template.css">Template CSS</span>
-            <textarea id="templateCss" rows="8" spellcheck="false" class="mono"></textarea></label>
+          <p class="hs-hint" data-i18n="template.help">Start from the current template: the variables at its top set the colours and fonts. The page shows your CSS as you type.</p>
           <div class="hs-row">
-            <button type="button" class="hs-btn" id="templateCreate" data-i18n="template.create">Create template</button>
+            <button type="button" class="hs-btn" id="templateFrom" data-i18n="template.from">Start from the current template</button>
+            <label class="hs-btn"><span data-i18n="template.import">Import a .css file</span>
+              <input type="file" id="templateImport" accept=".css,text/css" class="u-sr"></label>
+          </div>
+          <label class="hs-field"><span data-i18n="template.css">Template CSS</span>
+            <textarea id="templateCss" rows="14" spellcheck="false" class="mono"></textarea></label>
+          <p class="hs-hint" id="templateWarn" role="status" aria-live="polite"></p>
+          <div class="hs-row">
+            <button type="button" class="hs-btn hs-primary" id="templateCreate" data-i18n="template.create">Create template</button>
             <button type="button" class="hs-btn" id="templateSave" data-i18n="template.update">Save template</button>
+            <button type="button" class="hs-btn" id="templateRevert" data-i18n="template.revert">Undo the preview</button>
+            <button type="button" class="hs-btn" id="templateExport" data-i18n="template.export">Download</button>
           </div>
         </details>
       </div>
