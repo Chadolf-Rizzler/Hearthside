@@ -1,7 +1,7 @@
 // Service worker, served at /sw.js with the web files' fingerprint below (routes/pages.py): any change to them
-// installs a new worker, which takes over at once. Pages and the app's own files come from the network, the cache is
-// only the fallback when the computer is out of reach: a cache-first page kept showing an old version after an update.
-// /static/vendor/ is cache-first: its file names carry their version. /api/* is never cached.
+// installs a new worker, which takes over at once. Pages always come from the network (out of reach: the offline
+// page), and so do the app's own files, with the cache as their fallback: a cache-first worker kept showing an old
+// version after every update. /static/vendor/ is cache-first: its file names carry their version. /api/* is never cached.
 const VERSION = "__VERSION__";
 const CACHE = `hearthside-${VERSION}`;
 const SHELL = ["/offline", "/static/js/page.js", "/static/js/ui.js", "/static/js/theme.js", "/static/js/template.js",
@@ -12,15 +12,9 @@ const SHELL = ["/offline", "/static/js/page.js", "/static/js/ui.js", "/static/js
   "/static/icons/icon-192.png", "/static/icons/icon-512.png", "/manifest.webmanifest"];
 const PAGES = ["/", "/settings", "/errors", "/welcome"];
 
-// Kept for when the computer is out of reach. A redirect (first launch: / goes to /welcome) is not kept.
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   self.skipWaiting();
-  const cache = await caches.open(CACHE);
-  await cache.addAll(SHELL);
-  for (const url of PAGES) {
-    const r = await fetch(url, { redirect: "manual" });
-    if (r.ok && r.type === "basic") await cache.put(url, r);
-  }
+  await (await caches.open(CACHE)).addAll(SHELL); // what the offline page and a page open out of reach need
 })()));
 
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
@@ -29,15 +23,12 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
 })()));
 
 async function page(request) {
-  const cache = await caches.open(CACHE);
-  let fresh;
   try {
-    fresh = await fetch(request.url, { cache: "no-cache" }); // revalidates: the HTTP cache may hold the old version
+    // revalidated: the HTTP cache may hold the old version; "manual" passes the first-launch redirect to /welcome on
+    return await fetch(request.url, { cache: "no-cache", redirect: "manual" });
   } catch {
-    return (await cache.match(request)) ?? (await cache.match("/offline")) ?? Response.error(); // out of reach
+    return (await (await caches.open(CACHE)).match("/offline")) ?? Response.error(); // the computer is out of reach
   }
-  if (fresh.ok && !fresh.redirected && fresh.type === "basic") await cache.put(request, fresh.clone());
-  return fresh; // first launch: the redirect to /welcome is not kept
 }
 
 async function file(request, vendor) {
