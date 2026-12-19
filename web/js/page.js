@@ -23,11 +23,29 @@ function applyText(root) {
 }
 
 async function translate() {
-  let lang = navigator.language.slice(0, 2);
-  try { lang = (await getJSON("/api/settings")).ui_language || lang; } catch { /* the browser's language */ }
-  try { ui = await getJSON(`/api/i18n/${encodeURIComponent(lang)}`); } catch { return; }
-  document.documentElement.lang = lang;
-  applyText(document);
+  let s = {};
+  try { s = await getJSON("/api/settings"); } catch { /* the browser's language */ }
+  const lang = s.ui_language || navigator.language.slice(0, 2);
+  try {
+    ui = await getJSON(`/api/i18n/${encodeURIComponent(lang)}`);
+    document.documentElement.lang = lang;
+    applyText(document);
+  } catch { /* the HTML's English placeholders stay */ }
+  showLanguages(s);
+}
+
+// The header's language picker, each language in its own name; a change reloads the page in it, so that texts the
+// scripts wrote are translated too.
+function showLanguages(s) {
+  const pick = $("navLang");
+  if (!pick || !s.languages) return;
+  pick.replaceChildren(new Option(t("settings.ui_language_auto"), ""),
+    ...Object.entries(s.languages).map(([id, name]) => new Option(name, id)));
+  pick.value = s.ui_language ?? "";
+  pick.addEventListener("change", async () => {
+    if ((await sendJSON("PUT", "/api/settings", { ui_language: pick.value })).ok) location.reload();
+    else pick.value = s.ui_language ?? "";
+  });
 }
 
 // --- style ---------------------------------------------------------------

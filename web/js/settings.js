@@ -29,12 +29,14 @@ async function setupSettings() {
   const field = (role, name) => form.elements[`${role}.${name}`];
   $("roles").replaceChildren(...roles.map(roleFieldset));
 
+  let uiLanguage;
   const show = (s) => {
     form.user_name.value = s.user_name;
     fillSelect(form.personality, s.personalities, s.personality);
     fillSelect(form.speech_language, s.languages, s.speech_language);
     if (form.elements.ui_language) {
       fillSelect(form.elements.ui_language, s.languages, s.ui_language);
+      uiLanguage = s.ui_language;
       form.elements.ui_language.prepend(new Option(t("settings.ui_language_auto"), "", false, !s.ui_language));
     }
     if (form.elements.style) fillSelect(form.elements.style, s.styles, s.style);
@@ -82,6 +84,7 @@ async function setupSettings() {
     if (res.status === 409 && confirm(t("settings.busy"))) res = await sendJSON("PUT", "/api/settings?force=1", patch);
     if (res.ok) {
       if (form.dataset.done) { location.assign(form.dataset.done); return; }
+      if ("ui_language" in patch && patch.ui_language !== uiLanguage) { location.reload(); return; } // texts in the new language
       const typing = form.contains(document.activeElement) && document.activeElement.type !== "checkbox" ? document.activeElement : null;
       const kept = typing?.value;
       show(res.data);
