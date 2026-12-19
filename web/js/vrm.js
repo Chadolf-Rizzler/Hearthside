@@ -41,7 +41,8 @@ export default async function vrm(canvas, a) {
   const distance = height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / 0.95;
 
   const bone = (name) => model.humanoid?.getNormalizedBoneNode(name);
-  const arms = [[bone("leftUpperArm"), -1], [bone("rightUpperArm"), 1]];
+  const flip = model.meta?.metaVersion === "0" ? -1 : 1; // VRM 0.x normalized bones turn the other way on x and z
+  const arms = [[bone("leftUpperArm"), -flip], [bone("rightUpperArm"), flip]];
   const [spine, chest, head] = [bone("spine"), bone("chest") ?? bone("upperChest"), bone("neck") ?? bone("head")];
   const expr = model.expressionManager;
   const has = (name) => Boolean(expr?.getExpression(name));
@@ -52,9 +53,9 @@ export default async function vrm(canvas, a) {
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1), now = clock.elapsedTime;
     for (const [arm, side] of arms) if (arm) arm.rotation.z = side * (1.2 + Math.sin(now * 1.1) * 0.02); // out of the T-pose
-    if (spine) spine.rotation.x = Math.sin(now * 1.6) * 0.012; // breathing
-    if (chest) chest.rotation.x = Math.sin(now * 1.6 + 0.5) * 0.015;
-    if (head) { head.rotation.y = Math.sin(now * 0.4) * 0.05; head.rotation.z = Math.sin(now * 0.3) * 0.025; }
+    if (spine) spine.rotation.x = flip * Math.sin(now * 1.6) * 0.012; // breathing
+    if (chest) chest.rotation.x = flip * Math.sin(now * 1.6 + 0.5) * 0.015;
+    if (head) { head.rotation.y = Math.sin(now * 0.4) * 0.05; head.rotation.z = flip * Math.sin(now * 0.3) * 0.025; }
     if (expr) {
       for (const name of new Set([...Object.keys(shown), ...Object.keys(target)])) {
         shown[name] = (shown[name] ?? 0) + ((target[name] ?? 0) - (shown[name] ?? 0)) * Math.min(1, dt * 8);
