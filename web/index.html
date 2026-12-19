@@ -125,7 +125,7 @@
       </div>
     </section>
 
-    <div class="u-grip" id="splitGrip" role="separator" aria-orientation="vertical" tabindex="0"></div>
+    <div class="u-grip" id="splitGrip" role="separator" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" tabindex="0"></div>
 
     <!-- side panel -->
     <aside class="u-side" id="sidePanel">
@@ -138,7 +138,7 @@
 
       <div class="u-tabpanel" role="tabpanel" id="tp-chat" aria-labelledby="t-chat">
         <ul class="u-reminder-notices" id="reminder-notices" role="alert"></ul>
-        <ol class="u-log" id="messages" role="log"></ol>
+        <ol class="u-log" id="messages" aria-live="polite" aria-relevant="additions"></ol>
         <div class="u-empty" data-i18n="chat.empty">Nothing yet — say hi.</div>
         <div class="u-inline u-chat-foot"><button type="button" class="u-btn" id="chat-clear" data-i18n="chat.clear">Clear the conversation</button></div>
       </div>

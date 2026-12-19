@@ -69,11 +69,17 @@ function setupSplit() {
   if (!grip || !grid || !side) return;
   const stored = () => parseFloat(localStorage.getItem(KEY) || "0");
   const width = () => side.getBoundingClientRect().width;
-  const apply = (w) => document.documentElement.style.setProperty("--u-side-w",
-    `${Math.round(Math.min(Math.max(w, MIN), Math.max(MIN, grid.getBoundingClientRect().width * 0.65)))}px`);
+  // aria-valuenow: the stage's share of the row, in percent (a focusable separator must give its position)
+  const sync = () => grip.setAttribute("aria-valuenow", String(Math.round(100 * (1 - width() / grid.getBoundingClientRect().width))));
+  const apply = (w) => {
+    document.documentElement.style.setProperty("--u-side-w",
+      `${Math.round(Math.min(Math.max(w, MIN), Math.max(MIN, grid.getBoundingClientRect().width * 0.65)))}px`);
+    sync();
+  };
   const save = () => localStorage.setItem(KEY, String(Math.round(width())));
-  const reset = () => { document.documentElement.style.removeProperty("--u-side-w"); localStorage.removeItem(KEY); };
+  const reset = () => { document.documentElement.style.removeProperty("--u-side-w"); localStorage.removeItem(KEY); sync(); };
   if (stored()) apply(stored());
+  else sync();
   let drag = null;
   grip.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -96,7 +102,7 @@ function setupSplit() {
     e.preventDefault();
   });
   grip.addEventListener("dblclick", reset);
-  window.addEventListener("resize", () => { if (stored()) apply(stored()); });
+  window.addEventListener("resize", () => { if (stored()) apply(stored()); else sync(); });
 }
 
 function setupAccent() {
