@@ -1,58 +1,70 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#070d0a">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-  <title>Hearthside</title>
-  <link rel="stylesheet" href="/static/css/style.css">
-  <script src="/static/js/page.js" defer></script>
-  <script src="/static/js/chat.js" defer></script>
-  <script src="/static/js/speech.js" defer></script>
-  <script src="/static/js/listen.js" defer></script>
-  <script src="/static/js/reminders.js" defer></script>
-  <script src="/static/js/settings.js" defer></script>
-  <script src="/static/js/connections.js" defer></script>
-  <script src="/static/js/app.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#08120e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<title>Hearthside</title>
+<script src="/static/js/theme.js"></script>
+<link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="/static/css/hearthside.css">
+<link rel="stylesheet" href="/static/css/use.css">
+<link rel="stylesheet" href="/static/css/app.css">
+<script src="/static/js/template.js"></script>
+<script src="/static/js/page.js" defer></script>
+<script src="/static/js/ui.js" defer></script>
+<script src="/static/js/chat.js" defer></script>
+<script src="/static/js/speech.js" defer></script>
+<script src="/static/js/listen.js" defer></script>
+<script src="/static/js/reminders.js" defer></script>
+<script src="/static/js/settings.js" defer></script>
+<script src="/static/js/connections.js" defer></script>
+<script src="/static/js/app.js" defer></script>
 </head>
-<body>
-  <p id="update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
-    <button type="button" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
-  <main>
+<body class="use-page settings-page">
+<p id="update" class="u-update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
+  <button type="button" class="u-btn" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
+<main class="u-onboard u-page">
+  <form class="u-onboard-card u-glass u-side" id="settings-form" data-roles="fast embeddings" data-done="/" novalidate>
     <h1 data-i18n="welcome.title">Welcome</h1>
-    <p data-i18n="welcome.intro">Let us set up the basics. Everything can be changed later in the settings.</p>
-    <form id="settings-form" data-roles="fast embeddings" data-done="/" novalidate>
-      <fieldset>
-      <p><label for="user_name" data-i18n="settings.user_name">Your name</label>
-        <input id="user_name" name="user_name" maxlength="100" autocomplete="given-name"></p>
-      <p><label for="speech_language" data-i18n="settings.speech_language">Speaking language</label>
-        <select id="speech_language" name="speech_language"></select></p>
-      <p><label for="personality" data-i18n="settings.personality">Personality</label>
-        <select id="personality" name="personality"></select></p>
-      </fieldset>
-      <div id="roles"></div>
-      <p><button type="submit" data-i18n="welcome.start">Start</button> <button type="button" id="skip" data-i18n="welcome.skip">Skip for now</button></p>
-      <p id="settings-status" role="status" aria-live="polite"></p>
-    </form>
+    <p class="u-onboard-sub" data-i18n="welcome.intro">Let us set up the basics. Everything can be changed later in the settings.</p>
+    <div class="u-onboard-grid">
+      <label class="u-field"><span data-i18n="settings.user_name">Your name</span>
+        <input type="text" id="user_name" name="user_name" maxlength="100" autocomplete="given-name"></label>
+      <label class="u-field"><span data-i18n="settings.speech_language">Speaking language</span>
+        <select id="speech_language" name="speech_language"></select></label>
+      <label class="u-field"><span data-i18n="settings.personality">Personality</span>
+        <select id="personality" name="personality"></select></label>
+      <div id="roles" class="u-role"></div>
+    </div>
+    <div class="u-onboard-foot">
+      <button type="button" class="u-btn" id="skip" data-i18n="welcome.skip">Skip for now</button>
+      <button type="submit" class="u-btn u-primary" data-i18n="welcome.start">Start</button>
+    </div>
+    <p class="card-hint" id="settings-status" role="status" aria-live="polite"></p>
+  </form>
     <template id="role-template">
-      <fieldset>
-        <legend data-role-legend></legend>
-        <p data-role-note hidden></p>
-        <p><label data-for="url" data-i18n="settings.url">Server address (with /v1)</label>
-          <input data-field="url" type="url" placeholder="http://127.0.0.1:11434/v1"></p>
-        <p><label data-for="key" data-i18n="settings.key">Key</label>
-          <input data-field="key" type="password" autocomplete="off">
-          <label data-key-remove hidden><input type="checkbox" data-field="remove_key"> <span data-i18n="settings.key_remove">Remove the saved key</span></label></p>
-        <p><label data-for="model" data-i18n="settings.model">Model</label>
-          <input data-field="model">
-          <datalist data-models></datalist>
-          <button type="button" data-detect data-i18n="settings.detect">Detect models</button></p>
-        <p><label data-for="timeout" data-i18n="settings.timeout">Time limit (seconds)</label>
-          <input data-field="timeout" type="number" min="1" max="600" step="1"></p>
-      </fieldset>
+      <div class="u-role">
+        <div class="u-role-name" data-role-legend></div>
+        <p class="card-hint" data-role-note hidden></p>
+        <label class="u-field"><span data-i18n="settings.url">Server address (with /v1)</span>
+          <span class="u-inline"><input data-field="url" type="url" placeholder="http://127.0.0.1:11434/v1">
+            <button type="button" class="u-btn" data-detect data-i18n="settings.detect">Detect models</button></span></label>
+        <label class="u-field"><span data-i18n="settings.key">Key</span>
+          <input data-field="key" type="password" autocomplete="off"></label>
+        <div class="u-toggle-row" data-key-remove hidden><span><span data-i18n="settings.key_remove">Remove the saved key</span></span>
+          <span class="u-switch"><input type="checkbox" data-field="remove_key"><i></i></span></div>
+        <label class="u-field"><span data-i18n="settings.model">Model</span>
+          <input data-field="model" type="text"><datalist data-models></datalist></label>
+        <label class="u-field"><span data-i18n="settings.timeout">Time limit (seconds)</span>
+          <input data-field="timeout" type="number" min="1" max="600" step="1"></label>
+      </div>
     </template>
-  </main>
+</main>
 </body>
 </html>

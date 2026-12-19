@@ -2,5 +2,5 @@
 singleTab();
 const translated = translate();
 translated.then(() => Promise.all([
-  applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(), setupBond(), setupTelegram(), setupHermes(), showAgent(), setupApp(), setupNotifications(),
+  setupUi(), applyStyle(), showStatus(), showIssues(), setupChat(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupDocuments(), setupTools(), showMuse(), setupBond(), setupTelegram(), setupHermes(), showAgent(), setupApp(), setupNotifications(),
 ]));

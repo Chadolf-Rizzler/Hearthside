@@ -2,6 +2,7 @@
 
 Each item is one file in user-content/<category>/; its id is the file name without extension.
 An invalid or missing item never raises: get() falls back to the shipped defaults.
+Languages are not user content: they ship with the app and are read from defaults/ only.
 """
 
 import asyncio
@@ -34,6 +35,9 @@ CATEGORIES: dict[str, tuple[type[BaseModel], str, str]] = {
     "voices": (Voice, ".json", "default"),
     "relationships": (Relationship, ".json", "default"),
 }
+
+
+USER_CATEGORIES = [c for c in CATEGORIES if c != "languages"]
 
 
 class ParseError(Exception):
@@ -161,29 +165,24 @@ def language_gaps(lang: Language, reference: Language) -> dict[str, list[str]]:
     }
 
 
-def fill_languages(languages: dict[str, Language], builtins: dict[str, Language], root: Path) -> list[Issue]:
-    """Missing UI strings and phrases come first, silently, from the built-in language of the same id
-    (a file seeded by an older version lacks keys added since), then from the reference language.
-    Each gap the reference fills is reported."""
+def fill_languages(languages: dict[str, Language], root: Path) -> list[Issue]:
+    """Missing UI strings and phrases come from the reference language; each gap is reported."""
     issues = []
-    for lang_id in sorted(languages, key=lambda i: i != REFERENCE_LANGUAGE):  # the reference first
-        lang = languages[lang_id]
-        for source in (builtins.get(lang_id), languages.get(REFERENCE_LANGUAGE)):
-            if source is None or source is lang:
-                continue
-            gaps = language_gaps(lang, source)
-            if source is not builtins.get(lang_id):
-                for field in ("ui", "speech.phrases"):
-                    if missing := gaps[f"missing {field}"]:
-                        issues.append(Issue(
-                            str(root / "languages" / f"{lang_id}.json"), field,
-                            f"incomplete, using '{REFERENCE_LANGUAGE}' for: {', '.join(missing)}", "warning",
-                        ))
-            if gaps["missing ui"] or gaps["missing speech.phrases"]:
-                phrases = {**source.speech.phrases, **lang.speech.phrases}
-                lang = lang.model_copy(update={"ui": {**source.ui, **lang.ui},
-                                               "speech": lang.speech.model_copy(update={"phrases": phrases})})
-        languages[lang_id] = lang
+    reference = languages.get(REFERENCE_LANGUAGE)
+    for lang_id, lang in languages.items():
+        if reference is None or lang is reference:
+            continue
+        gaps = language_gaps(lang, reference)
+        for field in ("ui", "speech.phrases"):
+            if missing := gaps[f"missing {field}"]:
+                issues.append(Issue(
+                    str(root / "languages" / f"{lang_id}.json"), field,
+                    f"incomplete, using '{REFERENCE_LANGUAGE}' for: {', '.join(missing)}", "warning",
+                ))
+        if gaps["missing ui"] or gaps["missing speech.phrases"]:
+            phrases = {**reference.speech.phrases, **lang.speech.phrases}
+            languages[lang_id] = lang.model_copy(update={"ui": {**reference.ui, **lang.ui},
+                                                         "speech": lang.speech.model_copy(update={"phrases": phrases})})
     return issues
 
 
@@ -213,7 +212,7 @@ class Content:
 
     def _seed(self) -> None:
         """A missing category folder is (re)created from the defaults: deleting it resets it."""
-        for c in CATEGORIES:
+        for c in USER_CATEGORIES:
             target = self.content_dir / c
             if not target.exists():
                 try:
@@ -235,10 +234,11 @@ class Content:
     def reload(self) -> None:
         self._stamp = self._snapshot()
         items, issues = {}, []
-        for c in CATEGORIES:
+        for c in USER_CATEGORIES:
             items[c], errs = load_dir(self.content_dir, c)
             issues += errs
-        issues += fill_languages(items["languages"], self.defaults["languages"], self.content_dir)
+        items["languages"] = dict(self.defaults["languages"])
+        issues += fill_languages(items["languages"], self.defaults_dir)
         fill_emotions(items["emotions"], self.defaults["emotions"])
         issues += check_assets(self.content_dir, items)
         emotions = items["emotions"].get("default") or self.defaults["emotions"].get("default")

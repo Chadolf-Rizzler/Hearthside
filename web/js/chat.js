@@ -3,14 +3,15 @@ let companion = "";
 
 function addMessage(role, text) {
   const li = document.createElement("li");
-  li.className = role;
-  const who = document.createElement("strong");
+  li.className = `chat-line ${role === "user" ? "you" : "her"}`;
+  const who = document.createElement("span");
+  who.className = "who";
   who.textContent = role === "user" ? t("chat.you") : companion;
   const body = document.createElement("span");
   body.className = "text";
   body.textContent = text; // textContent only: model output is untrusted
   const note = document.createElement("small");
-  li.append(who, " ", body, " ", note);
+  li.append(who, body, note);
   $("messages").append(li);
   li.scrollIntoView({ block: "end" });
   return { li, body, note };

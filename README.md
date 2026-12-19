@@ -89,7 +89,7 @@ Par exemple : `HEARTHSIDE_PORT=9000 ./hearthside.sh` (Windows : `set HEARTHSIDE_
 
 ## Contenu
 
-Au premier lancement, `defaults/` est copié dans `user-content/`. Chaque élément a son dossier `user-content/<catégorie>/<id>/` : `avatars`, `emotions`, `languages`, `personalities`, `relationships`, `styles`, `voices`. Les fichiers sont validés au chargement et les erreurs nomment le fichier et le champ.
+Au premier lancement, `defaults/` est copié dans `user-content/`. Chaque élément a son dossier `user-content/<catégorie>/<id>/` : `avatars`, `emotions`, `personalities`, `relationships`, `styles`, `voices`. Les fichiers sont validés au chargement et les erreurs nomment le fichier et le champ. Les langues ne sont pas du contenu utilisateur : elles sont lues dans `defaults/languages/`.
 
 Vérifications, pour qui crée du contenu :
 

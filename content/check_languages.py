@@ -1,10 +1,9 @@
-"""Translation completeness: `uv run --no-sync python -m content.check_languages [content_dir]`.
+"""Translation completeness: `uv run --no-sync python -m content.check_languages [folder]`.
 
 Compares every language file with the reference language (the folder's own, else the built-in one)
 and lists missing and extra keys (extra keys are usually typos). Exits 1 if a language is
 incomplete or invalid."""
 
-import os
 import sys
 from pathlib import Path
 
@@ -25,7 +24,7 @@ def check(root: Path) -> tuple[list[str], bool]:
 
 
 def main() -> None:
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("HEARTHSIDE_CONTENT", "user-content"))
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else DEFAULTS_DIR)
     lines, ok = check(root)
     print("\n".join(lines) or f"no language files in {root / 'languages'}")
     sys.exit(0 if ok else 1)

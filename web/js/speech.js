@@ -4,6 +4,8 @@
 const prefs = Object.assign({ speak: true, volume: 80, mic: "", speaker: "" },
   JSON.parse(localStorage.getItem("hearthside.voice") || "{}"));
 const savePrefs = () => localStorage.setItem("hearthside.voice", JSON.stringify(prefs));
+// changed on the settings page while this one is open
+addEventListener("storage", (e) => { if (e.key === "hearthside.voice") Object.assign(prefs, JSON.parse(e.newValue || "{}")); });
 const voiceStatus = (key) => { const el = $("voice-status"); if (el) el.textContent = t(key); };
 
 // A sentence ends at . ! ? … followed by a space (not "3.14"), at CJK punctuation, or at a line break.

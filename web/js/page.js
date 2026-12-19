@@ -17,6 +17,9 @@ async function sendJSON(method, url, body) {
 
 function applyText(root) {
   root.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  for (const attr of ["placeholder", "title", "aria-label"]) {
+    root.querySelectorAll(`[data-i18n-${attr}]`).forEach((el) => el.setAttribute(attr, t(el.getAttribute(`data-i18n-${attr}`))));
+  }
 }
 
 async function translate() {
@@ -49,11 +52,13 @@ async function showStatus() {
     const h = await getJSON("/health");
     status.textContent = t("status.ok");
     const n = h.content.errors + h.content.warnings;
+    $("statusLight")?.classList.add(h.content.errors ? "err" : n ? "warn" : "ok");
     const link = $("issues");
     link.hidden = n === 0;
     link.textContent = `${n} ${t("status.issues")}`;
   } catch {
     status.textContent = t("status.unreachable");
+    $("statusLight")?.classList.add("err");
   }
 }
 

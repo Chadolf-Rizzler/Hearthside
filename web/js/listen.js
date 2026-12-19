@@ -182,40 +182,36 @@ async function fillDevices() {
       .map((d, i) => new Option(d.label || `${t("voice.device")} ${i + 1}`, d.deviceId, false, d.deviceId === current)));
   fill(mic, "audioinput", prefs.mic);
   fill(out, "audiooutput", prefs.speaker);
-  out.closest("p").hidden = !("setSinkId" in HTMLMediaElement.prototype);
+  out.closest("label, p").hidden = !("setSinkId" in HTMLMediaElement.prototype);
 }
 
 async function setupVoice() {
-  const listen = $("voice-listen");
-  if (!listen) return;
-  const speak = $("voice-speak"), volume = $("voice-volume");
-  speak.checked = prefs.speak;
-  volume.value = prefs.volume;
-  speak.addEventListener("change", () => { prefs.speak = speak.checked; savePrefs(); if (!speak.checked) stopSpeaking(); });
-  volume.addEventListener("input", () => {
+  // Voice output, volume and devices sit on the settings page; the microphone button on the home page.
+  const speak = $("voice-speak"), volume = $("voice-volume"), listen = $("voice-listen");
+  if (speak) {
+    speak.checked = prefs.speak;
+    speak.addEventListener("change", () => { prefs.speak = speak.checked; savePrefs(); if (!speak.checked) stopSpeaking(); });
+  }
+  volume?.addEventListener("input", () => {
     prefs.volume = Number(volume.value);
     savePrefs();
     if (speaker.audio) speaker.audio.volume = prefs.volume / 100;
   });
-  $("voice-mic").addEventListener("change", async (e) => {
-    prefs.mic = e.target.value;
-    savePrefs();
-    if (listener.on) { stopListening(); listen.setAttribute("aria-pressed", String(await startListening())); }
-  });
-  $("voice-speaker").addEventListener("change", (e) => {
-    prefs.speaker = e.target.value;
-    savePrefs();
-    speaker.audio?.setSinkId?.(prefs.speaker).catch(() => {});
-  });
+  if (volume) volume.value = prefs.volume;
+  if ($("voice-mic")) {
+    $("voice-mic").addEventListener("change", (e) => { prefs.mic = e.target.value; savePrefs(); });
+    $("voice-speaker").addEventListener("change", (e) => { prefs.speaker = e.target.value; savePrefs(); });
+    navigator.mediaDevices?.addEventListener?.("devicechange", fillDevices);
+    fillDevices();
+  }
+  if (!listen) return;
   listen.addEventListener("click", async () => {
     const on = listener.on ? (stopListening(), false) : await startListening();
     listen.setAttribute("aria-pressed", String(on));
   });
-  $("voice-stop").addEventListener("click", interrupt);
+  $("voice-stop")?.addEventListener("click", interrupt);
   document.addEventListener("visibilitychange", keepAwake);
-  navigator.mediaDevices?.addEventListener?.("devicechange", fillDevices);
   if (!navigator.mediaDevices?.getUserMedia) { listen.disabled = true; voiceStatus("voice.error.insecure"); }
-  fillDevices();
   try {
     const v = await getJSON("/api/voice");
     speaker.off = !v.configured || !v.voice; // no request per sentence when it cannot speak anyway

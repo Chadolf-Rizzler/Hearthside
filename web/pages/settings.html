@@ -1,233 +1,305 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#070d0a">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-  <title>Hearthside</title>
-  <link rel="stylesheet" href="/static/css/style.css">
-  <script src="/static/js/page.js" defer></script>
-  <script src="/static/js/chat.js" defer></script>
-  <script src="/static/js/speech.js" defer></script>
-  <script src="/static/js/listen.js" defer></script>
-  <script src="/static/js/reminders.js" defer></script>
-  <script src="/static/js/settings.js" defer></script>
-  <script src="/static/js/connections.js" defer></script>
-  <script src="/static/js/app.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#08120e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<title>Hearthside</title>
+<script src="/static/js/theme.js"></script>
+<link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="/static/css/hearthside.css">
+<link rel="stylesheet" href="/static/css/use.css">
+<link rel="stylesheet" href="/static/css/app.css">
+<script src="/static/js/template.js"></script>
+<script src="/static/js/page.js" defer></script>
+<script src="/static/js/ui.js" defer></script>
+<script src="/static/js/chat.js" defer></script>
+<script src="/static/js/speech.js" defer></script>
+<script src="/static/js/listen.js" defer></script>
+<script src="/static/js/reminders.js" defer></script>
+<script src="/static/js/settings.js" defer></script>
+<script src="/static/js/connections.js" defer></script>
+<script src="/static/js/app.js" defer></script>
 </head>
-<body>
-  <p id="update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
-    <button type="button" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
-  <nav aria-label="main">
-    <a href="/" class="brand" data-i18n="app.title">Hearthside</a>
-    <a href="/" data-i18n="nav.home">Home</a>
-    <a href="/settings" aria-current="page" data-i18n="nav.settings">Settings</a>
-    <a href="/errors" data-i18n="nav.errors">Customization problems</a>
-  </nav>
-  <main>
+<body class="use-page settings-page">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></symbol>
+  </defs>
+</svg>
+
+<nav class="hs-nav" aria-label="main">
+  <a class="hs-wordmark" href="/" data-i18n-aria-label="nav.home" aria-label="Home"><span class="mark-name">Hearth<em>side</em></span></a>
+  <div class="hs-nav-controls">
+    <label class="hs-theme" data-i18n-title="nav.accent" title="Accent colour">
+      <input type="color" id="navAccent" data-i18n-aria-label="nav.accent" aria-label="Accent colour"><i aria-hidden="true"></i>
+    </label>
+    <a class="hs-health" href="/errors" data-i18n-title="nav.errors" title="Customization problems">
+      <span class="light" id="statusLight"></span><span class="label" id="status" role="status" aria-live="polite" data-i18n="status.checking">Checking…</span>
+      <span class="label" id="issues" hidden></span>
+    </a>
+  </div>
+</nav>
+
+<p id="update" class="u-update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
+  <button type="button" class="u-btn" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
+
+<main class="u-main u-settings-main">
+  <header class="u-settings-head">
     <h1 data-i18n="settings.title">Settings</h1>
-    
+    <a class="u-btn" href="/" data-i18n="settings.back">Back to her</a>
+  </header>
+
+  <div class="u-side u-settings-panel">
+    <!-- the settings the server keeps: every change is saved by itself (settings.js) -->
     <form id="settings-form" data-roles="fast considered muse memory embeddings" data-done="" novalidate>
-      <fieldset>
-      <p><label for="user_name" data-i18n="settings.user_name">Your name</label>
-        <input id="user_name" name="user_name" maxlength="100" autocomplete="given-name"></p>
-      <p><label for="speech_language" data-i18n="settings.speech_language">Speaking language</label>
-        <select id="speech_language" name="speech_language"></select></p>
-      <p><label for="ui_language" data-i18n="settings.ui_language">Interface language</label>
-        <select id="ui_language" name="ui_language"></select></p>
-      <p><label for="timezone" data-i18n="settings.timezone">Time zone</label>
-        <input id="timezone" name="timezone" maxlength="64" placeholder="Europe/Paris"></p>
-      <p><label for="personality" data-i18n="settings.personality">Personality</label>
-        <select id="personality" name="personality"></select></p>
-      <p><label for="style" data-i18n="settings.style">Interface style</label>
-        <select id="style" name="style"></select></p>
-      <p><label for="muse_frequency" data-i18n="settings.muse_frequency">Private thoughts</label>
-        <select id="muse_frequency" name="muse_frequency">
-          <option value="normal" data-i18n="settings.muse.normal">Normal</option>
-          <option value="rare" data-i18n="settings.muse.rare">Rare</option>
-          <option value="off" data-i18n="settings.muse.off">Off</option>
-        </select></p>
-      </fieldset>
-      <div id="roles"></div>
-      <fieldset>
-        <legend data-i18n="settings.voice_title">Voice</legend>
-        <p><label for="voice" data-i18n="settings.voice">Voice pack</label>
-          <select id="voice" name="voice"></select></p>
-        <p><label for="tts-url" data-i18n="settings.tts_url">Speech server address (fish-speech, without /v1)</label>
-          <input id="tts-url" name="tts.url" type="url" placeholder="http://127.0.0.1:8080"></p>
-        <p><label for="tts-key" data-i18n="settings.key">Key</label>
-          <input id="tts-key" name="tts.key" type="password" autocomplete="off">
-          <label id="tts-key-remove" hidden><input type="checkbox" name="tts.remove_key"> <span data-i18n="settings.key_remove">Remove the saved key</span></label></p>
-        <p><label for="tts-timeout" data-i18n="settings.timeout">Time limit (seconds)</label>
-          <input id="tts-timeout" name="tts.timeout" type="number" min="1" max="600" step="1"></p>
-        <p><label for="stt_model" data-i18n="settings.stt_model">Speech recognition model</label>
-          <input id="stt_model" name="stt_model" maxlength="200" placeholder="small"></p>
-        <p><label for="stt_device" data-i18n="settings.stt_device">Speech recognition runs on</label>
+      <section class="s-card">
+        <div class="u-section-h" data-i18n="settings.general">You and her</div>
+        <label class="u-field"><span data-i18n="settings.user_name">Your name</span>
+          <input type="text" id="user_name" name="user_name" maxlength="100" autocomplete="given-name"></label>
+        <label class="u-field"><span data-i18n="settings.personality">Personality</span>
+          <select id="personality" name="personality"></select></label>
+        <label class="u-field"><span data-i18n="settings.speech_language">Speaking language</span>
+          <select id="speech_language" name="speech_language"></select></label>
+        <label class="u-field"><span data-i18n="settings.ui_language">Interface language</span>
+          <select id="ui_language" name="ui_language"></select></label>
+        <label class="u-field"><span data-i18n="settings.timezone">Time zone</span>
+          <input type="text" id="timezone" name="timezone" maxlength="64" placeholder="Europe/Paris"></label>
+        <label class="u-field"><span data-i18n="settings.style">Interface style</span>
+          <select id="style" name="style"></select></label>
+        <label class="u-field"><span data-i18n="settings.muse_frequency">Private thoughts</span>
+          <select id="muse_frequency" name="muse_frequency">
+            <option value="normal" data-i18n="settings.muse.normal">Normal</option>
+            <option value="rare" data-i18n="settings.muse.rare">Rare</option>
+            <option value="off" data-i18n="settings.muse.off">Off</option>
+          </select></label>
+      </section>
+      <section class="s-card">
+        <div class="u-section-h" data-i18n="settings.models">Models by role</div>
+        <div id="roles"></div>
+      </section>
+      <section class="s-card">
+        <div class="u-section-h" data-i18n="settings.voice_title">Voice</div>
+        <label class="u-field"><span data-i18n="settings.voice">Voice pack</span>
+          <select id="voice" name="voice"></select></label>
+        <label class="u-field"><span data-i18n="settings.tts_url">Speech server address (fish-speech, without /v1)</span>
+          <input type="url" id="tts-url" name="tts.url" placeholder="http://127.0.0.1:8080"></label>
+        <label class="u-field"><span data-i18n="settings.key">Key</span>
+          <input type="password" id="tts-key" name="tts.key" autocomplete="off"></label>
+        <div class="u-toggle-row" id="tts-key-remove" hidden><span><span data-i18n="settings.key_remove">Remove the saved key</span></span>
+          <span class="u-switch"><input type="checkbox" name="tts.remove_key" data-i18n-aria-label="settings.key_remove" aria-label="Remove the saved key"><i></i></span></div>
+        <label class="u-field"><span data-i18n="settings.timeout">Time limit (seconds)</span>
+          <input type="number" id="tts-timeout" name="tts.timeout" min="1" max="600" step="1"></label>
+        <label class="u-field"><span data-i18n="settings.stt_model">Speech recognition model</span>
+          <input type="text" id="stt_model" name="stt_model" maxlength="200" placeholder="small"></label>
+        <label class="u-field"><span data-i18n="settings.stt_device">Speech recognition runs on</span>
           <select id="stt_device" name="stt_device">
             <option value="cpu" data-i18n="settings.stt_cpu">Processor</option>
             <option value="cuda" data-i18n="settings.stt_cuda">Graphics card (CUDA)</option>
-          </select></p>
-      </fieldset>
-      <p><button type="submit" data-i18n="settings.save">Save</button></p>
-      <p id="settings-status" role="status" aria-live="polite"></p>
+          </select></label>
+        <div class="u-inline"><button type="submit" class="u-btn" data-i18n="settings.save">Save</button></div>
+      </section>
+      <p class="u-save-status" id="settings-status" role="status" aria-live="polite"></p>
     </form>
     <template id="role-template">
-      <fieldset>
-        <legend data-role-legend></legend>
-        <p data-role-note hidden></p>
-        <p><label data-for="url" data-i18n="settings.url">Server address (with /v1)</label>
-          <input data-field="url" type="url" placeholder="http://127.0.0.1:11434/v1"></p>
-        <p><label data-for="key" data-i18n="settings.key">Key</label>
-          <input data-field="key" type="password" autocomplete="off">
-          <label data-key-remove hidden><input type="checkbox" data-field="remove_key"> <span data-i18n="settings.key_remove">Remove the saved key</span></label></p>
-        <p><label data-for="model" data-i18n="settings.model">Model</label>
-          <input data-field="model">
-          <datalist data-models></datalist>
-          <button type="button" data-detect data-i18n="settings.detect">Detect models</button></p>
-        <p><label data-for="timeout" data-i18n="settings.timeout">Time limit (seconds)</label>
-          <input data-field="timeout" type="number" min="1" max="600" step="1"></p>
-      </fieldset>
+      <div class="u-role">
+        <div class="u-role-name" data-role-legend></div>
+        <p class="card-hint" data-role-note hidden></p>
+        <label class="u-field"><span data-i18n="settings.url">Server address (with /v1)</span>
+          <span class="u-inline"><input data-field="url" type="url" placeholder="http://127.0.0.1:11434/v1">
+            <button type="button" class="u-btn" data-detect data-i18n="settings.detect">Detect models</button></span></label>
+        <label class="u-field"><span data-i18n="settings.key">Key</span>
+          <input data-field="key" type="password" autocomplete="off"></label>
+        <div class="u-toggle-row" data-key-remove hidden><span><span data-i18n="settings.key_remove">Remove the saved key</span></span>
+          <span class="u-switch"><input type="checkbox" data-field="remove_key"><i></i></span></div>
+        <label class="u-field"><span data-i18n="settings.model">Model</span>
+          <input data-field="model" type="text"><datalist data-models></datalist></label>
+        <label class="u-field"><span data-i18n="settings.timeout">Time limit (seconds)</span>
+          <input data-field="timeout" type="number" min="1" max="600" step="1"></label>
+      </div>
     </template>
-    <section class="card">
-    <h2 data-i18n="documents.title">Documents</h2>
-    <p data-i18n="documents.help">Folders she can answer from. Files stay where they are: nothing is copied or moved.</p>
-    <p id="documents-tools" class="warning" hidden></p>
-    <p id="documents-limits"></p>
-    <ul id="collections"></ul>
-    <p><button type="button" id="documents-scan" data-i18n="documents.scan">Rescan now</button>
-      <span id="documents-status" role="status" aria-live="polite"></span></p>
-    <form id="collection-add" novalidate>
-      <fieldset>
-        <legend data-i18n="documents.add">Add a collection</legend>
-        <p><label for="collection-name" data-i18n="documents.name">Name</label>
-          <input id="collection-name" name="name" maxlength="100" required></p>
-        <p><label for="collection-folders" data-i18n="documents.folders">Folders (full paths, one per line)</label>
-          <textarea id="collection-folders" name="folders" rows="3" required placeholder="/home/me/Notes"></textarea></p>
-        <p><button type="submit" data-i18n="documents.add_button">Add</button></p>
+
+    <!-- this browser only: the look, her voice here and the devices -->
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="template.section">Template</div>
+      <p class="card-hint" data-i18n="template.hint">Choose how the pages look. The choice stays in this browser.</p>
+      <div class="u-inline" id="templateChoices" role="radiogroup" data-i18n-aria-label="template.section" aria-label="Template"></div>
+      <p class="card-hint" data-i18n="template.custom_hint">Or write your own template in CSS. It stays in this browser.</p>
+      <label class="u-field"><span data-i18n="template.name">Template name</span>
+        <input type="text" id="templateName" autocomplete="off" maxlength="80"></label>
+      <label class="u-field"><span data-i18n="template.css">Template CSS</span>
+        <textarea id="templateCss" rows="8" spellcheck="false" class="mono"></textarea></label>
+      <div class="u-inline">
+        <button type="button" class="u-btn" id="templateCreate" data-i18n="template.create">Create template</button>
+        <button type="button" class="u-btn" id="templateSave" data-i18n="template.update">Save template</button>
+      </div>
+    </section>
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="voice.title">Voice</div>
+      <div class="u-toggle-row"><span><span data-i18n="voice.speak">Speak the replies</span></span>
+        <span class="u-switch"><input type="checkbox" id="voice-speak" data-i18n-aria-label="voice.speak" aria-label="Speak the replies"><i></i></span></div>
+      <label class="u-field"><span data-i18n="voice.volume">Volume</span>
+        <input type="range" id="voice-volume" min="0" max="100" step="5"></label>
+      <label class="u-field"><span data-i18n="voice.mic">Microphone</span><select id="voice-mic"></select></label>
+      <label class="u-field"><span data-i18n="voice.speaker">Speaker</span><select id="voice-speaker"></select></label>
+    </section>
+
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="documents.title">Documents</div>
+      <p class="card-hint" data-i18n="documents.help">Folders she can answer from. Files stay where they are: nothing is copied or moved.</p>
+      <p class="card-hint warning" id="documents-tools" hidden></p>
+      <p class="card-hint" id="documents-limits"></p>
+      <ul id="collections"></ul>
+      <div class="u-inline"><button type="button" class="u-btn" id="documents-scan" data-i18n="documents.scan">Rescan now</button></div>
+      <p class="card-hint" id="documents-status" role="status" aria-live="polite"></p>
+      <form id="collection-add" novalidate>
+        <label class="u-field"><span data-i18n="documents.name">Name</span>
+          <input type="text" id="collection-name" name="name" maxlength="100" required></label>
+        <label class="u-field"><span data-i18n="documents.folders">Folders (full paths, one per line)</span>
+          <textarea id="collection-folders" name="folders" rows="3" required placeholder="/home/me/Notes"></textarea></label>
+        <div class="u-inline"><button type="submit" class="u-btn" data-i18n="documents.add_button">Add</button></div>
         <ul class="errors" id="collection-errors"></ul>
-      </fieldset>
-    </form>
+      </form>
     </section>
-    <section class="card">
-    <h2 data-i18n="bond.title">Relationship</h2>
-    <p data-i18n="bond.help">How familiar she is with you.</p>
-    <p id="bond-explain"></p>
-    <p><label><input type="checkbox" id="bond-enabled"> <span data-i18n="bond.enabled">Enabled</span></label>
-      <label><input type="checkbox" id="bond-paused"> <span data-i18n="bond.paused">Paused</span></label></p>
-    <p><label for="bond-fixed" data-i18n="bond.fixed">Level</label> <select id="bond-fixed"></select></p>
-    <p><button type="button" id="bond-reset" data-i18n="bond.reset">Start over</button>
-      <button type="button" id="bond-erase" data-i18n="bond.erase">Erase its data</button>
-      <span id="bond-status" role="status" aria-live="polite"></span></p>
+
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="bond.title">Relationship</div>
+      <p class="card-hint" data-i18n="bond.help">How familiar she is with you.</p>
+      <div class="u-toggle-row"><span><span data-i18n="bond.enabled">Enabled</span></span>
+        <span class="u-switch"><input type="checkbox" id="bond-enabled" data-i18n-aria-label="bond.enabled" aria-label="Enabled"><i></i></span></div>
+      <div class="u-toggle-row"><span><span data-i18n="bond.paused">Paused</span></span>
+        <span class="u-switch"><input type="checkbox" id="bond-paused" data-i18n-aria-label="bond.paused" aria-label="Paused"><i></i></span></div>
+      <p class="card-hint" id="bond-explain"></p>
+      <label class="u-field"><span data-i18n="bond.fixed">Level</span><select id="bond-fixed"></select></label>
+      <div class="u-inline">
+        <button type="button" class="u-btn" id="bond-reset" data-i18n="bond.reset">Start over</button>
+        <button type="button" class="u-btn" id="bond-erase" data-i18n="bond.erase">Erase its data</button>
+      </div>
+      <p class="card-hint" id="bond-status" role="status" aria-live="polite"></p>
     </section>
-    <section class="card">
-    <h2 data-i18n="muse.title">Private thoughts</h2>
-    <p data-i18n="muse.help">Her journal.</p>
-    <p id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>
-    <ul id="muse-journal"></ul>
-    <p><button type="button" id="muse-clear" data-i18n="muse.clear">Clear the journal</button></p>
+
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="muse.title">Private thoughts</div>
+      <p class="card-hint" data-i18n="muse.help">Her journal.</p>
+      <p class="card-hint" id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>
+      <ul id="muse-journal"></ul>
+      <div class="u-inline"><button type="button" class="u-btn" id="muse-clear" data-i18n="muse.clear">Clear the journal</button></div>
     </section>
-    <section class="card">
-    <h2 data-i18n="telegram.title">Messaging (Telegram)</h2>
-    <p data-i18n="telegram.help">Write to her from Telegram.</p>
-    <p><span id="telegram-light" class="light" aria-hidden="true"></span> <span id="telegram-state" role="status" aria-live="polite"></span></p>
-    <p id="telegram-refused" hidden><span data-i18n="telegram.refused">Not allowed, wrote to her:</span> <span id="telegram-refused-who"></span>
-      <button type="button" id="telegram-allow" data-i18n="telegram.allow">Allow this account</button></p>
-    <form id="telegram-form" novalidate>
-      <p><label><input type="checkbox" name="enabled"> <span data-i18n="telegram.enabled">Enabled</span></label></p>
-      <p><label for="telegram-token" data-i18n="telegram.token">Bot token</label>
-        <input id="telegram-token" name="token" type="password" autocomplete="off" maxlength="100"></p>
-      <p><label for="telegram-allowed" data-i18n="telegram.allowed">Allowed accounts</label>
-        <input id="telegram-allowed" name="allowed" inputmode="numeric" pattern="[0-9, ]*"></p>
-      <p><label><input type="checkbox" name="spontaneous"> <span data-i18n="telegram.spontaneous">She may write first</span></label></p>
-      <p><label for="telegram-quiet-start" data-i18n="telegram.quiet_start">Quiet from</label>
-        <input id="telegram-quiet-start" name="quiet_start" type="time" required>
-        <label for="telegram-quiet-end" data-i18n="telegram.quiet_end">until</label>
-        <input id="telegram-quiet-end" name="quiet_end" type="time" required></p>
-      <p><label for="telegram-cap" data-i18n="telegram.daily_cap">Messages a day</label>
-        <input id="telegram-cap" name="daily_cap" type="number" min="0" max="50" required></p>
-      <p><label for="telegram-rate" data-i18n="telegram.per_minute">Messages per minute</label>
-        <input id="telegram-rate" name="per_minute" type="number" min="1" max="60" required></p>
-      <p><label for="telegram-length" data-i18n="telegram.max_length">Longest message</label>
-        <input id="telegram-length" name="max_length" type="number" min="1" max="4000" required></p>
-      <p><button type="submit" data-i18n="telegram.save">Save</button>
-        <button type="button" id="telegram-test" data-i18n="telegram.test">Test</button>
-        <span id="telegram-status" role="status" aria-live="polite"></span></p>
-      <ul class="errors" id="telegram-errors"></ul>
-    </form>
+
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="telegram.title">Messaging (Telegram)</div>
+      <p class="card-hint" data-i18n="telegram.help">Write to her from Telegram.</p>
+      <p class="card-hint"><span id="telegram-light" class="light" aria-hidden="true"></span> <span id="telegram-state" role="status" aria-live="polite"></span></p>
+      <p class="card-hint" id="telegram-refused" hidden><span data-i18n="telegram.refused">Not allowed, wrote to her:</span> <span id="telegram-refused-who"></span>
+        <button type="button" class="u-btn" id="telegram-allow" data-i18n="telegram.allow">Allow this account</button></p>
+      <form id="telegram-form" novalidate>
+        <div class="u-toggle-row"><span><span data-i18n="telegram.enabled">Enabled</span></span>
+          <span class="u-switch"><input type="checkbox" name="enabled" data-i18n-aria-label="telegram.enabled" aria-label="Enabled"><i></i></span></div>
+        <label class="u-field"><span data-i18n="telegram.token">Bot token</span>
+          <input type="password" id="telegram-token" name="token" autocomplete="off" maxlength="100"></label>
+        <label class="u-field"><span data-i18n="telegram.allowed">Allowed accounts</span>
+          <input type="text" id="telegram-allowed" name="allowed" inputmode="numeric"></label>
+        <div class="u-toggle-row"><span><span data-i18n="telegram.spontaneous">She may write first</span></span>
+          <span class="u-switch"><input type="checkbox" name="spontaneous" data-i18n-aria-label="telegram.spontaneous" aria-label="She may write first"><i></i></span></div>
+        <div class="u-inline">
+          <label class="u-field"><span data-i18n="telegram.quiet_start">Quiet from</span>
+            <input id="telegram-quiet-start" name="quiet_start" type="time" required></label>
+          <label class="u-field"><span data-i18n="telegram.quiet_end">until</span>
+            <input id="telegram-quiet-end" name="quiet_end" type="time" required></label>
+        </div>
+        <label class="u-field"><span data-i18n="telegram.daily_cap">Messages a day</span>
+          <input id="telegram-cap" name="daily_cap" type="number" min="0" max="50" required></label>
+        <label class="u-field"><span data-i18n="telegram.per_minute">Messages per minute</span>
+          <input id="telegram-rate" name="per_minute" type="number" min="1" max="60" required></label>
+        <label class="u-field"><span data-i18n="telegram.max_length">Longest message</span>
+          <input id="telegram-length" name="max_length" type="number" min="1" max="4000" required></label>
+        <div class="u-inline">
+          <button type="submit" class="u-btn" data-i18n="telegram.save">Save</button>
+          <button type="button" class="u-btn" id="telegram-test" data-i18n="telegram.test">Test</button>
+        </div>
+        <p class="card-hint" id="telegram-status" role="status" aria-live="polite"></p>
+        <ul class="errors" id="telegram-errors"></ul>
+      </form>
     </section>
-    <section class="card">
-    <h2 data-i18n="hermes.title">Agent (Hermes)</h2>
-    <p data-i18n="hermes.help">An external agent she can hand tasks to.</p>
-    <form id="hermes-form" novalidate>
-      <p><label><input type="checkbox" name="enabled"> <span data-i18n="hermes.enabled">Enabled</span></label></p>
-      <p><label for="hermes-url" data-i18n="hermes.url">Address</label>
-        <input id="hermes-url" name="url" type="url" maxlength="500" placeholder="http://127.0.0.1:8642"></p>
-      <p><label for="hermes-key" data-i18n="hermes.key">Key</label>
-        <input id="hermes-key" name="key" type="password" autocomplete="off" maxlength="500"></p>
-      <p><button type="submit" data-i18n="hermes.save">Save</button>
-        <button type="button" id="hermes-test" data-i18n="hermes.test">Test</button>
-        <span id="hermes-status" role="status" aria-live="polite"></span></p>
-      <ul class="errors" id="hermes-errors"></ul>
-    </form>
+
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="hermes.title">Agent (Hermes)</div>
+      <p class="card-hint" data-i18n="hermes.help">An external agent she can hand tasks to.</p>
+      <form id="hermes-form" novalidate>
+        <div class="u-toggle-row"><span><span data-i18n="hermes.enabled">Enabled</span></span>
+          <span class="u-switch"><input type="checkbox" name="enabled" data-i18n-aria-label="hermes.enabled" aria-label="Enabled"><i></i></span></div>
+        <label class="u-field"><span data-i18n="hermes.url">Address</span>
+          <input type="url" id="hermes-url" name="url" maxlength="500" placeholder="http://127.0.0.1:8642"></label>
+        <label class="u-field"><span data-i18n="hermes.key">Key</span>
+          <input type="password" id="hermes-key" name="key" autocomplete="off" maxlength="500"></label>
+        <div class="u-inline">
+          <button type="submit" class="u-btn" data-i18n="hermes.save">Save</button>
+          <button type="button" class="u-btn" id="hermes-test" data-i18n="hermes.test">Test</button>
+        </div>
+        <p class="card-hint" id="hermes-status" role="status" aria-live="polite"></p>
+        <ul class="errors" id="hermes-errors"></ul>
+      </form>
     </section>
-    <section class="card">
-    <h2 data-i18n="tools.title">Tools</h2>
-    <p data-i18n="tools.help">Programs she can use for you (MCP servers).</p>
-    <ul id="tool-servers"></ul>
-    <form id="tool-add" novalidate>
-      <fieldset>
-        <legend data-i18n="tools.add">Add a tool server</legend>
-        <p><label for="tool-name" data-i18n="tools.name">Name</label>
-          <input id="tool-name" name="name" maxlength="100" required></p>
-        <p><label for="tool-command" data-i18n="tools.command">Command</label>
-          <input id="tool-command" name="command" maxlength="8192" required placeholder="npx -y @modelcontextprotocol/server-filesystem /home/me/Notes"></p>
-        <p><label for="tool-env" data-i18n="tools.env">Variables</label>
-          <textarea id="tool-env" name="env" rows="2" placeholder="API_KEY=..."></textarea></p>
-        <p><label><input type="checkbox" name="isolated" checked> <span data-i18n="tools.isolated">Isolated</span></label></p>
-        <p><button type="submit" data-i18n="tools.add_button">Add</button></p>
+
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="tools.title">Tools</div>
+      <p class="card-hint" data-i18n="tools.help">Programs she can use for you (MCP servers).</p>
+      <ul id="tool-servers"></ul>
+      <form id="tool-add" novalidate>
+        <label class="u-field"><span data-i18n="tools.name">Name</span>
+          <input type="text" id="tool-name" name="name" maxlength="100" required></label>
+        <label class="u-field"><span data-i18n="tools.command">Command</span>
+          <input type="text" id="tool-command" name="command" maxlength="8192" required placeholder="npx -y @modelcontextprotocol/server-filesystem /home/me/Notes"></label>
+        <label class="u-field"><span data-i18n="tools.env">Variables</span>
+          <textarea id="tool-env" name="env" rows="2" placeholder="API_KEY=..."></textarea></label>
+        <div class="u-toggle-row"><span><span data-i18n="tools.isolated">Isolated</span></span>
+          <span class="u-switch"><input type="checkbox" name="isolated" checked data-i18n-aria-label="tools.isolated" aria-label="Isolated"><i></i></span></div>
+        <div class="u-inline"><button type="submit" class="u-btn" data-i18n="tools.add_button">Add</button></div>
         <ul class="errors" id="tool-errors"></ul>
-      </fieldset>
-    </form>
+      </form>
     </section>
-    <section class="card">
-    <h2 data-i18n="packs.title">Packs</h2>
-    <form id="pack-export">
-      <fieldset>
-        <legend data-i18n="packs.export">Export a pack</legend>
-        <p><label for="pack-name" data-i18n="packs.name">Pack name</label>
-          <input id="pack-name" name="name" value="my-pack" maxlength="60"></p>
+
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="packs.title">Packs</div>
+      <form id="pack-export">
+        <label class="u-field"><span data-i18n="packs.name">Pack name</span>
+          <input type="text" id="pack-name" name="name" value="my-pack" maxlength="60"></label>
         <ul id="pack-items"></ul>
-        <p><button type="submit" data-i18n="packs.export_button">Download the pack</button></p>
-      </fieldset>
-    </form>
-    <form id="pack-import">
-      <fieldset>
-        <legend data-i18n="packs.import">Import a pack</legend>
-        <p><label for="pack-file" data-i18n="packs.file">Pack file (.zip)</label>
-          <input id="pack-file" type="file" accept=".zip,application/zip" required></p>
-        <p><button type="submit" data-i18n="packs.import_button">Import</button></p>
-        <p id="pack-status" role="status" aria-live="polite"></p>
+        <div class="u-inline"><button type="submit" class="u-btn" data-i18n="packs.export_button">Download the pack</button></div>
+      </form>
+      <form id="pack-import">
+        <label class="u-field"><span data-i18n="packs.file">Pack file (.zip)</span>
+          <input id="pack-file" type="file" accept=".zip,application/zip" required></label>
+        <div class="u-inline"><button type="submit" class="u-btn" data-i18n="packs.import_button">Import</button></div>
+        <p class="card-hint" id="pack-status" role="status" aria-live="polite"></p>
         <ul id="pack-errors"></ul>
-      </fieldset>
-    </form>
+      </form>
     </section>
-    <section class="card">
-    <h2 data-i18n="timings.title">Response times</h2>
-    <p id="timings-none" data-i18n="timings.none" hidden>No replies yet.</p>
-    <table id="timings" hidden>
-      <thead><tr>
-        <th scope="col" data-i18n="timings.at">When</th>
-        <th scope="col" data-i18n="timings.role">Role</th>
-        <th scope="col" data-i18n="timings.model">Model</th>
-        <th scope="col" data-i18n="timings.first">First words (s)</th>
-        <th scope="col" data-i18n="timings.total">Total (s)</th>
-        <th scope="col" data-i18n="timings.status">Result</th>
-      </tr></thead>
-      <tbody></tbody>
-    </table>
+
+    <section class="s-card">
+      <div class="u-section-h" data-i18n="timings.title">Response times</div>
+      <p class="card-hint" id="timings-none" data-i18n="timings.none" hidden>No replies yet.</p>
+      <div class="table-scroll">
+        <table class="hs-table" id="timings" hidden>
+          <thead><tr>
+            <th scope="col" data-i18n="timings.at">When</th>
+            <th scope="col" data-i18n="timings.role">Role</th>
+            <th scope="col" data-i18n="timings.model">Model</th>
+            <th scope="col" data-i18n="timings.first">First words (s)</th>
+            <th scope="col" data-i18n="timings.total">Total (s)</th>
+            <th scope="col" data-i18n="timings.status">Result</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
     </section>
-  </main>
+  </div>
+</main>
 </body>
 </html>

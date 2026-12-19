@@ -1,0 +1,130 @@
+/* Glue between the reference design (hearthside.css, use.css, templates/) and this app's own elements.
+   Loaded after use.css; the template stylesheet (js/template.js) comes after it and still wins. */
+
+[hidden] { display: none !important; }
+.u-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hs-nav-controls { gap: 0; }
+.hs-health { text-decoration: none; }
+.hs-health .light.ok { background: var(--ok); box-shadow: 0 0 10px rgba(67, 181, 129, .75); }
+.hs-health .light.warn { background: var(--warn); }
+.hs-health .light.err { background: var(--err); }
+.hs-settings svg use { stroke: currentColor; }
+
+/* the update offer: a strip under the nav */
+.u-update { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 8px 16px;
+  background: var(--u-surface-2, var(--panel)); border-bottom: 1px solid var(--hs-accent); color: var(--ink); }
+
+/* icon buttons with two states: the icon follows aria-pressed */
+[aria-pressed="true"] > .u-off, [aria-pressed="false"] > .u-on { display: none; }
+
+/* the stage: the canvas layer takes the drags, the overlays sit above it */
+#stage { position: absolute; inset: 0; z-index: 0; outline-offset: -2px; touch-action: none; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.u-wallpaper { background-image: var(--background-image, none); }
+.u-vignette { z-index: 1; }
+#scene-note { z-index: 2; margin: 0; pointer-events: none; }
+#scene-drop { position: absolute; inset: 0; z-index: 9; margin: 0; display: none; place-items: center; font-size: 1.4rem;
+  background: rgb(0 0 0 / .55); border: 2px dashed var(--hs-accent); color: var(--u-text); pointer-events: none; }
+#scene.dropping #scene-drop { display: grid; }
+#bubble { position: absolute; z-index: 4; top: 72px; left: 50%; translate: -50% 0; max-width: min(80%, 560px); max-height: 30%; overflow: hidden;
+  margin: 0; display: block; opacity: 1; transform: none; white-space: pre-wrap; }
+.u-status-text:empty::before { content: "Hearthside"; }
+.u-rel progress { appearance: none; border: 0; }
+.u-rel progress::-webkit-progress-bar { background: transparent; }
+.u-rel progress::-webkit-progress-value { background: var(--u-accent); border-radius: inherit; }
+.u-rel progress::-moz-progress-bar { background: var(--u-accent); border-radius: inherit; }
+.u-rel-next { color: var(--u-faint); white-space: nowrap; }
+.u-rel-next:empty { display: none; }
+#bond-news { position: absolute; z-index: 6; top: 64px; left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 16px; font-size: 13px; }
+#bond-news:empty { display: none; }
+#scene:fullscreen { width: 100vw; height: 100dvh; }
+
+/* transcript only (wide screens; a phone has the stage/conversation switch instead) */
+@media (min-width: 1040px) {
+  body[data-mode="transcript"] .u-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  body[data-mode="transcript"] #scene { position: fixed; top: calc(var(--nav-h) + 16px); right: 24px; z-index: 5; width: auto; height: auto !important;
+    min-height: 0; overflow: visible; border: 0; background: none; }
+  body[data-mode="transcript"] #scene > :not(.u-top, .u-dock), body[data-mode="transcript"] .u-top-left,
+  body[data-mode="transcript"] .u-tools > :not(#scene-transcript), body[data-mode="transcript"] .u-grip { display: none; }
+  body[data-mode="transcript"] .u-top { position: static; }
+}
+@media (max-width: 1039px) { #scene-transcript { display: none; } }
+
+/* the transcript */
+#messages { list-style: none; margin: 0; padding: 0; }
+#messages:not(:empty) + .u-empty { display: none; }
+.u-log .chat-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.u-log .chat-line .who:empty { display: none; }
+.u-log .chat-line small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--u-faint); }
+.u-log .chat-line small:empty { display: none; }
+.u-log .chat-line.error small { color: var(--err); }
+.u-chat-foot { justify-content: flex-end; margin-top: 10px; }
+.u-chat-foot .u-btn { min-height: 34px; font-size: 12px; }
+.u-reminder-notices { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.u-reminder-notices:empty { display: none; }
+.u-reminder-notices li { padding: 8px 12px; border-left: 3px solid var(--u-accent); background: var(--u-surface-2); font-size: 13.5px; }
+.u-reminder-notices li.missed { border-left-color: var(--warn); }
+
+/* lists the scripts build: reminders, agent tasks, collections, tools, the journal */
+.u-list, #collections, #tool-servers, #muse-journal, #pack-items { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.u-list > li, #collections > li, #tool-servers > li, #muse-journal > li {
+  padding: 10px 12px; border: 1px solid var(--u-line); border-radius: 12px; background: color-mix(in srgb, var(--u-surface-2) 55%, transparent); font-size: 13.5px;
+}
+.u-list p, #collections p, #tool-servers p, #muse-journal p { margin: 0 0 6px; }
+#pack-items label { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.errors, #pack-errors, #import-issues { list-style: none; padding: 0; margin: 6px 0; }
+.errors li, #pack-errors li, #import-issues li.error { color: var(--err); font-size: 13px; }
+#import-issues li.warning, .warning { color: var(--warn); }
+
+/* the side panel's and settings' form controls, wherever they are */
+.u-side textarea, .u-side input[type="number"], .u-side input[type="time"], .u-side input[type="datetime-local"],
+.u-side input:not([type]), .u-side input[type="file"] {
+  width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 11px; font: 14px var(--u-font);
+  background: var(--u-surface-2); border: 1px solid var(--u-line-2); color: var(--u-text);
+}
+.u-side textarea { resize: vertical; }
+.u-side input:focus, .u-side select:focus, .u-side textarea:focus { border-color: var(--u-accent); outline: none; }
+.u-side label.u-btn { cursor: pointer; }
+.u-field > span:first-child { display: block; }
+.u-inline { flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.u-btn.u-primary { background: var(--u-accent); border-color: var(--u-accent); color: var(--u-accent-ink); }
+.u-swatch { display: inline-block; width: 10px; height: 10px; border: 1px solid currentColor; margin-right: 8px; vertical-align: middle; }
+/* a plain checkbox the scripts build (collections, tools, packs): the same switch look */
+.u-side input[type="checkbox"]:not(.u-switch input) {
+  appearance: none; position: relative; width: 36px; height: 20px; flex: none; margin: 0 6px 0 0; vertical-align: middle;
+  border-radius: 999px; background: var(--u-surface-2); border: 1px solid var(--u-line-2); cursor: pointer;
+}
+.u-side input[type="checkbox"]:not(.u-switch input)::after {
+  content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--u-faint); transition: transform .2s;
+}
+.u-side input[type="checkbox"]:not(.u-switch input):checked { background: var(--u-accent); }
+.u-side input[type="checkbox"]:not(.u-switch input):checked::after { transform: translateX(16px); background: var(--u-accent-ink); }
+
+/* settings: the result of a save stays in sight */
+.u-save-status { position: fixed; right: 16px; bottom: 16px; z-index: 80; margin: 0; padding: 10px 14px; max-width: min(460px, calc(100vw - 32px));
+  background: var(--u-glass, var(--panel)); border: 1px solid var(--u-glass-line, var(--line)); color: var(--u-text, var(--ink)); font-size: 13.5px; backdrop-filter: blur(14px); }
+.u-save-status:empty { display: none; }
+.u-role { padding: 12px 0 4px; border-top: 1px solid var(--u-line); }
+.u-role:first-of-type { border-top: 0; padding-top: 0; }
+.u-role-name { font-weight: 600; margin-bottom: 8px; color: var(--u-text); }
+
+/* welcome: the first-launch card is the page */
+.u-onboard.u-page { position: static; min-height: 100dvh; overflow: visible; background: none; backdrop-filter: none; }
+.u-onboard-card.u-side { position: static; height: auto; }
+.u-onboard .u-role { grid-column: 1 / -1; }
+
+/* a field and its button on one line */
+.u-inline > input, .u-inline > select { width: auto; flex: 1 1 12rem; min-width: 0; }
+.u-inline > .u-field { flex: 1 1 10rem; margin-bottom: 0; }
+
+@media (min-width: 760px) {
+  /* the console's fixed dock covers the bottom of the side panel: its content stops above it */
+  body.use-page:not(.settings-page) .u-tabpanel { padding-bottom: 72px; }
+  body[data-mode="transcript"] .u-tabs { padding-right: 64px; }
+}
+/* phone, conversation view: the stage hides, its dock stays under the conversation */
+@media (max-width: 1039px) {
+  .u-grid[data-mobile-view="chat"] > .u-stage { display: block; order: 2; height: auto; min-height: 0; overflow: visible; border: 0; background: none; }
+  .u-grid[data-mobile-view="chat"] > .u-stage > :not(.u-dock) { display: none; }
+  .u-grid[data-mobile-view="chat"] .u-dock { position: static; transform: none; width: 100%; }
+}

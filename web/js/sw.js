@@ -4,13 +4,24 @@
 // /api/* is never cached: conversation, settings and reminders are always live.
 const VERSION = "__VERSION__";
 const CACHE = `hearthside-${VERSION}`;
-const SHELL = ["/offline", "/static/js/page.js", "/static/js/chat.js", "/static/js/speech.js",
-  "/static/js/listen.js", "/static/js/reminders.js", "/static/js/settings.js", "/static/js/connections.js",
-  "/static/js/app.js", "/static/js/scene.js", "/static/js/vrm.js", "/static/js/mic-worklet.js",
-  "/static/css/style.css", "/static/icons/icon-192.png", "/static/icons/icon-512.png", "/manifest.webmanifest"];
+const SHELL = ["/offline", "/static/js/page.js", "/static/js/ui.js", "/static/js/theme.js", "/static/js/template.js",
+  "/static/js/chat.js", "/static/js/speech.js", "/static/js/listen.js", "/static/js/reminders.js", "/static/js/settings.js",
+  "/static/js/connections.js", "/static/js/app.js", "/static/js/scene.js", "/static/js/vrm.js", "/static/js/mic-worklet.js",
+  "/static/css/hearthside.css", "/static/css/use.css", "/static/css/app.css", "/static/css/offline.css",
+  "/static/css/templates/console.css", "/static/vendor/fonts/fonts.css",
+  "/static/icons/icon-192.png", "/static/icons/icon-512.png", "/manifest.webmanifest"];
 const PAGES = ["/", "/settings", "/errors", "/welcome"];
 
-self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))));
+// The pages are kept with their scripts: a page first opened after an update must not run the old version's scripts.
+// A redirect (first launch: / goes to /welcome) is not kept; page() then serves it fresh.
+self.addEventListener("install", (e) => e.waitUntil((async () => {
+  const cache = await caches.open(CACHE);
+  await cache.addAll(SHELL);
+  for (const url of PAGES) {
+    const r = await fetch(url, { redirect: "manual" });
+    if (r.ok && r.type === "basic") await cache.put(url, r);
+  }
+})()));
 
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);

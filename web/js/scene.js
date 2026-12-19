@@ -4,9 +4,8 @@
 // Nothing here gates the conversation: a missing library, runtime or model only leaves the scene empty.
 // Loaded after app.js, whose $ and t it uses; app.js reaches it through window.Scene.
 window.Scene = (() => {
-  // A phone starts on the conversation; the scene is one tap away.
-  const narrow = matchMedia("(max-width: 50rem)").matches;
-  const prefs = Object.assign({ bubbles: true, subtitles: true, mode: narrow ? "transcript" : "window" },
+  // On a phone the stage/conversation switch (ui.js) does the job of the transcript mode.
+  const prefs = Object.assign({ bubbles: true, subtitles: true, mode: "window" },
     JSON.parse(localStorage.getItem("hearthside.scene") || "{}"));
   const savePrefs = () => localStorage.setItem("hearthside.scene", JSON.stringify(prefs));
   const state = { avatar: null, driver: null, view: null, token: 0, previewing: null, emotion: "neutral" };
