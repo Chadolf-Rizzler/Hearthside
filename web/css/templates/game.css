@@ -1,120 +1,49 @@
-/* Hearthside — "Game" template: bright cartoon look over the same page.
-   Her stage on the left, the transcript as a card on the right, nothing scrolls outside the panels. */
-
-/* ── the palette: every tone is mixed from the accent picked in the nav (--hs-accent), so a new colour
-      repaints the page, the cards, the outlines and the stage, not only the bubbles ── */
-body.use-page {
-  --g-ink: color-mix(in srgb, var(--hs-accent) 25%, #2b2350);
-  --g-pink: color-mix(in srgb, var(--hs-accent) 55%, #f29bb5);
-  --g-sky: color-mix(in srgb, var(--hs-accent) 55%, #3b4a9c);
-  --g-cream: color-mix(in srgb, var(--hs-accent) 12%, #fdf6e3);
-  --g-sand: color-mix(in srgb, var(--hs-accent) 18%, #f3e6c6);
-  --u-accent: var(--hs-accent); --u-accent-ink: var(--hs-accent-ink);
-  --u-accent-soft: color-mix(in srgb, var(--hs-accent) 16%, transparent);
-  --u-bg: var(--g-pink); --u-surface: var(--g-cream); --u-surface-2: var(--g-sand);
-  --u-text: var(--g-ink); --ink: var(--g-ink);
-  --u-muted: color-mix(in srgb, var(--g-ink) 80%, transparent);
-  --u-faint: color-mix(in srgb, var(--g-ink) 60%, transparent);
-  --u-line: color-mix(in srgb, var(--g-ink) 20%, transparent);
-  --u-line-2: color-mix(in srgb, var(--g-ink) 40%, transparent);
-  --u-glass: color-mix(in srgb, var(--g-cream) 95%, transparent);
-  --u-glass-line: color-mix(in srgb, var(--g-ink) 27%, transparent);
-  --u-font: "Baloo 2", system-ui, sans-serif;
-  --font-body: "Baloo 2", system-ui, sans-serif;
-  --font-character: "Baloo 2", system-ui, sans-serif;
-  --bg: var(--g-sand); --deep: var(--g-ink); --panel: var(--g-cream); --mint: var(--hs-accent);
-  --muted: color-mix(in srgb, var(--g-ink) 80%, transparent);
-  --faint: color-mix(in srgb, var(--g-ink) 60%, transparent);
-  --line: color-mix(in srgb, var(--g-ink) 20%, transparent);
-  --line-strong: color-mix(in srgb, var(--g-ink) 40%, transparent);
+/* Hearthside — "Game" template: a bright cartoon look. Thick ink outlines, Baloo, a sky-to-pink scene.
+   Every tone is mixed from the accent (--hs-accent), so a new colour repaints the whole page. */
+:root {
+  --g-ink: color-mix(in srgb, var(--hs-accent) 18%, #1f1840);
+  --g-pink: color-mix(in srgb, var(--hs-accent) 40%, #f6a3bd);
+  --g-sky: color-mix(in srgb, var(--hs-accent) 45%, #4a5bb8);
+  --g-cream: color-mix(in srgb, var(--hs-accent) 10%, #fdf6e3);
+  --g-sand: color-mix(in srgb, var(--hs-accent) 16%, #f3e6c6);
+  --hs-bg: var(--g-pink);
+  --hs-panel: var(--g-cream);
+  --hs-panel-2: var(--g-sand);
+  --hs-bubble: var(--g-sand);
+  --hs-text: var(--g-ink);
+  --hs-muted: color-mix(in srgb, var(--g-ink) 82%, transparent);
+  --hs-line: color-mix(in srgb, var(--g-ink) 30%, transparent);
+  --hs-line-2: color-mix(in srgb, var(--g-ink) 55%, transparent);
+  --hs-field: #fff;
+  --hs-glass: color-mix(in srgb, var(--g-cream) 94%, transparent);
+  --hs-scene: linear-gradient(var(--g-sky), var(--g-pink));
+  --hs-caption-bg: var(--g-cream);
+  --hs-caption-text: var(--g-ink);
+  --hs-accent-text: color-mix(in srgb, var(--hs-accent) 30%, #1f1840);
+  --hs-warn: #5c3d00;
+  --hs-warn-bg: #ffe9b0;
+  --hs-err: #a3221a;
+  --hs-font: "Baloo 2", system-ui, sans-serif;
+  --hs-font-say: "Baloo 2", system-ui, sans-serif;
+  --hs-radius: 26px;
   color-scheme: light;
-  background: var(--g-pink); color: var(--g-ink);
-  font-family: "Baloo 2", system-ui, sans-serif; font-size: 16px;
 }
-html:has(body.use-page) { background: var(--g-pink, #f29bb5); }
-body.use-page::before { opacity: 0; }             /* no film grain on a light page */
-
-/* ── nav: a dark bar with the wordmark in cream ── */
-body.use-page .hs-nav { background: var(--g-ink); border-bottom: 0; }
-body.use-page .hs-wordmark,
-body.use-page .hs-wordmark .mark-name { color: var(--g-cream); }
-body.use-page .hs-wordmark .mark-name em { color: var(--hs-accent); }
-body.use-page .hs-lang select,
-body.use-page .hs-health,
-body.use-page .hs-settings,
-body.use-page .hs-theme { color: color-mix(in srgb, var(--g-cream) 90%, transparent); border-color: color-mix(in srgb, var(--g-cream) 33%, transparent); }
-body.use-page .hs-lang option { background: var(--g-ink); color: var(--g-cream); }
-body.use-page .hs-health:hover,
-body.use-page .hs-lang select:hover { color: #fff; }
-body.use-page .hs-health-pop { background: var(--g-cream); border-color: var(--g-ink); color: var(--g-ink); }
-body.use-page .hs-health-pop .row .name { color: var(--g-ink); }
-
-/* ── her page: two columns that fit the window ── */
-@media (min-width: 900px) {
-  html:has(body.use-page:not(.settings-page)),
-  body.use-page:not(.settings-page) { height: 100%; overflow: hidden; }
-  body.use-page .u-main { height: calc(100dvh - var(--nav-h)); padding: 14px; max-width: none; display: block; }
-  body.use-page .u-grid { display: grid; grid-template-columns: minmax(0, 1fr) 8px var(--u-side-w, 400px); gap: 14px; height: 100%; }
-  body.use-page .u-grip { display: block; }
-  body.use-page .u-stage {
-    height: 100%; border: 4px solid var(--g-ink); border-radius: 26px; cursor: default;
-    background: linear-gradient(var(--g-sky), var(--g-pink));
-  }
-  body.use-page .u-grid > .u-side {
-    position: static; top: auto; height: 100%; overflow: hidden;
-    border: 4px solid var(--g-ink); border-radius: 26px; background: var(--g-cream); box-shadow: 5px 5px 0 var(--g-ink);
-  }
-  body.use-page .u-stage .u-dock {
-    left: 14px; right: 14px; bottom: 14px; width: auto; max-width: none; transform: none;
-    border: 3px solid var(--g-ink); border-radius: 999px; background: var(--g-cream);
-  }
-  body.use-page .u-caption { bottom: 104px; }
+.hs-page { font-size: 16px; }
+.hs-head { background: var(--g-ink); border-bottom: 0; }
+.hs-head .hs-brand b, .hs-head .hs-brand span { color: var(--g-cream); }
+.hs-head .hs-icon, .hs-head .hs-btn { border: 2px solid var(--g-cream); color: var(--g-cream); }
+.hs-head .hs-icon:hover, .hs-head .hs-btn:hover { background: color-mix(in srgb, var(--g-cream) 15%, transparent); }
+.hs-scene, .hs-talk, .hs-group, .hs-sheet, .hs-out-card { border: 4px solid var(--g-ink); box-shadow: 5px 5px 0 var(--g-ink); }
+.hs-scene-note, .hs-voice, .hs-float-bubble { color: var(--g-ink); }
+.hs-scene-note { padding: 8px 16px; border-radius: 16px; background: var(--g-cream); }
+.hs-voice, .hs-more > .hs-icon, .hs-menu, .hs-import { border: 3px solid var(--g-ink); background: var(--g-cream); }
+.chat-line { border: 2px solid var(--g-ink); }
+.hs-btn, .hs-round, #chat-input { border-width: 2px; border-color: var(--g-ink); }
+.hs-compose, .hs-sheet-head { border-color: var(--g-ink); border-width: 3px; }
+.hs-snav a[aria-current] { background: var(--g-ink); color: var(--g-cream); }
+.hs-section > h2, .hs-snav h1, .hs-doc > h1 { display: inline-block; padding: 4px 18px; border-radius: 999px; background: var(--g-ink); color: var(--g-cream); }
+@media (max-width: 899px) {
+  .hs-talk { border-width: 4px 0 0; box-shadow: none; }
+  .hs-snav h1 { display: inline-block; }
+  .hs-back { color: var(--g-ink); }
 }
-/* the stage keeps its sky at every width, not only in the two-column layout */
-body.use-page .u-stage {
-  border: 4px solid var(--g-ink); border-radius: 26px; cursor: default;
-  background: linear-gradient(var(--g-sky), var(--g-pink));
-}
-body.use-page .stage-empty { color: color-mix(in srgb, var(--g-cream) 80%, transparent); }
-body.use-page .stage-empty .big { color: var(--g-cream); font-weight: 700; font-size: 26px; margin-bottom: 8px; }
-body.use-page .u-status,
-body.use-page .u-tools { border: 3px solid var(--g-ink); border-radius: 999px; background: var(--g-cream); }
-body.use-page .u-status-text { color: color-mix(in srgb, var(--g-ink) 70%, transparent); }
-body.use-page .u-status-text b { color: var(--g-ink); }
-body.use-page .u-tabs { padding: 8px; border-bottom: 3px solid var(--g-ink); background: var(--g-sand); }
-body.use-page .u-tab { color: var(--g-ink); font-weight: 700; }
-body.use-page .u-tab[aria-selected="true"] { background: var(--hs-accent); color: var(--hs-accent-ink); }
-body.use-page .u-log .chat-line { font-size: 15.5px; }
-body.use-page .u-log .chat-line.you { background: var(--hs-accent); color: var(--hs-accent-ink); }
-body.use-page .u-log .chat-line.her { background: var(--g-sand); }
-body.use-page .u-log .chat-line .who { display: none; }
-body.use-page .u-dock input[type="text"] { background: #fff; border-color: color-mix(in srgb, var(--g-ink) 40%, transparent); color: var(--g-ink); }
-body.use-page .u-dbtn:not([aria-pressed="true"]) { background: var(--g-sand); border-color: color-mix(in srgb, var(--g-ink) 40%, transparent); color: var(--g-ink); }
-
-/* ── Settings: one cream panel with a dark outline and ribbon headings ── */
-body.use-page.settings-page { background: var(--g-pink); }
-body.use-page.settings-page .u-settings-main { display: block; max-width: 1000px; margin: 0 auto; padding: 26px 20px 70px; }
-body.settings-page .u-inline { flex-wrap: wrap; }
-body.settings-page .u-settings-head h1 { font-size: 40px; color: var(--g-ink); }
-body.settings-page .u-settings-head .u-btn { border: 3px solid var(--g-ink); background: var(--g-cream); color: var(--g-ink); font-weight: 700; }
-body.settings-page .u-settings-panel {
-  background: var(--g-cream); border: 4px solid var(--g-ink); border-radius: 26px;
-  padding: 6px 28px 26px; box-shadow: 5px 5px 0 var(--g-ink);
-}
-body.settings-page .s-card { padding: 22px 0; border-bottom: 2px dashed color-mix(in srgb, var(--g-ink) 40%, transparent); }
-body.settings-page .s-card:last-child { border-bottom: 0; }
-body.settings-page .u-section-h {
-  display: inline-flex; width: auto; margin: 0 0 14px; padding: 5px 16px; border-radius: 999px;
-  background: var(--g-ink); color: var(--g-cream); font-size: 16px; letter-spacing: 0; text-transform: none;
-}
-body.settings-page .card-hint { color: color-mix(in srgb, var(--g-ink) 70%, transparent); font-size: 14px; }
-body.settings-page .u-field > span:first-child { color: var(--g-ink); font-size: 14px; }
-body.settings-page .u-side select,
-body.settings-page .u-side input[type="text"],
-body.settings-page .u-side input[type="url"],
-body.settings-page .u-side input[type="number"],
-body.settings-page .u-side input[type="time"],
-body.settings-page .u-side input[type="datetime-local"],
-body.settings-page .u-side input:not([type]),
-body.settings-page .u-side textarea,
-body.settings-page .u-side input[type="password"] { background: #fff; border: 2px solid color-mix(in srgb, var(--g-ink) 20%, transparent); border-radius: 12px; color: var(--g-ink); }

@@ -1,101 +1,46 @@
-/* Hearthside — "Zen" template: quiet paper, a serif voice, one column with hairlines. */
-
-/* ── the palette: every tone is written here, so the shared chrome (nav, hints, cards) follows too ── */
-body.use-page {
-  /* the accent is the one picked in the nav (:root --hs-accent): this template never fixes it */
-  --u-accent: var(--hs-accent); --u-accent-ink: var(--hs-accent-ink);
-  --u-accent-soft: color-mix(in srgb, var(--hs-accent) 14%, transparent);
-  --u-bg: #e6e9e1; --u-surface: #f7f8f4; --u-surface-2: #e9ece3;
-  --u-text: #27302a; --ink: #27302a;
-  --u-muted: #27302ab3; --u-faint: #27302a80;
-  --u-line: #27302a1f; --u-line-2: #27302a3d;
-  --u-glass: #f7f8f4e6; --u-glass-line: #27302a33;
-  --u-font: "Cormorant Garamond", Georgia, serif;
-  --font-body: "Cormorant Garamond", Georgia, serif;
-  --font-character: "Cormorant Garamond", Georgia, serif;
-  --bg: #efece2; --deep: #efede4; --panel: #f7f8f4; --mint: var(--hs-accent);
-  --muted: #27302ab3; --faint: #27302a80; --line: #27302a1f; --line-strong: #27302a3d;
+/* Hearthside — "Zen" template: quiet paper, a serif voice, hairlines instead of boxes.
+   The accent stays the one picked in the settings (--hs-accent); text in that colour is darkened to stay readable. */
+:root {
+  --hs-bg: #e6e9e1;
+  --hs-panel: #f7f8f4;
+  --hs-panel-2: #eceee7;
+  --hs-bubble: #e4e8de;
+  --hs-text: #27302a;
+  --hs-muted: #27302ac2;
+  --hs-line: #27302a26;
+  --hs-line-2: #27302a52;
+  --hs-field: #fbfbf8;
+  --hs-glass: #f7f8f4e8;
+  --hs-scene: radial-gradient(circle at 50% 40%, #fbfbf7, #e6e9e1 72%);
+  --hs-caption-bg: #f7f8f4f0;
+  --hs-caption-text: #27302a;
+  --hs-accent-text: color-mix(in srgb, var(--hs-accent) 32%, #17241b);
+  --hs-warn: #5c4200;
+  --hs-warn-bg: #f3e8c8;
+  --hs-err: #9c2b20;
+  --hs-font: "Cormorant Garamond", Georgia, serif;
+  --hs-font-say: "Cormorant Garamond", Georgia, serif;
+  --hs-radius: 4px;
+  --hs-radius-s: 2px;
   color-scheme: light;
-  background: #e6e9e1; color: #27302a;
-  font-family: "Cormorant Garamond", Georgia, serif; font-size: 18px;
 }
-html:has(body.use-page) { background: #e6e9e1; }
-body.use-page::before { opacity: 0; }
-
-/* ── nav: paper bar, serif wordmark ── */
-body.use-page .hs-nav { background: #efede4ee; border-bottom: 1px solid #27302a1f; }
-body.use-page .hs-wordmark,
-body.use-page .hs-wordmark .mark-name { color: #27302a; }
-body.use-page .hs-wordmark .mark-name em { color: var(--hs-accent); }
-body.use-page .hs-lang select,
-body.use-page .hs-health,
-body.use-page .hs-settings,
-body.use-page .hs-theme { color: #27302a99; border-color: #27302a24; }
-body.use-page .hs-lang option { background: #f7f8f4; color: #27302a; }
-
-/* ── her page: the stage takes the window, her words on the transcript beside it ── */
-@media (min-width: 900px) {
-  html:has(body.use-page:not(.settings-page)),
-  body.use-page:not(.settings-page) { height: 100%; overflow: hidden; }
-  body.use-page .u-main { height: calc(100dvh - var(--nav-h)); padding: 20px 24px; max-width: none; display: block; }
-  body.use-page .u-grid { display: grid; grid-template-columns: minmax(0, 1fr) 8px var(--u-side-w, 360px); gap: 28px; height: 100%; }
-  body.use-page .u-grip { display: block; }
-  body.use-page .u-stage {
-    height: 100%; border: 0; border-radius: 0; cursor: default;
-    background: radial-gradient(circle at 50% 40%, #fbfbf7, #e6e9e1 70%);
-  }
-  body.use-page .u-vignette { display: none; }
-  body.use-page .u-grid > .u-side {
-    position: static; top: auto; height: 100%; overflow: hidden; background: none;
-    border: 0; border-left: 1px solid #27302a26; border-radius: 0;
-  }
-  body.use-page .u-stage .u-dock {
-    left: 50%; right: auto; bottom: 24px; width: min(calc(100% - 48px), 680px); max-width: none;
-    transform: translateX(-50%); border: 0; border-bottom: 1px solid #27302a4d; border-radius: 0;
-    background: none; backdrop-filter: none;
-  }
-  body.use-page .u-caption { bottom: 100px; }
+.hs-page { font-size: 18px; font-weight: 500; }
+.hs-head { background: #efede4; }
+.hs-brand b { font-weight: 600; letter-spacing: .02em; }
+.hs-scene { border-radius: 0; }
+.hs-talk { border-width: 0 0 0 1px; border-radius: 0; background: none; }
+.hs-compose { border-top-color: transparent; }
+#chat-input { border-width: 0 0 1px; border-radius: 0; background: none; font-size: 19px; }
+.hs-round { background: none; }
+.chat-line { border-radius: 4px; font-size: 18px; line-height: 1.5; }
+.chat-line.her { background: none; padding-left: 0; }
+#subtitle { font-size: 22px; font-style: italic; }
+.hs-group { border-width: 0 0 1px; border-radius: 0; background: none; padding-left: 0; padding-right: 0; }
+.hs-sheet { border-radius: 0; }
+.hs-snav a { border-radius: 0; }
+.hs-snav a[aria-current] { background: none; box-shadow: inset 2px 0 0 var(--hs-accent-text); }
+.hs-section > h2, .hs-snav h1, .hs-doc > h1 { font-weight: 500; font-size: 36px; }
+@media (max-width: 899px) {
+  .hs-talk { border-width: 1px 0 0; }
+  .hs-snav a[aria-current] { box-shadow: none; }
 }
-/* the stage stays paper at every width */
-body.use-page .u-stage { border: 0; border-radius: 0; cursor: default; background: radial-gradient(circle at 50% 40%, #fbfbf7, #e6e9e1 70%); }
-body.use-page .u-vignette { display: none; }
-body.use-page .stage-empty { color: #27302a99; }
-body.use-page .stage-empty .big { color: #27302a; font-size: 30px; font-weight: 500; margin-bottom: 10px; }
-body.use-page .u-status,
-body.use-page .u-tools { background: none; border: 1px solid #27302a26; border-radius: 999px; }
-body.use-page .u-status-text { color: #27302a99; font-size: 14px; }
-body.use-page .u-status-text b { color: #27302a; }
-body.use-page .u-tabs { padding: 0 0 8px; border-bottom: 1px solid #27302a1f; }
-body.use-page .u-tab { font-size: 15px; letter-spacing: .04em; color: #27302a80; }
-body.use-page .u-tab[aria-selected="true"] { background: none; color: var(--hs-accent); box-shadow: inset 0 -1px 0 var(--hs-accent); border-radius: 0; }
-body.use-page .u-log .chat-line { max-width: 100%; background: none !important; padding: 0; font-size: 17px; line-height: 1.5; }
-body.use-page .u-log .chat-line .who { display: none; }
-body.use-page .u-log .chat-line.you { color: #27302a99; }
-body.use-page .u-dock input[type="text"] { background: none; border: 0; font-size: 19px; color: #27302a; text-align: center; }
-body.use-page .u-dbtn:not([aria-pressed="true"]) { background: none; border: 1px solid #27302a26; color: #27302a; }
-body.use-page .u-empty { color: #27302a80; }
-
-/* ── Settings: one centered column, hairline sections, a big quiet title ── */
-body.use-page.settings-page { background: #e6e9e1; }
-body.use-page.settings-page .u-settings-main { display: block; max-width: 720px; margin: 0 auto; padding: 8vh 20px 90px; }
-body.settings-page .u-inline { flex-wrap: wrap; }
-body.settings-page .u-settings-head h1 { font-size: 52px; font-weight: 500; color: #27302a; }
-body.settings-page .u-settings-head .u-btn { border: 1px solid #27302a33; color: #27302a; }
-body.settings-page .u-settings-panel { background: none; border: 0; padding: 0; box-shadow: none; }
-body.settings-page .s-card { padding: 22px 0; border-bottom: 1px solid #27302a26; }
-body.settings-page .s-card:last-child { border-bottom: 0; }
-body.settings-page .u-section-h {
-  font-size: 27px; font-weight: 500; letter-spacing: 0; text-transform: none;
-  color: #27302a; margin: 0 0 10px;
-}
-body.settings-page .card-hint { color: #27302a99; font-size: 15px; }
-body.settings-page .u-field > span:first-child { color: #27302a99; font-size: 14px; letter-spacing: .04em; }
-body.settings-page .u-side select,
-body.settings-page .u-side input[type="text"],
-body.settings-page .u-side input[type="url"],
-body.settings-page .u-side input[type="number"],
-body.settings-page .u-side input[type="time"],
-body.settings-page .u-side input[type="datetime-local"],
-body.settings-page .u-side input:not([type]),
-body.settings-page .u-side textarea,
-body.settings-page .u-side input[type="password"] { background: #f7f8f4; border: 1px solid #27302a26; border-radius: 0; color: #27302a; }

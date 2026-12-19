@@ -6,6 +6,7 @@
 :root {
   --hs-accent: #8fe3a4;
   --hs-accent-ink: #07120b;
+  --hs-accent-text: var(--hs-accent); /* the accent as text on the page: a light template darkens it */
   --hs-bg: color-mix(in srgb, var(--hs-accent) 3%, #030605);
   --hs-panel: color-mix(in srgb, var(--hs-accent) 6%, #050d0a);
   --hs-panel-2: color-mix(in srgb, var(--hs-accent) 7%, #050e0b);
@@ -37,7 +38,7 @@ html { background: var(--hs-bg); -webkit-text-size-adjust: 100%; }
 html, body { margin: 0; }
 body.hs-page { min-height: 100dvh; background: var(--hs-bg); color: var(--hs-text); font: 500 17px/1.45 var(--hs-font); -webkit-font-smoothing: antialiased; }
 h1, h2, h3 { margin: 0; font-weight: 700; line-height: 1.15; }
-a { color: var(--hs-accent); }
+a { color: var(--hs-accent-text); }
 button, input, select, textarea { font: inherit; color: inherit; }
 .hs-page :focus-visible { outline: 3px solid var(--hs-accent); outline-offset: 2px; }
 .u-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -85,7 +86,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hs-check, .hs-page li label { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
 .hs-check { margin: 0 0 6px; }
 .hs-fold { margin: 0 0 14px; }
-.hs-fold > summary { display: flex; align-items: center; min-height: 44px; color: var(--hs-accent); font-weight: 700; cursor: pointer; list-style: none; }
+.hs-fold > summary { display: flex; align-items: center; min-height: 44px; color: var(--hs-accent-text); font-weight: 700; cursor: pointer; list-style: none; }
 .hs-fold > summary::-webkit-details-marker { display: none; }
 .hs-fold > summary::before { content: "›"; display: inline-block; width: 1em; transition: transform .2s; }
 .hs-fold[open] > summary::before { transform: rotate(90deg); }
@@ -97,7 +98,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--hs-line);
 }
 .hs-brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; color: var(--hs-text); text-decoration: none; white-space: nowrap; }
-.hs-brand b { color: var(--hs-accent); font-size: 23px; font-weight: 700; letter-spacing: .01em; }
+.hs-brand b { color: var(--hs-accent-text); font-size: 23px; font-weight: 700; letter-spacing: .01em; }
 .hs-brand span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hs-muted); font-size: 17px; }
 .hs-head-actions { display: flex; flex: none; gap: 8px; }
 .hs-count {
@@ -144,7 +145,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border: 0; border-radius: 10px; background: transparent; color: var(--hs-text); font: 600 16px var(--hs-font); text-align: left; cursor: pointer;
 }
 .hs-menu button:hover { background: var(--hs-panel-2); }
-.hs-menu [aria-pressed="true"]::after { content: "✓"; color: var(--hs-accent); }
+.hs-menu [aria-pressed="true"]::after { content: "✓"; color: var(--hs-accent-text); }
 .hs-import { position: absolute; top: 64px; left: 12px; right: 12px; z-index: 8; max-height: calc(100% - 140px); overflow: auto; padding: 12px 14px; border-radius: 14px; }
 .hs-import p { margin: 0 0 8px; }
 .hs-issues { margin: 0 0 8px; padding: 0; list-style: none; font-size: 15px; }
@@ -170,7 +171,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .chat-line small:empty { display: none; }
 .chat-line.error small { color: var(--hs-err); opacity: 1; }
 .hs-card { margin: 8px 0 2px; padding: 6px 12px; border: 1px solid var(--hs-line); border-radius: 12px; background: var(--hs-panel); font-size: 15px; white-space: normal; }
-.hs-card b { color: var(--hs-accent); }
+.hs-card b { color: var(--hs-accent-text); }
 #messages:not(:empty) + .hs-empty { display: none; }
 .hs-compose { display: flex; flex: none; align-items: center; gap: 8px; margin: 0; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--hs-line); }
 .hs-round { display: inline-grid; place-items: center; width: 48px; height: 48px; flex: none; padding: 0; border: 1px solid var(--hs-line-2); border-radius: 999px; background: var(--hs-panel-2); color: var(--hs-text); cursor: pointer; }
@@ -212,7 +213,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hs-reminders { display: grid; gap: 10px; margin: 0 0 20px; padding: 0; list-style: none; }
 .hs-reminders li { padding: 12px 14px; border: 1px solid var(--hs-line); border-radius: 14px; background: var(--hs-panel-2); }
 .hs-r-text { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.hs-r-due { margin: 2px 0 0; color: var(--hs-accent); font-weight: 700; }
+.hs-r-due { margin: 2px 0 0; color: var(--hs-accent-text); font-weight: 700; }
 .hs-reminders .hs-row { margin-top: 10px; }
 .hs-reminder-form { display: grid; padding-top: 16px; border-top: 1px solid var(--hs-line); }
 .hs-reminder-form > .hs-btn { justify-self: start; }
@@ -244,7 +245,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hs-snav ul { position: sticky; top: 16px; display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .hs-snav a { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px; border-radius: 12px; color: var(--hs-text); font-weight: 600; text-decoration: none; }
 .hs-snav a:hover { background: var(--hs-panel); }
-.hs-snav a[aria-current] { background: var(--hs-panel-2); color: var(--hs-accent); }
+.hs-snav a[aria-current] { background: var(--hs-panel-2); color: var(--hs-accent-text); }
 .hs-section { display: none; }
 .hs-section:target, .hs-panes:not(:has(.hs-section:target)) > #general { display: block; }
 .hs-section > h2 { margin: 6px 0 16px; font-size: 28px; }
