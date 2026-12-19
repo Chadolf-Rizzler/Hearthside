@@ -30,16 +30,21 @@
 .hs-scene { border-radius: 0; }
 .hs-talk { border-width: 0 0 0 1px; border-radius: 0; background: none; }
 .hs-compose { border-top-color: transparent; }
-#chat-input { border-width: 0 0 1px; border-radius: 0; background: none; font-size: 19px; }
+#chat-input { border-width: 0 0 1px; border-radius: 0; background: none; font-size: 19px; text-align: center; }
 .hs-round { background: none; }
-.chat-line { border-radius: 4px; font-size: 18px; line-height: 1.5; }
-.chat-line.her { background: none; padding-left: 0; }
+.chat-line { border-radius: 4px; line-height: 1.5; }
+.chat-line, .chat-line.her, .chat-line.you { max-width: 100%; align-self: stretch; padding: 0; background: none; color: var(--hs-text); font-size: 17px; }
+.chat-line.you { color: var(--hs-muted); font-style: italic; }
+#messages { gap: 18px; }
+.hs-scene-note { font-size: 30px; color: var(--hs-text); }
 #subtitle { font-size: 22px; font-style: italic; }
 .hs-group { border-width: 0 0 1px; border-radius: 0; background: none; padding-left: 0; padding-right: 0; }
 .hs-sheet { border-radius: 0; }
 .hs-snav a { border-radius: 0; }
 .hs-snav a[aria-current] { background: none; box-shadow: inset 2px 0 0 var(--hs-accent-text); }
-.hs-section > h2, .hs-snav h1, .hs-doc > h1 { font-weight: 500; font-size: 36px; }
+.hs-section > h2, .hs-snav h1, .hs-doc > h1 { font-weight: 500; font-size: 44px; }
+.hs-panes { max-width: 720px; }
+.hs-group > h3 { font-weight: 500; font-size: 26px; }
 @media (max-width: 899px) {
   .hs-talk { border-width: 1px 0 0; }
   .hs-snav a[aria-current] { box-shadow: none; }

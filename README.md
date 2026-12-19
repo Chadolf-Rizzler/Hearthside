@@ -107,7 +107,7 @@ uv run --no-sync python -m content.check_languages   # traductions complètes
 uv run --no-sync python -m content.check_voice       # pack de voix
 ```
 
-Pour les avatars Live2D, le Cubism Core n'est pas fourni : placez-le dans `data/vendor/`.
+Le Cubism Core de Live2D est fourni dans `web/vendor/live2d/` (code redistribuable selon la licence de Live2D).
 
 ## Organisation du code
 

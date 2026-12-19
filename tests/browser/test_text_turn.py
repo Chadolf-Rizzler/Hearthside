@@ -36,6 +36,7 @@ def test_the_conversation_survives_a_reload_and_can_be_cleared(app, watched):
 
 def test_her_bubbles_sit_left_and_yours_right(app, watched):
     w = watched(viewport={"width": 1440, "height": 900})
+    w.context.add_init_script("localStorage.setItem('hearthside-template', 'game')")  # Console draws a log, not bubbles
     w.page.goto(app.url + "/", wait_until="networkidle")
     ask(w.page, "Hello")
     w.page.wait_for_function("(r) => document.getElementById('messages').innerText.includes(r)", arg=REPLY, timeout=15000)

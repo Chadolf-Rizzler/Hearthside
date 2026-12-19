@@ -1,3 +1,48 @@
-/* Hearthside — "Console" template: the look the app ships with. app.css already draws it (dark, Rajdhani, rounded,
-   every tone mixed from --hs-accent); this file only keeps the template system's default stylesheet in place. */
-:root { --hs-radius: 20px; }
+/* Hearthside — "Console" template: a terminal. Every word in the accent colour on near-black, one monospace font,
+   square corners, a scanline scene, the conversation as a log ("> you: …"). Every tone is mixed from --hs-accent. */
+:root {
+  --c-void: #0a0908;
+  --hs-bg: color-mix(in srgb, var(--hs-accent) 4%, var(--c-void));
+  --hs-panel: color-mix(in srgb, var(--hs-accent) 7%, var(--c-void));
+  --hs-panel-2: color-mix(in srgb, var(--hs-accent) 14%, var(--c-void));
+  --hs-bubble: transparent;
+  --hs-text: var(--hs-accent);
+  --hs-muted: color-mix(in srgb, var(--hs-accent) 80%, var(--c-void));
+  --hs-line: color-mix(in srgb, var(--hs-accent) 30%, transparent);
+  --hs-line-2: color-mix(in srgb, var(--hs-accent) 55%, transparent);
+  --hs-field: var(--hs-panel-2);
+  --hs-glass: color-mix(in srgb, var(--hs-accent) 5%, var(--c-void));
+  --hs-scene: repeating-linear-gradient(var(--hs-bg) 0 3px, color-mix(in srgb, var(--hs-accent) 7%, var(--hs-bg)) 3px 4px);
+  --hs-caption-bg: var(--c-void);
+  --hs-caption-text: var(--hs-accent);
+  --hs-font: "JetBrains Mono", Consolas, monospace;
+  --hs-font-say: "JetBrains Mono", Consolas, monospace;
+  --hs-radius: 0;
+  --hs-radius-s: 0;
+}
+.hs-page { font-size: 15px; font-weight: 400; }
+.hs-page *, .hs-page *::before, .hs-page *::after { border-radius: 0 !important; }
+.hs-brand b { letter-spacing: .04em; text-transform: uppercase; }
+.hs-brand b::before { content: "$ "; opacity: .6; }
+
+/* her page: one-pixel accent frames, the conversation as a log */
+.hs-scene, .hs-talk, .hs-float-bubble, #subtitle, .hs-voice, .hs-menu, .hs-import { border: 1px solid var(--hs-accent); }
+.chat-line, .chat-line.you, .chat-line.her { max-width: 100%; align-self: stretch; padding: 0; background: none; color: var(--hs-accent); }
+.chat-line .u-sr { position: static; width: auto; height: auto; overflow: visible; clip: auto; margin-right: .6em; font-weight: 700; }
+.chat-line::before { content: "> "; opacity: .6; }
+.chat-line.you { opacity: .75; }
+.hs-compose { border-top-color: var(--hs-accent); }
+#chat-input { border-width: 0 0 1px; background: none; }
+#chat-input::placeholder { color: var(--hs-muted); }
+.hs-btn.hs-primary, .hs-round.hs-primary, #chat-send { background: var(--hs-accent); color: var(--hs-accent-ink); }
+
+/* settings: a two-column sheet, the title on the left of each block */
+.hs-group { border-width: 1px 0 0; border-color: var(--hs-accent); background: none; padding-left: 0; padding-right: 0; }
+.hs-section > h2, .hs-snav h1, .hs-doc > h1 { text-transform: uppercase; letter-spacing: .06em; font-size: 22px; }
+.hs-snav a[aria-current] { justify-content: flex-start; gap: 0; background: var(--hs-accent); color: var(--hs-accent-ink); }
+.hs-snav a[aria-current]::before { content: "> "; }
+@media (min-width: 900px) {
+  .hs-group:has(> h3) { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 0 24px; }
+  .hs-group:has(> h3) > * { grid-column: 2; }
+  .hs-group:has(> h3) > h3 { grid-column: 1; grid-row: 1 / span 20; }
+}

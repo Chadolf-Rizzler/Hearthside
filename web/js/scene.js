@@ -1,7 +1,7 @@
 // The avatar scene. Each model type has a driver behind one interface:
 //   driver = { place(view), resize(), emotion(id, avatar), mouth(0..1), destroy() }
 // The scene owns everything around it: position, zoom, lock, bubbles, subtitles, import.
-// Nothing here gates the conversation: a missing library, runtime or model only leaves the scene empty.
+// Nothing here gates the conversation: a missing library or model only leaves the scene empty.
 // Loaded after app.js, whose $ and t it uses; app.js reaches it through window.Scene.
 window.Scene = (() => {
   const prefs = Object.assign({ bubbles: true, subtitles: true },
@@ -28,7 +28,7 @@ window.Scene = (() => {
   }
 
   async function live2d(canvas, a) {
-    await loadScript("/api/live2d/core"); // the user's own copy: Cubism Core is not ours to ship
+    await loadScript("/static/vendor/live2d/live2dcubismcore-25ae938.min.js"); // Live2D's "Redistributable Code"; the name carries its sha256 (sw.js caches vendor files for good)
     await loadScript("/static/vendor/live2d/pixi-6.5.10.min.js");
     await loadScript("/static/vendor/live2d/pixi-live2d-display-0.4.0-cubism4.min.js");
     const { Live2DModel, MotionPriority } = PIXI.live2d;
@@ -99,7 +99,6 @@ window.Scene = (() => {
     state.view = Object.assign({ x: 0, y: 0, zoom: 1, locked: false }, JSON.parse(localStorage.getItem(viewKey(a.id)) || "{}"));
     $("scene-lock")?.setAttribute("aria-pressed", String(state.view.locked));
     if (!a.model) { note("scene.no_avatar"); return; }
-    if (!a.runtime) { note("scene.no_runtime"); return; }
     if (!DRIVERS[a.type]) { note("scene.unsupported"); return; }
     note("scene.loading");
     try {
@@ -179,7 +178,7 @@ window.Scene = (() => {
     if (state.driver && state.avatar) state.driver.emotion(id, state.avatar);
   }
 
-  // --- import: a dropped model folder, zip, runtime file or background image ---
+  // --- import: a dropped model folder, zip or background image ---
   const CRC = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc32 = (bytes) => { let c = ~0; for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return ~c >>> 0; };
 
@@ -257,12 +256,6 @@ window.Scene = (() => {
     if (!file) return;
     const lower = file.name.toLowerCase();
     if (lower.endsWith(".zip") || lower.endsWith(".vrm")) return upload(file, file.name);
-    if (lower.endsWith(".js")) {
-      const r = await fetch("/api/live2d/core", { method: "PUT", body: file });
-      status(t(r.ok ? "scene.core_saved" : "scene.core_refused"));
-      if (r.ok) refresh();
-      return;
-    }
     if (file.type.startsWith("image/")) {
       const r = await fetch(`/api/background?${new URLSearchParams({ name: file.name })}`, { method: "PUT", body: file });
       status(t(r.ok ? "scene.background_saved" : "scene.background_refused"));

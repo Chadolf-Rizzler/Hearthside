@@ -53,7 +53,7 @@ def resolve(names: list[str], manual: dict[str, str], emotions: EmotionSet,
     return out
 
 
-def describe(content: Content, avatar_id: str, core_ready: bool) -> dict:
+def describe(content: Content, avatar_id: str) -> dict:
     """What the page needs to draw an avatar. An unknown or invalid id gives the fallback ("No avatar")."""
     if avatar_id not in content.items.get("avatars", {}):
         avatar_id = "default"
@@ -66,7 +66,6 @@ def describe(content: Content, avatar_id: str, core_ready: bool) -> dict:
     return {
         "id": avatar_id, "name": avatar.name, "type": avatar.type,
         "model": f"/api/avatars/{avatar_id}/files/{avatar.model}?v={model.stat().st_mtime_ns}" if model else "",
-        "runtime": avatar.type != "live2d" or core_ready,
         "expressions": info.expressions, "motions": info.motions, "labels": info.labels,
         "idle": info.idle, "lipsync": info.lipsync,
         "manual": {"expressions": avatar.expressions, "motions": avatar.motions},

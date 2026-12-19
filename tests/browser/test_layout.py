@@ -59,5 +59,8 @@ def test_older_settings_are_read_without_the_removed_fields(tmp_path):
         assert json.loads((server.data / "settings.json").read_text())["telegram"]["daily_cap"] == 7
         assert httpx.get(server.url + "/api/relationship").status_code in (404, 405)
         assert httpx.get(server.url + "/api/style").status_code in (404, 405)
+        # Live2D's runtime ships with the app: nobody has to drop it in any more
+        assert httpx.get(server.url + "/static/vendor/live2d/live2dcubismcore-25ae938.min.js").status_code == 200
+        assert httpx.get(server.url + "/api/live2d/core").status_code in (404, 405)
     finally:
         server.stop()

@@ -32,7 +32,7 @@ def test_the_language_setting_translates_the_pages(app, watched):
         w.page.select_option("#speech_language", "fr")
     w.page.wait_for_load_state("networkidle")
     assert w.page.get_attribute("html", "lang") == "fr"
-    assert w.page.inner_text("#settings-title") == "Réglages"
+    assert w.page.text_content("#settings-title") == "Réglages"  # the text, whatever case the template draws
     w.page.goto(app.url + "/", wait_until="networkidle")
     assert w.page.get_attribute("#chat-input", "placeholder") == "Écris-lui…"
     nodes = w.page.locator("[data-i18n]")
@@ -42,8 +42,8 @@ def test_the_language_setting_translates_the_pages(app, watched):
     assert w.problems == []
 
 
-@pytest.mark.parametrize("section", ["general", "modeles", "voix", "avatar", "rappels", "documents", "outils",
-                                     "telegram", "apparence"])
+@pytest.mark.parametrize("section", ["general", "modeles", "voix", "avatar", "documents", "outils", "telegram",
+                                     "apparence"])
 def test_each_settings_section_opens_from_its_address(app, watched, section):
     w = watched(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     w.page.goto(f"{app.url}/settings#{section}", wait_until="networkidle")

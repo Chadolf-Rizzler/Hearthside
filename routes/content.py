@@ -1,4 +1,4 @@
-"""Content: diagnostics, reload, translations, the scene's background, avatars, the Live2D runtime, packs."""
+"""Content: diagnostics, reload, translations, the scene's background, avatars, packs."""
 
 import asyncio
 from collections.abc import Callable
@@ -18,15 +18,13 @@ from core.settings import SettingsStore
 
 from routes import invalid
 
-MAX_CORE = 4 * 1024 * 1024  # Live2D Cubism Core is about 200 KB
-
 
 class MappingIn(Strict):
     expressions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
     motions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
 
 
-def routes(content: Content, settings: SettingsStore, core: Path, data_dir: Path,
+def routes(content: Content, settings: SettingsStore, data_dir: Path,
            scene_changed: Callable[[], None]) -> APIRouter:
     api = APIRouter()
 
@@ -94,12 +92,12 @@ def routes(content: Content, settings: SettingsStore, core: Path, data_dir: Path
 
     @api.get("/api/avatar")
     def active_avatar():
-        return describe(content, settings.value.avatar, core.is_file())
+        return describe(content, settings.value.avatar)
 
     @api.get("/api/avatars/{avatar_id}")
     def avatar_info(avatar_id: str):
         """Any avatar, active or not: the import preview and the mapping editor use it."""
-        return describe(content, avatar_id, core.is_file())
+        return describe(content, avatar_id)
 
     @api.get("/api/avatars/{avatar_id}/files/{rel:path}")
     def avatar_file(avatar_id: str, rel: str):
@@ -141,28 +139,7 @@ def routes(content: Content, settings: SettingsStore, core: Path, data_dir: Path
         except OSError:
             return JSONResponse({"error": "cannot save the avatar"}, status_code=500)
         scene_changed()
-        return describe(content, avatar_id, core.is_file())
-
-    @api.get("/api/live2d/core")
-    def live2d_core():
-        """Live2D Cubism Core is not ours to ship: the user drops their own copy, kept in data/vendor/."""
-        return FileResponse(core, media_type="text/javascript") if core.is_file() else Response(status_code=404)
-
-    @api.put("/api/live2d/core")
-    async def live2d_core_put(request: Request):
-        body = bytearray()
-        async for chunk in request.stream():
-            body += chunk
-            if len(body) > MAX_CORE:
-                return JSONResponse({"error": "too large"}, status_code=413)
-        if b"Live2DCubismCore" not in body:
-            return JSONResponse({"error": "not live2dcubismcore.min.js"}, status_code=422)
-        try:
-            atomic_write(core, bytes(body))
-        except OSError:
-            return JSONResponse({"error": "cannot save the file"}, status_code=500)
-        scene_changed()
-        return {"saved": True}
+        return describe(content, avatar_id)
 
     @api.get("/api/packs/items")
     def pack_items():

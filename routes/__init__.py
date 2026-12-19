@@ -37,7 +37,6 @@ def create_app(
     settings = SettingsStore(Path(data_dir) / "settings.json")
     http = http or httpx.AsyncClient()
     chat = Chat(content, settings, http, Path(data_dir))
-    core = Path(data_dir) / "vendor" / "live2dcubismcore.min.js"
     scene_changed = lambda: chat.reminders.broadcast({"type": "avatar"})  # noqa: E731  the page redraws
 
     @asynccontextmanager
@@ -93,7 +92,7 @@ def create_app(
         documents as documents_routes, pages, reminders as reminders_routes, settings as settings_routes, \
         tools as tools_routes, voice as voice_routes
 
-    app.include_router(content_routes.routes(content, settings, core, Path(data_dir), scene_changed))
+    app.include_router(content_routes.routes(content, settings, Path(data_dir), scene_changed))
     app.include_router(chat_routes.routes(chat, content))
     app.include_router(voice_routes.routes(chat, content, settings, http))
     app.include_router(reminders_routes.routes(chat))
