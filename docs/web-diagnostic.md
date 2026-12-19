@@ -22,8 +22,8 @@ remarque pas ou qu'on ne pense pas à cliquer.
 
 Installer la legacy aurait écrit `envs/` dans HearthsideIA, ce qui était exclu. Mais **le `./hearthside.sh check` a
 quand même écrit 14 fichiers dans ../HearthsideIA** : 13 caches `__pycache__/*.cpython-314.pyc` et
-`data/logs/preflight.json`. Tous sont ignorés par git, et rien d'autre n'a changé. Je ne les ai pas supprimés sans
-votre accord (`preflight.json` existait peut-être avant, et son ancien contenu est perdu).
+`data/logs/preflight.json`. Tous sont ignorés par git, et rien d'autre n'a changé. Ils ont été supprimés
+ensuite, à votre demande.
 
 Pages relevées : actuelle `/`, `/welcome`, `/settings`, `/offline`, `/errors`. Legacy `/`, `/settings`,
 `/ui/offline.html`. La legacy n'a ni `/welcome` (l'accueil s'y fait dans un panneau de la page principale) ni page
@@ -35,10 +35,9 @@ d'erreurs.
 
 - **Reproduction** (`upgrade.py`) : servir un ancien commit, l'ouvrir dans un profil persistant, servir HEAD sur le
   même port, recharger et naviguer sans cliquer le bandeau.
-  - Depuis `9487aab` : la page reste celle de 9487aab (`/static/css/style.css`, ancienne mise en page), cf.
-    `avant/upgrade_from_9487aab.png`.
+  - Depuis `9487aab` : la page reste celle de 9487aab (`/static/css/style.css`, ancienne mise en page).
   - Depuis `b6ffb91` (avant le déplacement des fichiers dans `web/`) : la page reste celle d'avant le restyle,
-    nue, presque sans CSS, cf. `avant/upgrade_from_b6ffb91.png`.
+    nue, presque sans CSS.
   - Dans les deux cas : `waiting: true`, bandeau visible, **et cela autant de rechargements qu'on veut**.
     L'interface actuelle n'apparaît qu'après un clic sur « Update now ».
 - **Cause** (`web/js/sw.js`) :
@@ -57,7 +56,7 @@ d'erreurs.
 ### P2 — Hors connexion ou serveur arrêté : clés de traduction brutes et promesse non rattrapée (moyen)
 
 - Dans une page déjà ouverte, quand le serveur ne répond plus, l'en-tête affiche `STATUS.UNREACHABLE` au lieu de
-  « Server unreachable » (`avant/current_offline_raw_keys.png`).
+  « Server unreachable ».
   - **Cause** : les traductions viennent de `/api/i18n/{lang}`, que le service worker ne met jamais en cache
     (règle « `/api/*` jamais en cache »). Sans traduction, `t()` renvoie la clé.
 - La console montre `pageerror: Failed to fetch`.
@@ -70,16 +69,14 @@ d'erreurs.
 ### P3 — Défauts visuels (faible)
 
 1. **Note de la scène par-dessus le modèle** : « Some parts of this model are missing… (3) » s'affiche au centre,
-   sur l'avatar (`avant/current_live2d.png`). Dans la legacy, ce texte n'apparaît que quand il n'y a pas d'avatar.
-2. **Cadrage VRM** : la tête est coupée en haut et passe sous les pastilles d'état et la barre d'outils
-   (`avant/current_vrm.png`).
+   sur l'avatar. Dans la legacy, ce texte n'apparaît que quand il n'y a pas d'avatar.
+2. **Cadrage VRM** : la tête est coupée en haut et passe sous les pastilles d'état et la barre d'outils.
 3. **Mobile (390 px)** : la barre d'outils de la scène recouvre le badge de relation, et la pastille d'état de
-   l'en-tête est tronquée (`avant/current_mobile.png` contre `legacy_mobile.png`).
+   l'en-tête est tronquée.
 4. **Templates Game et Zen** : le bouton du template choisi garde le vert de Console, et les champs numériques
-   (« Time limit ») ont un fond différent des autres champs (`avant/current_settings_game.png`,
-   `current_settings_zen.png`).
-5. **Langue de l'interface** : changer la langue dans les réglages ne retraduit pas la page en cours
-   (`current_settings_fr_live.png`). La page suivante est bien en français.
+   (« Time limit ») ont un fond différent des autres champs.
+5. **Langue de l'interface** : changer la langue dans les réglages ne retraduit pas la page en cours.
+   La page suivante est bien en français.
 6. **`/favicon.ico` en 404** dans le vrai journal (3 fois) : les pages déclarent `apple-touch-icon`, mais pas
    `<link rel="icon">`.
 
