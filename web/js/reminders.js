@@ -142,13 +142,14 @@ async function setupApp() {
   if (!("serviceWorker" in navigator)) return; // not a secure context (plain http on a network): a plain page
   let reg;
   try { reg = await navigator.serviceWorker.register("/sw.js"); } catch { return; }
-  // A new version installs in the background and waits: it only applies when the person says so.
-  const offer = () => { if (reg.waiting && navigator.serviceWorker.controller && $("update")) $("update").hidden = false; };
-  offer();
-  reg.addEventListener("updatefound", () => reg.installing?.addEventListener("statechange", offer));
-  let accepted = false;
-  $("update-apply")?.addEventListener("click", () => { accepted = true; reg.waiting?.postMessage("apply-update"); });
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (accepted) location.reload(); });
+  // A new version takes over at once (sw.js); a page already open runs the old scripts until it reloads.
+  // shortcut: a takeover in the first seconds was started by this very load, which came from the network, so the page
+  // is current; a worker that installs slower than that shows the offer once for nothing.
+  const before = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (before && performance.now() > 10000 && $("update")) $("update").hidden = false;
+  });
+  $("update-apply")?.addEventListener("click", () => location.reload());
   document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
 }
 
