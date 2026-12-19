@@ -4,7 +4,7 @@ Un compagnon vocal local : un avatar animé (Live2D ou VRM), une mémoire à lon
 
 ## Principe : moteur et contenu
 
-Le moteur fournit la conversation, la mémoire, la voix, l'avatar et les outils. Tout ce qui fait l'identité du compagnon (langues, émotions, avatar, style de l'interface, voix, personnalité, niveaux de relation) se trouve dans des fichiers JSON/texte modifiables dans `user-content/`, et peut être regroupé en « packs » à partager.
+Le moteur fournit la conversation, la mémoire, la voix, l'avatar et les outils. Tout ce qui fait l'identité du compagnon (langues, émotions, avatar, voix, personnalité) se trouve dans des fichiers JSON/texte modifiables dans `user-content/`, et peut être regroupé en « packs » à partager.
 
 Un contenu invalide ou absent est remplacé par celui de `defaults/`, sans jamais faire planter l'application. Les fonctions optionnelles sont isolées : si l'une manque, les autres continuent de marcher.
 
@@ -46,6 +46,15 @@ L'installateur installe uv s'il manque (après confirmation), puis l'environneme
 Serveur de voix (fish-speech 1.5) selon le système :
 
 - **Linux, Windows (x64)** : sur la carte NVIDIA si elle est trouvée, sinon sur le processeur ;
+
+L'installateur s'adapte à la mémoire de la carte NVIDIA :
+
+| Mémoire graphique | Serveur de voix | Reconnaissance vocale |
+|---|---|---|
+| 8 Go ou plus | carte | faster-whisper medium sur la carte |
+| 4 à 7 Go | carte | faster-whisper medium sur le processeur (int8) |
+| moins de 4 Go, aucune carte, `--cpu` | processeur | faster-whisper small sur le processeur |
+
 - **macOS (Apple Silicon)** : sur la puce graphique (`mps`) si elle est disponible, sinon sur le processeur. Il faut d'abord `brew install portaudio` ;
 - **Mac Intel, Windows ARM** : non disponible (torch 2.4.1 n'existe pas pour ces machines). Le reste de Hearthside marche.
 
@@ -89,7 +98,7 @@ Par exemple : `HEARTHSIDE_PORT=9000 ./hearthside.sh` (Windows : `set HEARTHSIDE_
 
 ## Contenu
 
-Au premier lancement, `defaults/` est copié dans `user-content/`. Chaque élément a son dossier `user-content/<catégorie>/<id>/` : `avatars`, `emotions`, `personalities`, `relationships`, `styles`, `voices`. Les fichiers sont validés au chargement et les erreurs nomment le fichier et le champ. Les langues ne sont pas du contenu utilisateur : elles sont lues dans `defaults/languages/`.
+Au premier lancement, `defaults/` est copié dans `user-content/`. Chaque élément a son dossier `user-content/<catégorie>/<id>/` : `avatars`, `emotions`, `personalities`, `voices`. Les fichiers sont validés au chargement et les erreurs nomment le fichier et le champ. Les langues ne sont pas du contenu utilisateur : elles sont lues dans `defaults/languages/`.
 
 Vérifications, pour qui crée du contenu :
 
@@ -113,15 +122,3 @@ Pour les avatars Live2D, le Cubism Core n'est pas fourni : placez-le dans `data/
 | `setup/` | installateur et lanceur |
 | `web/` | les pages, scripts, styles et bibliothèques du navigateur |
 | `defaults/` | le contenu par défaut |
-
-## Sécurité et limites assumées
-
-Hearthside n'écoute que sur `127.0.0.1` et `::1`. Les requêtes qui modifient l'état sont vérifiées contre les origines tierces, les secrets n'apparaissent ni dans les journaux ni dans les réponses, et les fichiers de données sont écrits de façon atomique.
-
-Limites voulues :
-
-- pas d'authentification ni de chiffrement intégrés ;
-- pas d'approbation humaine avant l'appel d'un outil ;
-- l'agent Hermes externe reçoit ses permissions automatiquement ;
-- Telegram et les notifications push passent par des serveurs tiers ;
-- l'accès à distance fait confiance à tout le réseau privé.

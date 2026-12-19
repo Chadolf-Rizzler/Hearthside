@@ -6,6 +6,9 @@
   --cpu    no graphics card: CPU builds of torch, recognition and speech on the processor
   --only   a partial install: some components only (default: all)
 
+Sized to the NVIDIA card's memory: 8 GB or more, all on the card (faster-whisper medium); 4 GB, the speech
+server on the card and faster-whisper medium on the processor (int8); less or none, all on the processor (small).
+
 Components: core (the app's environment), voice (speech recognition: faster-whisper and its model),
 tts (the speech server: fish-speech 1.5 and its weights), push (phone notifications).
 
@@ -32,11 +35,20 @@ from core.atomic import atomic_write
 HF = "https://huggingface.co/{repo}/resolve/{revision}/{name}"
 # Pinned: a file is accepted only if its sha256 matches.
 MODELS = {
-    "whisper": {
+    "whisper-small": {
         "repo": "Systran/faster-whisper-small", "revision": "536b0662742c02347bc0e980a01041f333bce120",
         "files": {
             "config.json": (2370, "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"),
             "model.bin": (483546902, "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"),
+            "tokenizer.json": (2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+            "vocabulary.txt": (459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+        },
+    },
+    "whisper-medium": {
+        "repo": "Systran/faster-whisper-medium", "revision": "08e178d48790749d25932bbc082711ddcfdfbc4f",
+        "files": {
+            "config.json": (2257, "3622a2ddc41ec0e0fd4e68c13c6830f03b90c38d89aaad184de02c8c642cf807"),
+            "model.bin": (1527906378, "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae"),
             "tokenizer.json": (2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
             "vocabulary.txt": (459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
         },
@@ -188,12 +200,29 @@ def has_module(name: str, python: str = sys.executable) -> bool:
     return run([python, "-c", f"import {name}"], capture_output=True).returncode == 0
 
 
-def gpu() -> str:
-    """The NVIDIA card's name, or "" (torch's CUDA builds need one)."""
+def gpu() -> tuple[str, int]:
+    """The NVIDIA card's name and memory in MiB, or ("", 0) (torch's CUDA builds need one)."""
     if not shutil.which("nvidia-smi"):
-        return ""
-    r = capture(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"])
-    return r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else ""
+        return "", 0
+    r = capture(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
+    try:
+        name, mib = r.stdout.strip().splitlines()[0].rsplit(",", 1)
+        return name.strip(), int(mib)
+    except (IndexError, ValueError):
+        return "", 0
+
+
+def plan(vram: int) -> tuple[str, str, bool]:
+    """Graphics memory in MiB (0: none) -> (whisper model, its device, speech server on the processor).
+
+    >>> plan(0), plan(2048), plan(4096), plan(8192)
+    (('whisper-small', 'cpu', True), ('whisper-small', 'cpu', True), ('whisper-medium', 'cpu', False), ('whisper-medium', 'cuda', False))
+    """
+    if vram < 3500:  # fish-speech in half precision needs about 3 GB
+        return "whisper-small", "cpu", True
+    if vram < 7000:  # the card is the speech server's: recognition on the processor (int8)
+        return "whisper-medium", "cpu", False
+    return "whisper-medium", "cuda", False  # room for both (nvidia-smi says 7800-8192 for an 8 GB card)
 
 
 class Installer:
@@ -204,11 +233,12 @@ class Installer:
         self.components, self.check, self.cpu, self.out = components, check, cpu, out
         self.http = http or httpx.Client()
         self.ask = ask or (lambda q: yes or not sys.stdin.isatty() or input(f"{q} [Y/n] ").strip().lower() in ("", "y", "yes", "o", "oui"))
+        self.whisper, self.stt_device = "whisper-small", "cpu"  # system() sets them from the graphics card
         self.missing: list[str] = []
         self.unavailable: list[str] = []  # not for this system: reported, never a failure
 
     def models_dir(self, key: str) -> Path:
-        return self.data_dir / "models" / "faster-whisper-small" if key == "whisper" else \
+        return self.data_dir / "models" / f"faster-{key}" if key.startswith("whisper") else \
             self.fish_dir / "checkpoints" / "fish-speech-1.5"
 
     def note(self, ok: bool, what: str) -> bool:
@@ -223,11 +253,15 @@ class Installer:
         if MAC:
             self.out("  ok Mac: torch from PyPI, on the Apple graphics (mps) when it is available")
         else:
-            card = gpu()
-            self.out(f"  {'ok' if card else '--'} graphics card: {card or 'none found (use --cpu)'}")
-            if not card and not self.cpu and "tts" in self.components:
-                self.out("     no NVIDIA card: the speech server will run on the processor (as with --cpu)")
+            card, vram = gpu()
+            self.out(f"  ok graphics card: {card} ({vram / 1024:.0f} GB)" if card else "  -- graphics card: none found (use --cpu)")
+            self.whisper, self.stt_device, slow = plan(0 if self.cpu else vram)
+            if slow and not self.cpu and "tts" in self.components:
+                self.out(f"     {'no NVIDIA card' if not card else 'under 4 GB'}: the speech server will run on the processor "
+                         "(as with --cpu)")
                 self.cpu = True
+            self.out(f"     speech recognition: faster-{self.whisper} on the "
+                     f"{'graphics card' if self.stt_device == 'cuda' else 'processor'}")
         lacking = []
         for tool, what in (("git", "needed for the speech server"), ("pdftotext", "optional: PDF documents"),
                            ("pdftoppm", "optional: scanned PDF pages"), ("tesseract", "optional: scanned documents")):
@@ -237,7 +271,7 @@ class Installer:
                 lacking.append(tool)
         if lacking:
             self.out(f"     to install them: {install_hint(lacking)}")
-        need = sum(self._left(k) for k, c in (("whisper", "voice"), ("fish", "tts")) if c in self.components)
+        need = sum(self._left(k) for k, c in ((self.whisper, "voice"), ("fish", "tts")) if c in self.components)
         free = shutil.disk_usage(self.data_dir if self.data_dir.exists() else self.project).free
         self.out(f"  {'ok' if free > need * 1.2 else '--'} disk: {free / 1e9:.1f} GB free, about {need / 1e9:.1f} GB to download")
 
@@ -291,9 +325,9 @@ class Installer:
         return complete
 
     def voice(self) -> None:
-        self.out("[3] Speech recognition (faster-whisper small)")
-        if self.fetch("whisper") and not self.check:
-            self.settings({"stt_model": str(self.models_dir("whisper")), "stt_device": "cpu"}, only_if_default=True)
+        self.out(f"[3] Speech recognition (faster-{self.whisper})")
+        if self.fetch(self.whisper) and not self.check:
+            self.settings({"stt_model": str(self.models_dir(self.whisper)), "stt_device": self.stt_device}, only_if_default=True)
 
     def tts(self) -> None:
         self.out("[4] Speech server (fish-speech 1.5)")
@@ -364,8 +398,10 @@ class Installer:
         store = SettingsStore(self.data_dir / "settings.json")
         default = Settings()
         if only_if_default:  # never overrides a choice the person made
+            # a model folder this installer chose earlier is not a choice: a bigger card upgrades it
+            ours = {str(self.models_dir(k)) for k in MODELS if k.startswith("whisper")}
             patch = {k: v for k, v in patch.items()
-                     if (getattr(store.value, k) == getattr(default, k)) or (k == "tts" and not store.value.tts.url)}
+                     if getattr(store.value, k) in (getattr(default, k), *ours) or (k == "tts" and not store.value.tts.url)}
         if patch:
             store.update(patch)
 
