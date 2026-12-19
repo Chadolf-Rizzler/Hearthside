@@ -180,7 +180,6 @@
     "scene.unsupported": "Ce type de modèle ne peut pas encore être affiché.",
     "scene.loading": "Chargement de l'avatar…",
     "scene.failed": "Ce modèle n'a pas pu être dessiné. Voir les problèmes de personnalisation.",
-    "scene.issues": "Il manque des éléments à ce modèle ; la scène les complète. Détails dans le panneau des avatars",
     "scene.importing": "Import en cours…",
     "scene.imported": "Importé, affiché en aperçu :",
     "scene.import_failed": "Non importé, rien n'a été modifié :",

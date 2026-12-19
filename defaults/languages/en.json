@@ -180,7 +180,6 @@
     "scene.unsupported": "This kind of model cannot be shown yet.",
     "scene.loading": "Loading the avatar…",
     "scene.failed": "This model could not be drawn. See the customization problems.",
-    "scene.issues": "Some parts of this model are missing; the scene fills them in. Details in the avatar panel",
     "scene.importing": "Importing…",
     "scene.imported": "Imported, shown as a preview:",
     "scene.import_failed": "Not imported, nothing was changed:",

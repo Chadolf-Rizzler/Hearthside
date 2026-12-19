@@ -109,7 +109,7 @@ window.Scene = (() => {
       state.driver = driver;
       driver.place(state.view);
       driver.emotion(state.emotion, a);
-      note(a.issues.length ? "scene.issues" : "", a.issues.length ? ` (${a.issues.length})` : "");
+      note(""); // nothing over her: the model's problems are counted in the header and listed on /errors
     } catch (e) {
       console.warn("avatar", e);
       if (token === state.token) note("scene.failed");
