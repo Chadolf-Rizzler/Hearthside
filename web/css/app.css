@@ -33,7 +33,9 @@
 .u-rel progress::-webkit-progress-bar { background: transparent; }
 .u-rel progress::-webkit-progress-value { background: var(--u-accent); border-radius: inherit; }
 .u-rel progress::-moz-progress-bar { background: var(--u-accent); border-radius: inherit; }
-.u-rel-next { color: var(--u-faint); white-space: nowrap; }
+/* narrow stage: the badge shrinks within its column (the toolbar sits beside it), the next level ends in … */
+.u-rel { max-width: 100%; min-width: 0; }
+.u-rel-next { color: var(--u-faint); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .u-rel-next:empty { display: none; }
 #bond-news { position: absolute; z-index: 6; top: 64px; left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 16px; font-size: 13px; }
 #bond-news:empty { display: none; }
