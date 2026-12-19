@@ -11,8 +11,6 @@ function dueText(due) {
   return `${day} ${time}`;
 }
 
-const actionButton = (text, onclick, className = "hs-btn") => Object.assign(document.createElement("button"), { type: "button", className, textContent: text, onclick });
-
 function reminderItem(r, next) {
   const li = document.createElement("li");
   const text = Object.assign(document.createElement("p"), { className: "hs-r-text", textContent: r.text }); // data: text only

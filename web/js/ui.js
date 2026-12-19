@@ -57,10 +57,9 @@ function setupTemplates() {
   const current = () => HSTemplate.all().find((c) => c.id === HSTemplate.get() && c.custom) ?? null;
   const fill = () => { name.value = current()?.name ?? ""; css.value = current()?.css ?? ""; };
   const refresh = () => { render(); fill(); };
-  const choice = (text, onclick) => Object.assign(document.createElement("button"), { type: "button", className: "hs-btn", textContent: text, onclick });
   const render = () => {
     box.replaceChildren(...HSTemplate.all().map((c) => {
-      const b = choice(c.custom ? c.name : t(c.label), () => { HSTemplate.set(c.id); refresh(); toast(t("template.saved")); });
+      const b = actionButton(c.custom ? c.name : t(c.label), () => { HSTemplate.set(c.id); refresh(); toast(t("template.saved")); });
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", String(c.id === HSTemplate.get()));
       const swatch = Object.assign(document.createElement("span"), { ariaHidden: "true", className: "hs-swatch" });
@@ -68,7 +67,7 @@ function setupTemplates() {
       b.prepend(swatch);
       if (!c.custom) return b;
       const wrap = Object.assign(document.createElement("span"), { className: "hs-row" });
-      wrap.append(b, choice(t("template.delete"), () => { HSTemplate.removeCustom(c.id); refresh(); }));
+      wrap.append(b, actionButton(t("template.delete"), () => { HSTemplate.removeCustom(c.id); refresh(); }));
       return wrap;
     }));
     saveButton.disabled = !current();

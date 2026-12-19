@@ -3,6 +3,7 @@
 let ui = {};
 const t = (key) => ui[key] ?? key;
 const $ = (id) => document.getElementById(id);
+const actionButton = (text, onclick, className = "hs-btn") => Object.assign(document.createElement("button"), { type: "button", className, textContent: text, onclick });
 
 async function getJSON(url) {
   const r = await fetch(url);
