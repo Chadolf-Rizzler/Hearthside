@@ -57,7 +57,7 @@ window.Scene = (() => {
     const place = (v) => {
       last = v;
       const { width: w, height: h } = app.renderer.screen;
-      model.scale.set(Math.min(w / size.w, h / size.h) * 0.95 * v.zoom);
+      model.scale.set(Math.min(w / size.w, h / size.h) * 0.85 * v.zoom);
       model.position.set(w / 2 + v.x * w, h / 2 + v.y * h);
     };
     return {

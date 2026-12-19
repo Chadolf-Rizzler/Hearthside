@@ -38,7 +38,8 @@ export default async function vrm(canvas, a) {
   // Frame the whole body once; place() then moves the camera, never the model.
   const box = new THREE.Box3().setFromObject(model.scene);
   const height = box.max.y - box.min.y, center = box.getCenter(new THREE.Vector3());
-  const distance = height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / 0.95;
+  // 85 % of the stage's height, as the reference: the dock floats over its bottom.
+  const distance = height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / 0.85;
 
   const bone = (name) => model.humanoid?.getNormalizedBoneNode(name);
   const flip = model.meta?.metaVersion === "0" ? -1 : 1; // VRM 0.x normalized bones turn the other way on x and z
@@ -79,7 +80,7 @@ export default async function vrm(canvas, a) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.zoom = v.zoom;
-    const visible = height / v.zoom / 0.95; // world height on screen
+    const visible = height / v.zoom / 0.85; // world height on screen
     camera.position.set(center.x - v.x * visible * camera.aspect, center.y + v.y * visible, center.z + distance);
     camera.lookAt(center.x - v.x * visible * camera.aspect, center.y + v.y * visible, center.z);
     camera.updateProjectionMatrix();
