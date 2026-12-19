@@ -1,4 +1,4 @@
-// The page chrome: toast, the scene's ⋯ menu, the settings sections, the accent colour and the page template.
+// The page chrome: toast, the scene's ⋯ menu, the conversation's size, the settings sections, the accent colour and the page template.
 // No server calls: these choices stay in this browser.
 // Loaded after page.js (its $ and t) and before app.js, which calls setupUi() once the texts are in.
 
@@ -26,6 +26,53 @@ function setupMenu(toggle) {
   menu.parentElement.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !menu.hidden) { open(false); toggle.focus(); }
   });
+}
+
+// The handle between the scene and the conversation: drag it or use the arrow keys, Home or a double click resets it.
+// On a desk it sets the conversation's width, on a phone the scene's height; each is kept in this browser.
+function setupResize() {
+  const grip = $("talk-grip");
+  if (!grip) return;
+  const KEY = "hearthside.layout", home = $("home");
+  const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+  const wide = () => matchMedia("(min-width: 900px)").matches;
+  const size = () => (wide() ? $("talk").offsetWidth : $("scene").offsetHeight);
+  const apply = (px) => { // undefined: back to the stylesheet's size
+    const box = home.getBoundingClientRect(), w = wide();
+    const key = w ? "w" : "h", prop = w ? "--hs-talk-w" : "--hs-scene-h";
+    const min = w ? 300 : 120, max = Math.max(min, w ? box.width - 360 : box.height - 200); // room left for the other side
+    if (px === undefined) { delete saved[key]; home.style.removeProperty(prop); }
+    else home.style.setProperty(prop, `${saved[key] = Math.round(Math.min(Math.max(px, min), max))}px`);
+    const talk = $("talk").getBoundingClientRect();
+    grip.setAttribute("aria-orientation", w ? "vertical" : "horizontal");
+    grip.setAttribute("aria-valuenow", String(Math.round(100 * (w ? talk.width / box.width : talk.height / box.height))));
+  };
+  const store = () => localStorage.setItem(KEY, JSON.stringify(saved));
+  const restore = () => apply(saved[wide() ? "w" : "h"]);
+  let drag = null;
+  grip.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    drag = { x: e.clientX, y: e.clientY, size: size() };
+    grip.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (drag) apply(wide() ? drag.size - (e.clientX - drag.x) : drag.size + (e.clientY - drag.y));
+  });
+  const end = () => { if (drag) { drag = null; store(); } };
+  grip.addEventListener("pointerup", end);
+  grip.addEventListener("pointercancel", end);
+  grip.addEventListener("keydown", (e) => {
+    const grow = { ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 }[e.key]; // the conversation grows
+    if (grow) apply(size() + grow * (e.shiftKey ? 60 : 20) * (wide() ? 1 : -1));
+    else if (e.key === "Home") apply(undefined);
+    else return;
+    e.preventDefault();
+    store();
+  });
+  grip.addEventListener("dblclick", () => { apply(undefined); store(); });
+  addEventListener("resize", restore);
+  restore();
 }
 
 // Settings: one section at a time, chosen by the address (#voix); the nav marks the one shown.
@@ -95,6 +142,7 @@ function setupViewport() {
 
 function setupUi() {
   setupMenu($("scene-more"));
+  setupResize();
   setupSections();
   setupAccent();
   setupTemplates();

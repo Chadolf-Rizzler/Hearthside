@@ -8,7 +8,7 @@ from pathlib import Path
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, TypeAdapter
+from pydantic import Field, StringConstraints, TypeAdapter, model_validator
 
 from core.atomic import atomic_write, load_json
 from content.schemas import Strict
@@ -73,14 +73,15 @@ class HermesSettings(Strict):
     key: str = Field("", max_length=500)
 
 
-# Fields are only ever added: Settings is strict, so a renamed one would quarantine existing files.
+# Settings is strict: a field no longer used goes in REMOVED, so older files are read, not quarantined.
+REMOVED = ("style", "ui_language", "relationship")
+
+
 class Settings(Strict):
     personality: str = "default"
-    speech_language: str = "en"  # separate from ui_language; the model can switch it ([lang:..])
+    speech_language: str = "en"  # the one language: hers, and the page's; the model can switch it ([lang:..])
     roles: Roles = Field(default_factory=Roles)
-    style: str = "default"
     user_name: str = Field("", max_length=100)
-    ui_language: str = ""  # empty: follow the browser
     # IANA name. Empty: the system's. Checked on PUT, not here: a bad value must not quarantine the file.
     timezone: str = Field("", max_length=64)
     voice: str = "default"  # user-content/voices/<id>.json
@@ -89,12 +90,16 @@ class Settings(Strict):
     stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
     avatar: str = "default"  # user-content/avatars/<id>.json, the one on the scene
     collections: list[Collection] = Field([], max_length=100)  # reference documents
-    relationship: str = "default"  # user-content/relationships/<id>.json: the levels and their tone
     muse_frequency: Literal["normal", "rare", "off"] = "normal"  # private thoughts after a silence (muse.py)
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)  # changed through /api/telegram only
     hermes: HermesSettings = Field(default_factory=HermesSettings)  # changed through /api/hermes only
     notify_hide_text: bool = False  # notifications say "a reminder", without its text (push.py, the page)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed(cls, data):
+        return {k: v for k, v in data.items() if k not in REMOVED} if isinstance(data, dict) else data
 
 
 def _merge(base: dict, patch: dict) -> dict:

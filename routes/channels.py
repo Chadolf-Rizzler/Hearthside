@@ -9,7 +9,7 @@ from pydantic import Field
 from conversation.chat import Chat
 from content.schemas import Strict
 from channels.push import Subscription
-from core.settings import HHMM, SettingsStore
+from core.settings import SettingsStore
 from channels.telegram import TOKEN
 
 from routes import invalid
@@ -19,11 +19,7 @@ class TelegramIn(Strict):
     token: str | None = Field(None, max_length=100)  # None or empty: keep the saved one (the page never has it)
     allowed: list[Annotated[int, Field(gt=0)]] = Field([], max_length=20)
     spontaneous: bool = False
-    quiet_start: str = Field("22:00", pattern=HHMM)
-    quiet_end: str = Field("08:00", pattern=HHMM)
-    daily_cap: int = Field(3, ge=0, le=50)
-    per_minute: int = Field(10, ge=1, le=60)
-    max_length: int = Field(2000, ge=1, le=4000)
+    # the limits (quiet hours, daily cap, rate, length) are not set from the page: the saved ones are kept
 
 
 class UnsubscribeIn(Strict):
@@ -64,7 +60,8 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
     def telegram_put(t: TelegramIn):
         if t.token and not TOKEN.match(t.token.strip()):
             return invalid([{"loc": ("token",), "msg": "not a bot token (digits:letters, from @BotFather)"}])
-        value = {**t.model_dump(exclude={"token"}), "token": (t.token or "").strip() or settings.value.telegram.token}
+        saved = settings.value.telegram
+        value = {**saved.model_dump(), **t.model_dump(exclude={"token"}), "token": (t.token or "").strip() or saved.token}
         try:
             settings.update({"telegram": value})
         except OSError:

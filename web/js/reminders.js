@@ -193,16 +193,18 @@ async function setupNotifications() {
   let s;
   try { s = await getJSON("/api/settings"); } catch { return; }
   notifyHide = s.notify_hide_text;
+  const hide = $("notify-hide");
+  if (hide) {
+    hide.checked = notifyHide;
+    hide.addEventListener("change", async () => {
+      const { ok } = await sendJSON("PUT", "/api/settings", { notify_hide_text: hide.checked });
+      if (ok) notifyHide = hide.checked;
+    });
+  }
   const box = $("notify");
   if (!box || !("Notification" in window)) return;
   box.hidden = false;
   const status = $("notify-status");
-  const hide = $("notify-hide");
-  hide.checked = notifyHide;
-  hide.addEventListener("change", async () => {
-    const { ok } = await sendJSON("PUT", "/api/settings", { notify_hide_text: hide.checked });
-    if (ok) notifyHide = hide.checked;
-  });
   // With push (optional on the engine side), a reminder reaches this device even when the page is closed.
   const subscribe = async () => {
     const push = await getJSON("/api/push").catch(() => null);

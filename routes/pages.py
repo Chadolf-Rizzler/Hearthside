@@ -18,15 +18,13 @@ def routes(content: Content, settings: SettingsStore) -> APIRouter:
 
     @api.get("/manifest.webmanifest", include_in_schema=False)
     def manifest():
-        ui = content.get("languages", settings.value.ui_language or "en").ui
-        style = content.get("styles", settings.value.style)
-        colour = lambda k, d: style.colors.get(k, d) if style.colors.get(k, d).startswith("#") else d  # noqa: E731
+        ui = content.get("languages", settings.value.speech_language).ui
         icons = [{"src": f"/static/icons/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"}
                  for n in (192, 512)]
         return JSONResponse({
             "name": ui.get("app.title", "Hearthside"), "short_name": ui.get("app.title", "Hearthside"),
             "start_url": "/", "scope": "/", "display": "standalone", "icons": icons,
-            "background_color": colour("background", "#070d0a"), "theme_color": colour("background", "#070d0a"),
+            "background_color": "#070d0a", "theme_color": "#070d0a",
         }, media_type="application/manifest+json")
 
     @api.get("/sw.js", include_in_schema=False)

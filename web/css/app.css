@@ -116,7 +116,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ── her page: the scene and the conversation, nothing else ── */
 .hs-home-page { display: flex; flex-direction: column; height: var(--hs-vvh, 100dvh); min-height: 0; overflow: hidden; }
-.hs-home { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; padding: 16px; }
+.hs-home { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 16px var(--hs-talk-w, 420px); padding: 16px; }
+.hs-grip { position: relative; z-index: 3; cursor: col-resize; touch-action: none; }
+.hs-grip::before { content: ""; position: absolute; inset: 0 -14px; } /* a 44 px target for a 16 px gap */
+.hs-grip::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 48px; border-radius: 2px; background: var(--hs-line-2); transform: translate(-50%, -50%); }
+.hs-grip:hover::after, .hs-grip:focus-visible::after { background: var(--hs-accent); }
+.hs-grip:focus-visible { outline-offset: -2px; }
 
 .hs-scene { position: relative; min-height: 0; overflow: hidden; border-radius: var(--hs-radius); background: var(--hs-scene); -webkit-user-select: none; user-select: none; }
 .hs-wallpaper { position: absolute; inset: 0; background: var(--background-image, none) center / cover no-repeat; }
@@ -181,22 +186,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hs-send.hs-busy .hs-when-busy { display: block; }
 #chat-input { flex: 1; min-width: 0; height: 48px; padding: 0 18px; border: 1px solid var(--hs-line-2); border-radius: 999px; background: var(--hs-field); color: var(--hs-text); font: 500 17px var(--hs-font); }
 
-/* transcript only: the scene folds away to its ⋯ button, the conversation takes the middle */
-.hs-home-page[data-mode="transcript"] .hs-home { grid-template-columns: minmax(0, 760px); grid-template-rows: 44px minmax(0, 1fr); justify-content: center; }
-.hs-home-page[data-mode="transcript"] .hs-scene { overflow: visible; border-radius: 0; background: none; }
-.hs-home-page[data-mode="transcript"] .hs-scene > :not(.hs-more) { display: none; }
-.hs-home-page[data-mode="transcript"] .hs-more { top: 0; right: 0; }
-.hs-home-page[data-mode="transcript"] .hs-more > .hs-icon { opacity: 1; }
-
 /* a phone: the scene on top, the thread under it, the field at the bottom */
 @media (max-width: 899px) {
-  .hs-home { grid-template-columns: minmax(0, 1fr); grid-template-rows: clamp(170px, 36dvh, 420px) minmax(0, 1fr); gap: 8px; padding: 8px 8px 0; }
+  .hs-home { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--hs-scene-h, clamp(170px, 36dvh, 420px)) 16px minmax(0, 1fr); padding: 8px 8px 0; }
+  .hs-grip { cursor: row-resize; }
+  .hs-grip::before { inset: -14px 0; }
+  .hs-grip::after { width: 48px; height: 4px; }
   .hs-talk { border-width: 1px 0 0; border-radius: var(--hs-radius) var(--hs-radius) 0 0; margin: 0 -8px; }
   .hs-thread { padding: 12px; }
   .hs-float-bubble { top: 60px; font-size: 15px; }
   .hs-caption { left: 10px; right: 10px; bottom: 10px; }
   #subtitle { max-height: 5.8em; padding: 8px 14px; font-size: 16px; }
-  .hs-home-page[data-mode="transcript"] .hs-home { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ── the reminders panel: from the right on a desk, a sheet from the bottom on a phone ── */
@@ -254,6 +254,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hs-group > h3 { margin: 0 0 12px; font-size: 19px; }
 .hs-group > :last-child { margin-bottom: 0; }
 .hs-preview { height: 300px; margin: 0 0 14px; border: 1px solid var(--hs-line); }
+#avatar-emotions:has(#avatar-mapping[hidden]) { display: none; } /* no avatar, or nothing to map */
 .hs-settings-page .hs-import { position: static; max-height: none; margin: 0 0 14px; }
 #settings-status { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 80; max-width: min(460px, calc(100vw - 32px)); margin: 0; padding: 10px 14px; border: 1px solid var(--hs-line-2); border-radius: 12px; background: var(--hs-panel-2); font-size: 15px; }
 #settings-status:empty { display: none; }

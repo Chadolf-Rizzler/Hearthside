@@ -26,7 +26,7 @@ function applyText(root) {
 async function translate() {
   let s = {};
   try { s = await getJSON("/api/settings"); } catch { /* the browser's language */ }
-  const lang = s.ui_language || navigator.language.slice(0, 2);
+  const lang = s.speech_language || navigator.language.slice(0, 2); // one language: hers is the page's
   try {
     ui = await getJSON(`/api/i18n/${encodeURIComponent(lang)}`);
     document.documentElement.lang = lang;
@@ -34,19 +34,13 @@ async function translate() {
   } catch { /* the HTML's English placeholders stay */ }
 }
 
-// --- style ---------------------------------------------------------------
-// Values are validated by the engine and only ever set as single custom properties.
-async function applyStyle() {
-  let s;
-  try { s = await getJSON("/api/style"); } catch { return; }
+// --- the scene's background: a picture dropped on the scene (204: none) ---
+async function applyBackground() {
+  const r = await fetch("/api/background").catch(() => null);
   const root = document.documentElement.style;
-  for (const [group, prefix] of [["colors", "color"], ["fonts", "font"], ["bubbles", "bubble"], ["subtitles", "subtitles"]]) {
-    for (const [k, v] of Object.entries(s[group] ?? {})) root.setProperty(`--${prefix}-${k}`, v);
-  }
-  if (s.background) root.setProperty("--background", s.background);
-  if (s.background_image) root.setProperty("--background-image", `url("${s.background_image}")`); // our own URL
+  // shortcut: the previous object URL is not revoked; one leaks per background change, reload frees them.
+  if (r?.status === 200) root.setProperty("--background-image", `url("${URL.createObjectURL(await r.blob())}")`);
   else root.removeProperty("--background-image");
-  document.body.dataset.layout = s.layout;
 }
 
 // --- the status banner: shown only while something is wrong, each problem with a link to where it is fixed ---

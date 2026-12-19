@@ -1,11 +1,10 @@
 // The avatar scene. Each model type has a driver behind one interface:
 //   driver = { place(view), resize(), emotion(id, avatar), mouth(0..1), destroy() }
-// The scene owns everything around it: position, zoom, lock, bubbles, subtitles, modes, import.
+// The scene owns everything around it: position, zoom, lock, bubbles, subtitles, import.
 // Nothing here gates the conversation: a missing library, runtime or model only leaves the scene empty.
 // Loaded after app.js, whose $ and t it uses; app.js reaches it through window.Scene.
 window.Scene = (() => {
-  // On a phone the stage/conversation switch (ui.js) does the job of the transcript mode.
-  const prefs = Object.assign({ bubbles: true, subtitles: true, mode: "window" },
+  const prefs = Object.assign({ bubbles: true, subtitles: true },
     JSON.parse(localStorage.getItem("hearthside.scene") || "{}"));
   const savePrefs = () => localStorage.setItem("hearthside.scene", JSON.stringify(prefs));
   const state = { avatar: null, driver: null, view: null, token: 0, previewing: null, emotion: "neutral" };
@@ -265,9 +264,9 @@ window.Scene = (() => {
       return;
     }
     if (file.type.startsWith("image/")) {
-      const r = await fetch(`/api/style/background?${new URLSearchParams({ name: file.name })}`, { method: "PUT", body: file });
+      const r = await fetch(`/api/background?${new URLSearchParams({ name: file.name })}`, { method: "PUT", body: file });
       status(t(r.ok ? "scene.background_saved" : "scene.background_refused"));
-      if (r.ok) window.applyStyle?.();
+      if (r.ok) window.applyBackground?.();
       return;
     }
     status(t("scene.drop_unknown"));
@@ -340,19 +339,9 @@ window.Scene = (() => {
     show(state.previewing);
   }
 
-  // --- modes ---
-  function setMode(mode) {
-    prefs.mode = mode;
-    savePrefs();
-    document.body.dataset.mode = mode;
-    $("scene-transcript")?.setAttribute("aria-pressed", String(mode === "transcript"));
-    if (mode === "window") requestAnimationFrame(() => state.driver?.resize());
-  }
-
   function setup() {
     const stage = $("stage");
     if (!stage) return;
-    setMode(prefs.mode);
     for (const key of ["bubbles", "subtitles"]) {
       const box = $(`scene-${key}`);
       if (!box) continue; // the toggles sit on the settings page only
@@ -394,7 +383,6 @@ window.Scene = (() => {
     });
     const scene = $("scene");
     $("scene-fullscreen")?.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : scene.requestFullscreen()).catch(() => {}));
-    $("scene-transcript")?.addEventListener("click", () => setMode(prefs.mode === "transcript" ? "window" : "transcript"));
 
     // Drop anywhere on the scene; the file inputs are the same thing without dragging.
     for (const type of ["dragenter", "dragover"]) scene.addEventListener(type, (e) => { e.preventDefault(); scene.classList.add("dropping"); });
@@ -418,8 +406,8 @@ window.Scene = (() => {
     $("avatar-remove")?.addEventListener("click", () => remove($("avatar-select").value));
     $("avatar-mapping-save")?.addEventListener("click", saveMapping);
     $("background-remove")?.addEventListener("click", async () => {
-      const r = await fetch("/api/style/background", { method: "DELETE" });
-      if (r.ok) window.applyStyle?.();
+      const r = await fetch("/api/background", { method: "DELETE" });
+      if (r.ok) window.applyBackground?.();
     });
     show(null);
   }

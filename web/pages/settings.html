@@ -48,7 +48,6 @@
       <li><a href="#modeles" data-i18n="settings.s.models">Models</a></li>
       <li><a href="#voix" data-i18n="settings.s.voice">Voice</a></li>
       <li><a href="#avatar" data-i18n="settings.s.avatar">Avatar and scene</a></li>
-      <li><a href="#relation" data-i18n="settings.s.relation">Relationship</a></li>
       <li><a href="#rappels" data-i18n="settings.s.reminders">Reminders and notifications</a></li>
       <li><a href="#documents" data-i18n="settings.s.documents">Documents</a></li>
       <li><a href="#outils" data-i18n="settings.s.tools">Tools and agent</a></li>
@@ -66,10 +65,26 @@
           <input type="text" id="user_name" name="user_name" form="settings-form" maxlength="100" autocomplete="given-name"></label>
         <label class="hs-field"><span data-i18n="settings.personality">Personality</span>
           <select id="personality" name="personality" form="settings-form"></select></label>
-        <label class="hs-field"><span data-i18n="settings.speech_language">Speaking language</span>
+        <label class="hs-field"><span data-i18n="settings.language">Language</span>
           <select id="speech_language" name="speech_language" form="settings-form"></select></label>
-        <label class="hs-field"><span data-i18n="settings.ui_language">Interface language</span>
-          <select id="ui_language" name="ui_language" form="settings-form"></select></label>
+        <label class="hs-field"><span data-i18n="settings.timezone">Time zone</span>
+          <input type="text" id="timezone" name="timezone" form="settings-form" maxlength="64" placeholder="Europe/Paris"></label>
+        <label class="hs-check"><input type="checkbox" id="notify-hide"> <span data-i18n="notify.hide">Hide the text in notifications</span></label>
+      </div>
+      <div class="hs-group">
+        <h3 data-i18n="muse.title">Private thoughts</h3>
+        <label class="hs-field"><span data-i18n="settings.muse_frequency">Private thoughts</span>
+          <select id="muse_frequency" name="muse_frequency" form="settings-form">
+            <option value="normal" data-i18n="settings.muse.normal">Normal</option>
+            <option value="rare" data-i18n="settings.muse.rare">Rare</option>
+            <option value="off" data-i18n="settings.muse.off">Off</option>
+          </select></label>
+        <details class="hs-fold">
+          <summary data-i18n="muse.help">Her journal.</summary>
+          <p class="hs-hint" id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>
+          <ul id="muse-journal"></ul>
+          <button type="button" class="hs-btn" id="muse-clear" data-i18n="muse.clear">Clear the journal</button>
+        </details>
       </div>
       <div class="hs-group">
         <h3 data-i18n="chat.title">Conversation</h3>
@@ -211,7 +226,8 @@
         <label class="hs-check"><input type="checkbox" id="scene-subtitles"> <span data-i18n="scene.subtitles">Subtitles</span></label>
         <button type="button" class="hs-btn" id="background-remove" data-i18n="scene.background_remove">Remove the background image</button>
       </div>
-      <div class="hs-group">
+      <!-- shown only when the avatar has expressions or motions to choose from (scene.js unhides the table) -->
+      <div class="hs-group" id="avatar-emotions">
         <details class="hs-fold">
           <summary data-i18n="scene.map_title">Emotions: what the avatar shows for each</summary>
           <div class="hs-scroll">
@@ -226,52 +242,12 @@
       </div>
     </section>
 
-    <section class="hs-section" id="relation" aria-labelledby="relation-h">
-      <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
-      <h2 id="relation-h" data-i18n="settings.s.relation">Relationship</h2>
-      <div class="hs-group">
-        <p class="hs-hint" data-i18n="bond.help">How familiar she is with you.</p>
-        <label class="hs-check"><input type="checkbox" id="bond-enabled"> <span data-i18n="bond.enabled">Enabled</span></label>
-        <label class="hs-check"><input type="checkbox" id="bond-paused"> <span data-i18n="bond.paused">Paused</span></label>
-        <p class="hs-hint" id="bond-explain"></p>
-        <label class="hs-field"><span data-i18n="bond.fixed">Level</span><select id="bond-fixed"></select></label>
-        <details class="hs-fold">
-          <summary data-i18n="settings.advanced">Advanced options</summary>
-          <div class="hs-row">
-            <button type="button" class="hs-btn" id="bond-reset" data-i18n="bond.reset">Start over</button>
-            <button type="button" class="hs-btn" id="bond-erase" data-i18n="bond.erase">Erase its data</button>
-          </div>
-        </details>
-        <p class="hs-hint" id="bond-status" role="status" aria-live="polite"></p>
-      </div>
-      <div class="hs-group">
-        <h3 data-i18n="muse.title">Private thoughts</h3>
-        <label class="hs-field"><span data-i18n="settings.muse_frequency">Private thoughts</span>
-          <select id="muse_frequency" name="muse_frequency" form="settings-form">
-            <option value="normal" data-i18n="settings.muse.normal">Normal</option>
-            <option value="rare" data-i18n="settings.muse.rare">Rare</option>
-            <option value="off" data-i18n="settings.muse.off">Off</option>
-          </select></label>
-        <details class="hs-fold">
-          <summary data-i18n="muse.help">Her journal.</summary>
-          <p class="hs-hint" id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>
-          <ul id="muse-journal"></ul>
-          <button type="button" class="hs-btn" id="muse-clear" data-i18n="muse.clear">Clear the journal</button>
-        </details>
-      </div>
-    </section>
-
     <section class="hs-section" id="rappels" aria-labelledby="rappels-h">
       <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
       <h2 id="rappels-h" data-i18n="settings.s.reminders">Reminders and notifications</h2>
-      <div class="hs-group">
-        <label class="hs-field"><span data-i18n="settings.timezone">Time zone</span>
-          <input type="text" id="timezone" name="timezone" form="settings-form" maxlength="64" placeholder="Europe/Paris"></label>
-      </div>
       <div class="hs-group" id="notify" hidden>
         <button type="button" class="hs-btn hs-primary" id="notify-on" data-i18n="notify.enable">Notify me on this device</button>
         <p class="hs-hint" id="notify-status" role="status" aria-live="polite"></p>
-        <label class="hs-check"><input type="checkbox" id="notify-hide"> <span data-i18n="notify.hide">Hide the text in notifications</span></label>
       </div>
     </section>
 
@@ -363,21 +339,6 @@
         <label class="hs-field"><span data-i18n="telegram.allowed">Allowed accounts</span>
           <input type="text" id="telegram-allowed" name="allowed" inputmode="numeric"></label>
         <label class="hs-check"><input type="checkbox" name="spontaneous"> <span data-i18n="telegram.spontaneous">She may write first</span></label>
-        <details class="hs-fold">
-          <summary data-i18n="settings.advanced">Advanced options</summary>
-          <div class="hs-row">
-            <label class="hs-field"><span data-i18n="telegram.quiet_start">Quiet from</span>
-              <input id="telegram-quiet-start" name="quiet_start" type="time" required></label>
-            <label class="hs-field"><span data-i18n="telegram.quiet_end">until</span>
-              <input id="telegram-quiet-end" name="quiet_end" type="time" required></label>
-          </div>
-          <label class="hs-field"><span data-i18n="telegram.daily_cap">Messages a day</span>
-            <input id="telegram-cap" name="daily_cap" type="number" min="0" max="50" required></label>
-          <label class="hs-field"><span data-i18n="telegram.per_minute">Messages per minute</span>
-            <input id="telegram-rate" name="per_minute" type="number" min="1" max="60" required></label>
-          <label class="hs-field"><span data-i18n="telegram.max_length">Longest message</span>
-            <input id="telegram-length" name="max_length" type="number" min="1" max="4000" required></label>
-        </details>
         <div class="hs-row">
           <button type="submit" class="hs-btn hs-primary" data-i18n="telegram.save">Save</button>
           <button type="button" class="hs-btn" id="telegram-test" data-i18n="telegram.test">Test</button>
@@ -398,8 +359,6 @@
       <div class="hs-group">
         <label class="hs-field"><span data-i18n="nav.accent">Accent colour</span>
           <input type="color" id="accent"></label>
-        <label class="hs-field"><span data-i18n="settings.style">Interface style</span>
-          <select id="style" name="style" form="settings-form"></select></label>
       </div>
       <div class="hs-group">
         <details class="hs-fold">

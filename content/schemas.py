@@ -1,6 +1,5 @@
 """Schemas of user-editable content: one pydantic model per category, validated on load."""
 
-import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Annotated, Literal
@@ -27,31 +26,7 @@ def _asset_path(v: str) -> str:
 
 Asset = Annotated[str, AfterValidator(_asset_path)]
 
-# Style values reach the page as CSS custom properties: no url(), quotes or other punctuation,
-# so a shared style can neither load remote resources nor break out of its value.
-CSS_FUNCTIONS = {"rgb", "rgba", "hsl", "hsla", "oklch", "oklab", "calc", "var", "min", "max", "clamp",
-                 "color-mix", "linear-gradient", "radial-gradient"}
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-
-
-def _css_value(v: str) -> str:
-    if not re.fullmatch(r"[\w\s#.,%()/+*-]*", v):
-        raise ValueError("only letters, digits, spaces and # . , % ( ) / + * - are allowed")
-    for fn in re.findall(r"([\w-]+)\s*\(", v):
-        if fn.lower() not in CSS_FUNCTIONS:
-            raise ValueError(f"CSS function '{fn}' is not allowed")
-    return v
-
-
-def _font_value(v: str) -> str:
-    if not re.fullmatch(r"""[\w\s,'"-]*""", v):
-        raise ValueError("a font list: names, spaces, commas, quotes and dashes only")
-    return v
-
-
-CssKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]*$")]
-CssValue = Annotated[str, AfterValidator(_css_value)]
-FontValue = Annotated[str, AfterValidator(_font_value)]
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}  # the scene's background (routes/content.py)
 
 
 class Speech(Strict):
@@ -109,56 +84,6 @@ class EmotionSet(Strict):
 class Personality(Strict):
     name: NonEmpty
     text: NonEmpty
-
-
-class Level(Strict):
-    """One relationship level. Reached when both counts are met (relationship.py)."""
-    id: TagId
-    name: Annotated[dict[str, NonEmpty], Field(min_length=1)]  # by interface language; "en" or the first otherwise
-    messages: int = Field(ge=0)  # the person's messages counted
-    days: int = Field(ge=0)  # distinct days of conversation
-    tone: str = Field("", max_length=4000)  # how she talks at this level: tone only, never her limits
-
-
-class Relationship(Strict):
-    name: NonEmpty
-    levels: Annotated[list[Level], Field(min_length=1, max_length=20)]
-    reaction: str = ""  # the avatar's emotion when a level is reached
-
-    @model_validator(mode="after")
-    def _check_levels(self):
-        if self.levels[0].messages or self.levels[0].days:
-            raise ValueError("levels.0: the first level must need 0 messages and 0 days")
-        for i, (a, b) in enumerate(zip(self.levels, self.levels[1:]), 1):
-            if b.messages < a.messages or b.days < a.days:
-                raise ValueError(f"levels.{i}: needs fewer messages or days than the level before")
-        if len({lv.id for lv in self.levels}) != len(self.levels):
-            raise ValueError("levels: duplicate id")
-        return self
-
-
-class Style(Strict):
-    name: NonEmpty
-    layout: CssKey = "default"  # only "default" exists until the avatar scene lands
-    colors: dict[CssKey, CssValue] = {}
-    fonts: dict[CssKey, FontValue] = {}
-    bubbles: dict[CssKey, CssValue] = {}
-    subtitles: dict[CssKey, CssValue] = {}
-    background: str = ""  # an image file in styles/<id>/, or a CSS value
-
-    @model_validator(mode="after")
-    def _check_background(self):
-        try:
-            (_asset_path if self.is_image() else _css_value)(self.background)
-        except ValueError as e:
-            raise ValueError(f"background: {e}") from None
-        return self
-
-    def is_image(self) -> bool:
-        return PurePosixPath(self.background).suffix.lower() in IMAGE_SUFFIXES
-
-    def assets(self):
-        return {"background": self.background} if self.is_image() else {}
 
 
 class Avatar(Strict):

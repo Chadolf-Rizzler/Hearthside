@@ -136,7 +136,7 @@ class Push:
 
     async def offer(self, item: Fired, kind: str) -> bool:
         s = self.settings.value
-        ui = self.chat.content.get("languages", s.ui_language or s.speech_language).ui
+        ui = self.chat.content.get("languages", s.speech_language).ui
         label = {"due": "reminders.now", "late": "reminders.late", "missed": "reminders.missed"}[kind]
         body = ui.get("notify.hidden", "") if s.notify_hide_text else f"{item.text} ({item.due:%H:%M})"
         if not await self.notify(ui.get(label, label), body, f"reminder-{item.id}"):

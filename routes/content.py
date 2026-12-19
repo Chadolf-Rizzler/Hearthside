@@ -1,7 +1,6 @@
-"""Content: diagnostics, reload, translations, style, avatars, the Live2D runtime, packs."""
+"""Content: diagnostics, reload, translations, the scene's background, avatars, the Live2D runtime, packs."""
 
 import asyncio
-import json
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Annotated
@@ -10,10 +9,10 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import Field, StringConstraints, ValidationError
 
-from content.avatar import ID, describe, import_avatar, remove_avatar, save_mapping
+from content.avatar import describe, import_avatar, remove_avatar, save_mapping
 from core.atomic import atomic_write
 from content.loader import Content
-from content.schemas import IMAGE_SUFFIXES, Strict, Style
+from content.schemas import IMAGE_SUFFIXES, Strict
 from content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from core.settings import SettingsStore
 
@@ -27,7 +26,8 @@ class MappingIn(Strict):
     motions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
 
 
-def routes(content: Content, settings: SettingsStore, core: Path, scene_changed: Callable[[], None]) -> APIRouter:
+def routes(content: Content, settings: SettingsStore, core: Path, data_dir: Path,
+           scene_changed: Callable[[], None]) -> APIRouter:
     api = APIRouter()
 
     @api.get("/health")
@@ -49,36 +49,19 @@ def routes(content: Content, settings: SettingsStore, core: Path, scene_changed:
     def i18n(lang: str):
         return content.get("languages", lang).ui
 
-    @api.get("/api/style")
-    def style():
-        style_id = settings.value.style
-        s = content.get("styles", style_id)
-        image = s.is_image() and content.asset("styles", style_id, s.background)
-        return {**s.model_dump(exclude={"background"}), "background": "" if s.is_image() else s.background,
-                "background_image": f"/api/style/background?v={image.stat().st_mtime_ns}" if image else ""}
+    # --- the scene's background: one picture in data/, dropped on the scene ---
 
-    def _set_background(value: str, blob: bytes = b"") -> JSONResponse | dict:
-        """The active style's background, set from the scene. Only a user style file can change."""
-        style_id = settings.value.style
-        item = content.content_dir / "styles" / f"{style_id}.json"
-        if not ID.match(style_id) or not item.is_file():
-            return JSONResponse({"error": "the active style is not a file in user-content/styles/"}, status_code=404)
-        try:
-            data = json.loads(item.read_text(encoding="utf-8"))
-            Style.model_validate({**data, "background": value})
-        except (ValueError, ValidationError):  # the style file is broken: not ours to rewrite
-            return JSONResponse({"error": "the active style file is invalid"}, status_code=422)
-        try:
-            if blob:
-                atomic_write(content.content_dir / "styles" / style_id / value, blob)
-            atomic_write(item, json.dumps({**data, "background": value}, ensure_ascii=False, indent=2))
-        except OSError:
-            return JSONResponse({"error": "cannot save the style"}, status_code=500)
-        content.reload()
-        return style()
+    def _background() -> Path | None:
+        return next((f for f in sorted(data_dir.glob("background.*")) if f.suffix.lower() in IMAGE_SUFFIXES), None)
 
-    @api.put("/api/style/background")
-    async def style_background_put(request: Request, name: str = Query(max_length=200)):
+    @api.get("/api/background")
+    def background():
+        """The picture behind the avatar; 204 when there is none (the page then keeps its own)."""
+        path = _background()
+        return FileResponse(path, headers={"cache-control": "no-cache"}) if path else Response(status_code=204)
+
+    @api.put("/api/background")
+    async def background_put(request: Request, name: str = Query(max_length=200)):
         suffix = PurePosixPath(name).suffix.lower()
         if suffix not in IMAGE_SUFFIXES:
             return JSONResponse({"error": "not an image"}, status_code=422)
@@ -89,17 +72,23 @@ def routes(content: Content, settings: SettingsStore, core: Path, scene_changed:
                 return JSONResponse({"error": "too large"}, status_code=413)
         if not body:
             return JSONResponse({"error": "empty file"}, status_code=422)
-        return _set_background(f"background{suffix}", bytes(body))
+        old = _background()
+        try:
+            atomic_write(data_dir / f"background{suffix}", bytes(body))
+            if old and old.suffix.lower() != suffix:
+                old.unlink()
+        except OSError:
+            return JSONResponse({"error": "cannot save the background"}, status_code=500)
+        return {"background": True}
 
-    @api.delete("/api/style/background")
-    def style_background_delete():
-        return _set_background("")
-
-    @api.get("/api/style/background")
-    def style_background():
-        s = content.get("styles", settings.value.style)
-        path = s.is_image() and content.asset("styles", settings.value.style, s.background)
-        return FileResponse(path) if path else Response(status_code=404)
+    @api.delete("/api/background")
+    def background_delete():
+        try:
+            while path := _background():
+                path.unlink()
+        except OSError:
+            return JSONResponse({"error": "cannot remove the background"}, status_code=500)
+        return {"background": False}
 
     # --- avatars ---
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from content.inspection import check_avatars
-from content.schemas import Avatar, EmotionSet, Issue, Language, Personality, Relationship, Style, Voice
+from content.schemas import Avatar, EmotionSet, Issue, Language, Personality, Voice
 
 log = logging.getLogger(__name__)
 
@@ -30,10 +30,8 @@ CATEGORIES: dict[str, tuple[type[BaseModel], str, str]] = {
     "languages": (Language, ".json", REFERENCE_LANGUAGE),
     "emotions": (EmotionSet, ".json", "default"),
     "personalities": (Personality, ".md", "default"),
-    "styles": (Style, ".json", "default"),
     "avatars": (Avatar, ".json", "default"),
     "voices": (Voice, ".json", "default"),
-    "relationships": (Relationship, ".json", "default"),
 }
 
 

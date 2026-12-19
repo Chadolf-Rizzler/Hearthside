@@ -33,17 +33,12 @@ async function setupSettings() {
   const field = (role, name) => form.elements[`${role}.${name}`];
   $("roles").replaceChildren(...roles.map(roleFieldset));
 
-  let uiLanguage;
+  let language;
   const show = (s) => {
     form.user_name.value = s.user_name;
     fillSelect(form.personality, s.personalities, s.personality);
     fillSelect(form.speech_language, s.languages, s.speech_language);
-    if (form.elements.ui_language) {
-      fillSelect(form.elements.ui_language, s.languages, s.ui_language);
-      uiLanguage = s.ui_language;
-      form.elements.ui_language.prepend(new Option(t("settings.ui_language_auto"), "", false, !s.ui_language));
-    }
-    if (form.elements.style) fillSelect(form.elements.style, s.styles, s.style);
+    language = s.speech_language;
     if (form.elements.muse_frequency) form.elements.muse_frequency.value = s.muse_frequency;
     if (form.elements.timezone) form.elements.timezone.value = s.timezone;
     if (form.elements.voice) {
@@ -88,7 +83,7 @@ async function setupSettings() {
     if (res.status === 409 && confirm(t("settings.busy"))) res = await sendJSON("PUT", "/api/settings?force=1", patch);
     if (res.ok) {
       if (form.dataset.done) { location.assign(form.dataset.done); return; }
-      if ("ui_language" in patch && patch.ui_language !== uiLanguage) { location.reload(); return; } // texts in the new language
+      if ("speech_language" in patch && patch.speech_language !== language) { location.reload(); return; } // texts in the new language
       const typing = document.activeElement?.form === form && document.activeElement.type !== "checkbox" ? document.activeElement : null;
       const kept = typing?.value;
       show(res.data);
@@ -99,9 +94,7 @@ async function setupSettings() {
 
   const patchOf = () => {
     const patch = { user_name: form.user_name.value, personality: form.personality.value, speech_language: form.speech_language.value, roles: {} };
-    if (form.elements.style) patch.style = form.elements.style.value;
     if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
-    if (form.elements.ui_language) patch.ui_language = form.elements.ui_language.value;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
     if (form.elements.voice) {
       const e = form.elements;
@@ -285,45 +278,6 @@ async function setupDocuments() {
     setTimeout(showDocuments, 1000);
   });
   await showDocuments();
-}
-
-// --- relationship ---------------------------------------------------------
-const levelName = (lv) => lv.name[document.documentElement.lang] ?? lv.name.en ?? Object.values(lv.name)[0];
-
-function bondText(b) {
-  const why = `${b.messages} ${t("bond.messages")}, ${b.days} ${t("bond.days")}`;
-  if (!b.next) return `${why}. ${b.fixed !== null ? t("bond.fixed_note") : t("bond.top")}`;
-  return `${why}. ${t("bond.next")} ${levelName(b.next)}: ${b.next.messages} ${t("bond.messages")}, ${b.next.days} ${t("bond.days")}`
-    + ` (${t("bond.per_day")} ${b.per_day}).`;
-}
-
-async function showBond(data, changed = false) {
-  try { data ??= await getJSON("/api/relationship"); } catch { return; }
-  if (changed) toast(`${t("bond.reached")} ${levelName(data.level)}`); // her page shows only the news
-  if ($("bond-explain")) {
-    $("bond-explain").textContent = `${t("bond.now")} ${levelName(data.level)}. ${bondText(data)}`;
-    $("bond-enabled").checked = data.enabled;
-    $("bond-paused").checked = data.paused;
-    const select = $("bond-fixed");
-    select.replaceChildren(new Option(t("bond.auto"), ""), ...data.levels.map((lv) => new Option(levelName(lv), lv.index)));
-    select.value = data.fixed ?? "";
-  }
-}
-
-async function setupBond() {
-  await showBond();
-  if (!$("bond-explain")) return;
-  const put = async (body) => { const r = await sendJSON("PUT", "/api/relationship", body); if (r.ok) showBond(r.data); };
-  $("bond-enabled").addEventListener("change", (e) => put({ enabled: e.target.checked }));
-  $("bond-paused").addEventListener("change", (e) => put({ paused: e.target.checked }));
-  $("bond-fixed").addEventListener("change", (e) => put({ fixed: e.target.value === "" ? null : Number(e.target.value) }));
-  const act = (id, method, url) => $(id).addEventListener("click", async () => {
-    if (!confirm(t(`${id.replace("-", ".")}_confirm`))) return;
-    const r = await sendJSON(method, url);
-    if (r.ok) { showBond(r.data); $("bond-status").textContent = t("bond.done"); }
-  });
-  act("bond-reset", "POST", "/api/relationship/reset");
-  act("bond-erase", "DELETE", "/api/relationship");
 }
 
 // --- private thoughts -----------------------------------------------------

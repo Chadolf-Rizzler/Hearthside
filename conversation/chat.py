@@ -19,14 +19,13 @@ from pydantic import BaseModel, TypeAdapter
 from core.atomic import atomic_write, load_json
 from content.loader import Content
 from knowledge.documents import Documents, DocumentStore
-from conversation.expression import ReplyParser, closest_emotion, cut_to_heard, strip_reasoning, vocabulary
+from conversation.expression import ReplyParser, cut_to_heard, strip_reasoning, vocabulary
 from actions.hermes import Hermes
 from conversation.llm import LLMError, Role, stream_chat
 from knowledge.memory import Memory, MemoryStore
 from actions import reminders as rem
 from actions import tools as tl
 from conversation.muse import Muse
-from conversation.relationship import Bonds
 from core.settings import SettingsStore
 from channels.push import Push
 from channels.telegram import Telegram
@@ -87,7 +86,6 @@ class Chat:
         self.hermes = Hermes(settings, http, self, Path(data_dir) / "hermes.json")
         self.muse = Muse(settings, http, self, Path(data_dir) / "muse.json")
         self._speaking_until = 0.0
-        self.bonds = Bonds(Path(data_dir) / "relationship.json", settings, content)
         self.telegram = Telegram(settings, http, self, Path(data_dir) / "telegram.json")
         self.push = Push(settings, self, Path(data_dir) / "push.json")
         page_visible, page_hidden = self.reminders.channels
@@ -147,7 +145,7 @@ class Chat:
         persona = self.content.get("personalities", s.personality)
         speech = self.content.get("languages", s.speech_language).speech
         name_line = speech.phrases.get("user_name", "").replace("{name}", s.user_name) if s.user_name else ""
-        parts = (persona.text, self.bonds.prompt(), speech.instructions, speech.style, name_line, self.format_doc(), rem.HOW)
+        parts = (persona.text, speech.instructions, speech.style, name_line, self.format_doc(), rem.HOW)
         system = "\n\n".join(p for p in parts if p)
         recent: list[dict] = []
         for m in self.history[-CONTEXT_MESSAGES:]:
@@ -183,11 +181,7 @@ class Chat:
             await self.stop()  # the old turn records its partial reply before this message is added
             self._add("user", text)
             events: asyncio.Queue = asyncio.Queue()
-            # Only here: the person's own messages. Nothing the model, a document or a tool says reaches it.
-            # Sent at the end of the turn: the reply's own emotions would hide the avatar's reaction.
-            level_up = self.bonds.count() and {"type": "relationship", **self.bonds.explain(),
-                                               "emotion": closest_emotion(self.bonds.reaction(), self.content.get("emotions"))}
-            self._start(self._reply(events, level_up), events)
+            self._start(self._reply(events), events)
             return events
 
     async def speak(self, note: str) -> asyncio.Queue | None:
@@ -248,7 +242,7 @@ class Chat:
                 break
             return stopped
 
-    async def _reply(self, events: asyncio.Queue, level_up: dict | None = None) -> None:
+    async def _reply(self, events: asyncio.Queue) -> None:
         self._started = True
         roles = self.settings.value.roles
         try:
@@ -272,14 +266,10 @@ class Chat:
                 await self._steward(events, roles.fast)
             if self._tool:
                 await self._call_tools(events, roles.fast)
-            if level_up:
-                events.put_nowait(level_up)
             events.put_nowait({"type": "done"})
             # Runs once this task has ended (nothing awaits after it), so the writer doesn't see it busy.
             self.memory.kick()
         except asyncio.CancelledError:
-            if level_up:  # a cut turn still reached the level
-                events.put_nowait(level_up)
             events.put_nowait({"type": "interrupted"})
             raise
 

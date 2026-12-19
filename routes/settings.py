@@ -31,7 +31,7 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
         names = lambda c: {i: content.get(c, i).name for i in content.ids(c)}  # noqa: E731
         return {
             **settings.public(), "first_launch": settings.first_launch, "busy": chat.busy,
-            **{c: names(c) for c in ("personalities", "languages", "styles", "voices", "avatars", "relationships")},
+            **{c: names(c) for c in ("personalities", "languages", "voices", "avatars")},
         }
 
     @api.put("/api/settings")

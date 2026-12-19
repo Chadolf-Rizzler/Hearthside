@@ -1,7 +1,7 @@
-"""Conversation: the chat stream, history, memories, relationship level, private thoughts, timings."""
+"""Conversation: the chat stream, history, memories, private thoughts, timings."""
 
 import json
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse, StreamingResponse
@@ -12,7 +12,6 @@ from content.loader import Content
 from content.schemas import Strict
 from conversation.expression import spoken
 
-from routes import invalid
 
 class ChatIn(Strict):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)]
@@ -20,12 +19,6 @@ class ChatIn(Strict):
 
 class StopIn(Strict):
     heard: str = Field("", max_length=20_000)  # what the voice had said when it was cut off
-
-
-class BondIn(Strict):
-    enabled: bool | None = None
-    paused: bool | None = None
-    fixed: int | None | Literal["keep"] = "keep"  # None: follow the counts again
 
 
 def routes(chat: Chat, content: Content) -> APIRouter:
@@ -47,27 +40,6 @@ def routes(chat: Chat, content: Content) -> APIRouter:
     @api.post("/api/chat/stop")
     async def stop(body: StopIn | None = None):
         return {"stopped": await chat.interrupt(body.heard if body else None)}
-
-    @api.get("/api/relationship")
-    def relationship():
-        return chat.bonds.explain()
-
-    @api.put("/api/relationship")
-    def relationship_control(b: BondIn):
-        if isinstance(b.fixed, int) and b.fixed < 0:
-            return invalid([{"loc": ("fixed",), "msg": "must be 0 or more"}])
-        chat.bonds.control(b.enabled, b.paused, b.fixed)
-        return chat.bonds.explain()
-
-    @api.post("/api/relationship/reset")
-    def relationship_reset():
-        chat.bonds.reset()
-        return chat.bonds.explain()
-
-    @api.delete("/api/relationship")
-    def relationship_erase():
-        chat.bonds.erase()
-        return chat.bonds.explain()
 
     @api.get("/api/muse")
     def muse_journal():

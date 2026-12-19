@@ -90,7 +90,6 @@ async function showTelegram(data) {
   try { data ??= await getJSON("/api/telegram"); } catch { return; }
   const el = form.elements;
   for (const k of ["enabled", "spontaneous"]) el[k].checked = data[k];
-  for (const k of ["quiet_start", "quiet_end", "daily_cap", "per_minute", "max_length"]) el[k].value = data[k];
   el.allowed.value = data.allowed.join(", ");
   el.token.value = "";
   el.token.placeholder = data.has_token ? t("settings.key_saved") : "123456789:AA…";
@@ -109,9 +108,7 @@ async function setupTelegram() {
   const el = form.elements;
   const ids = () => el.allowed.value.split(/[\s,]+/).filter(Boolean).map(Number);
   const save = async (allowed = ids()) => {
-    const body = { enabled: el.enabled.checked, spontaneous: el.spontaneous.checked, allowed, quiet_start: el.quiet_start.value,
-      quiet_end: el.quiet_end.value, daily_cap: Number(el.daily_cap.value), per_minute: Number(el.per_minute.value),
-      max_length: Number(el.max_length.value) };
+    const body = { enabled: el.enabled.checked, spontaneous: el.spontaneous.checked, allowed };
     if (el.token.value.trim()) body.token = el.token.value.trim(); // left empty: the saved token is kept
     const res = await sendJSON("PUT", "/api/telegram", body);
     if (!res.ok) { showFieldErrors($("telegram-errors"), res); return; }

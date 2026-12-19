@@ -68,8 +68,7 @@ function turnHandler(first) {
     else if (ev.type === "reminders") {
       showReminders();
       for (const c of ev.changes ?? []) if (msg && c.op === "create") reminderCard(msg, c.reminder);
-    } else if (ev.type === "relationship") { showBond(ev, true); window.Scene?.emotion(ev.emotion); }
-    else if (msg) onEvent(ev, msg); // a page opened mid-message has nothing to add to
+    } else if (msg) onEvent(ev, msg); // a page opened mid-message has nothing to add to
   };
 }
 

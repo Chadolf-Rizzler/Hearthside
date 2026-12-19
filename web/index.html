@@ -74,7 +74,6 @@
         <button type="button" id="scene-recenter" data-i18n="scene.recenter">Recenter</button>
         <button type="button" id="scene-lock" aria-pressed="false" data-i18n="scene.lock">Lock the position</button>
         <button type="button" id="scene-fullscreen" data-i18n="scene.fullscreen">Full screen</button>
-        <button type="button" id="scene-transcript" aria-pressed="false" data-i18n="scene.transcript">Transcript only</button>
       </div>
     </div>
 
@@ -91,7 +90,11 @@
     <div class="hs-caption" aria-hidden="true"><p id="subtitle" hidden></p></div>
   </section>
 
-  <section class="hs-talk" aria-labelledby="talk-label">
+  <!-- drag it or use the arrow keys: the conversation's width on a desk, the scene's height on a phone -->
+  <div class="hs-grip" id="talk-grip" role="separator" tabindex="0" aria-controls="talk" aria-valuemin="0" aria-valuemax="100"
+    data-i18n-aria-label="chat.resize" aria-label="Conversation size"></div>
+
+  <section class="hs-talk" id="talk" aria-labelledby="talk-label">
     <h2 class="u-sr" id="talk-label" data-i18n="chat.title">Conversation</h2>
     <div class="hs-thread" id="thread">
       <div role="alert"><ul class="hs-notices" id="reminder-notices"></ul></div>

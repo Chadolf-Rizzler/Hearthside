@@ -13,7 +13,7 @@ Replies are plain text (no parse_mode) with link previews off: a preview would m
 fetch any address the model wrote (a document could plant one). Messages she starts herself (muse,
 tool results) need the person's consent, respect quiet hours and a daily cap; reminders always go out.
 
-The person's messages go through Chat.send(): same history, memory and relationship count as the page.
+The person's messages go through Chat.send(): same history and memory as the page.
 """
 
 import asyncio
@@ -97,7 +97,7 @@ class Telegram:
     def text(self, key: str) -> str:
         """A fixed message (refusals, the test): UI strings in the language she speaks."""
         s = self.settings.value
-        return self.chat.content.get("languages", s.ui_language or s.speech_language).ui.get(key, key)
+        return self.chat.content.get("languages", s.speech_language).ui.get(key, key)
 
     # --- the Bot API ---
     async def call(self, method: str, wait: float = 15.0, **params):
