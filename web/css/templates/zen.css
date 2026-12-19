@@ -93,4 +93,9 @@ body.settings-page .u-field > span:first-child { color: #27302a99; font-size: 14
 body.settings-page .u-side select,
 body.settings-page .u-side input[type="text"],
 body.settings-page .u-side input[type="url"],
+body.settings-page .u-side input[type="number"],
+body.settings-page .u-side input[type="time"],
+body.settings-page .u-side input[type="datetime-local"],
+body.settings-page .u-side input:not([type]),
+body.settings-page .u-side textarea,
 body.settings-page .u-side input[type="password"] { background: #f7f8f4; border: 1px solid #27302a26; border-radius: 0; color: #27302a; }
