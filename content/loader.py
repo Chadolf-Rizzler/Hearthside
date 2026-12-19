@@ -169,8 +169,10 @@ def fill_languages(languages: dict[str, Language], root: Path) -> list[Issue]:
     """Missing UI strings and phrases come from the reference language; each gap is reported."""
     issues = []
     reference = languages.get(REFERENCE_LANGUAGE)
+    if reference is None:
+        return issues
     for lang_id, lang in languages.items():
-        if reference is None or lang is reference:
+        if lang is reference:
             continue
         gaps = language_gaps(lang, reference)
         for field in ("ui", "speech.phrases"):
