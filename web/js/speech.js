@@ -40,7 +40,7 @@ function pump() {
     speaker.queue.shift();
     if (!blob) { pump(); return; }
     if (item.msg !== speaker.msg) { speaker.msg = item.msg; speaker.heard = ""; }
-    if (item.text) speaker.heard += `${item.text} `; // started counts as heard: she was cut mid-sentence
+    if (item.text) speaker.heard += `${item.text} `; // started counts as heard: cut mid-sentence
     const audio = speaker.audio = new Audio(URL.createObjectURL(blob));
     audio.volume = prefs.volume / 100;
     const next = () => {
@@ -54,7 +54,7 @@ function pump() {
   });
 }
 
-// While her voice plays, the server holds the muse and tool results back; the signal expires on its own.
+// While the voice plays, the server holds the muse and tool results back; the signal expires on its own.
 let saidSpeaking = false;
 setInterval(() => {
   const now = speaking();
@@ -88,7 +88,7 @@ function speakText(msg, text) {
   }
 }
 
-// Returns what she had started saying of the message she was on.
+// Returns what had started being said of the message in progress.
 function stopSpeaking() {
   const heard = speaker.heard.trim();
   for (const m of [speaker.msg, speaker.pendingMsg, ...speaker.queue.map((i) => i.msg)]) if (m) m.silenced = true;

@@ -75,7 +75,7 @@ function setupResize() {
   restore();
 }
 
-// In full screen her page shows only the scene; this button opens the conversation as a panel over it.
+// In full screen the main page shows only the scene; this button opens the conversation as a panel over it.
 function setupFullscreenLog() {
   const button = $("scene-log"), home = $("home");
   if (!button || !home) return;

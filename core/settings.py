@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, TypeAdapter, model_validator
 
 from core.atomic import atomic_write, load_json
-from content.schemas import Strict
+from content.schemas import Gender, Strict
 from conversation.llm import Role
 
 log = logging.getLogger(__name__)
@@ -23,6 +23,14 @@ class Roles(Strict):
     muse: Role = Field(default_factory=Role)
     memory: Role = Field(default_factory=Role)
     embeddings: Role = Field(default_factory=Role)  # /embeddings, for recall by meaning; optional
+
+    @model_validator(mode="after")
+    def _share_fast(self):
+        # Copied at every load and save: a new fast address or key reaches them, and readers need nothing.
+        for role in (self.considered, self.muse, self.memory, self.embeddings):
+            if role.same_as_fast:
+                role.url, role.key = self.fast.url, self.fast.key
+        return self
 
 
 class Collection(Strict):
@@ -57,7 +65,7 @@ class TelegramSettings(Strict):
     enabled: bool = False
     token: str = Field("", max_length=100)
     allowed: list[Annotated[int, Field(gt=0)]] = Field([], max_length=20)  # numeric account ids, never usernames
-    spontaneous: bool = False  # may she write first (muse, tool results)? Reminders always go out.
+    spontaneous: bool = False  # may the companion write first (muse, tool results)? Reminders always go out.
     quiet_start: str = Field("22:00", pattern=HHMM)  # the person's time zone; equal to quiet_end: no quiet hours
     quiet_end: str = Field("08:00", pattern=HHMM)
     daily_cap: int = Field(3, ge=0, le=50)  # spontaneous messages a day
@@ -82,13 +90,16 @@ REMOVED = ("style", "ui_language", "relationship")
 
 class Settings(Strict):
     personality: str = "default"
-    speech_language: str = "en"  # the one language: hers, and the page's; the model can switch it ([lang:..])
+    speech_language: str = "en"  # the one language: the companion's, and the page's; the model can switch it ([lang:..])
     roles: Roles = Field(default_factory=Roles)
     user_name: str = Field("", max_length=100)
     # IANA name. Empty: the system's. Checked on PUT, not here: a bad value must not quarantine the file.
     timezone: str = Field("", max_length=64)
+    city: str = Field("", max_length=100)  # told to the model (chat.prompt)
+    user_gender: Gender = ""  # told to the model (chat.prompt), for the right agreements
     voice: str = "default"  # user-content/voices/<id>.json
-    tts: Role = Field(default_factory=Role)  # fish-speech server, without /v1; model unused
+    tts: Role = Field(default_factory=Role)  # speech server, without /v1; model unused
+    tts_engine: Literal["fish-speech", "gpt-sovits"] = "fish-speech"  # how to talk to it (channels/voice.py)
     stt_model: str = Field("small", min_length=1, max_length=200)  # faster-whisper name or folder
     stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
     avatar: str = "default"  # user-content/avatars/<id>.json, the one on the scene

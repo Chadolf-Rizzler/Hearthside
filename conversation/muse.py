@@ -83,7 +83,7 @@ class Muse:
             log.exception("cannot save the muse journal")
 
     def cancel(self) -> None:
-        """The person spoke: a run in progress stops, so her reply is not queued behind it on the server."""
+        """The person spoke: a run in progress stops, so the reply is not queued behind it on the server."""
         if self._run and not self._run.done():
             self._run.cancel()
 

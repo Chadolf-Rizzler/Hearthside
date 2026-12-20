@@ -110,7 +110,7 @@
       <button type="button" class="hs-round hs-mic" id="voice-listen" aria-pressed="false" data-i18n-aria-label="voice.listen" aria-label="Listen">
         <svg class="hs-i" aria-hidden="true"><use href="#i-mic"/></svg></button>
       <input type="text" id="chat-input" maxlength="20000" autocomplete="off" enterkeyhint="send"
-        data-i18n-placeholder="chat.placeholder" placeholder="Write to her…" data-i18n-aria-label="chat.label" aria-label="Your message">
+        data-i18n-placeholder="chat.placeholder" placeholder="Write a message…" data-i18n-aria-label="chat.label" aria-label="Your message">
       <button type="submit" class="hs-round hs-send" id="chat-send" data-i18n-aria-label="chat.send" aria-label="Send">
         <svg class="hs-i hs-when-idle" aria-hidden="true"><use href="#i-send"/></svg><svg class="hs-i hs-when-busy" aria-hidden="true"><use href="#i-stop"/></svg></button>
     </form>
@@ -127,25 +127,6 @@
   <div class="hs-sheet-body">
     <p class="hs-empty" id="reminders-none" data-i18n="reminders.none">No reminders.</p>
     <ul class="hs-reminders" id="reminder-list"></ul>
-    <form class="hs-reminder-form" id="reminder-form">
-      <label class="hs-field"><span data-i18n="reminders.new">New reminder</span>
-        <input type="text" id="reminder-text" name="text" maxlength="500" required></label>
-      <label class="hs-field"><span data-i18n="reminders.due">When</span>
-        <input id="reminder-due" name="due" type="datetime-local" required></label>
-      <details class="hs-fold">
-        <summary data-i18n="reminders.repeat_more">Repeat…</summary>
-        <label class="hs-field"><span data-i18n="reminders.repeat">Repeat</span>
-          <select id="reminder-repeat" name="repeat">
-            <option value="" data-i18n="reminders.repeat.none">Once</option>
-            <option value="daily" data-i18n="reminders.repeat.daily">Every day</option>
-            <option value="weekly" data-i18n="reminders.repeat.weekly">Every week</option>
-            <option value="monthly" data-i18n="reminders.repeat.monthly">Every month</option>
-            <option value="yearly" data-i18n="reminders.repeat.yearly">Every year</option>
-          </select></label>
-      </details>
-      <button type="submit" class="hs-btn hs-primary" data-i18n="reminders.add">Add</button>
-      <p class="hs-hint" id="reminder-status" role="status" aria-live="polite"></p>
-    </form>
   </div>
 </dialog>
 

@@ -116,7 +116,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-banner a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; color: inherit; font-weight: 700; text-decoration: underline; }
 .hs-update { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 8px 16px; background: var(--hs-panel-2); border-bottom: 1px solid var(--hs-accent); }
 
-/* ── her page: the scene and the conversation, nothing else ── */
+/* ── the main page: the scene and the conversation, nothing else ── */
 .hs-home-page { display: flex; flex-direction: column; height: var(--hs-vvh, 100dvh); min-height: 0; overflow: hidden; }
 .hs-home { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 16px var(--hs-talk-w, 420px); padding: 16px; }
 .hs-grip { position: relative; z-index: 3; cursor: col-resize; touch-action: none; }
@@ -161,14 +161,17 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-caption { position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 4; display: flex; justify-content: center; pointer-events: none; }
 #subtitle { max-width: min(100%, 640px); max-height: 9em; margin: 0; padding: 10px 18px; overflow: hidden; border-radius: 16px; background: var(--hs-caption-bg); color: var(--hs-caption-text); font: 500 19px/1.4 var(--hs-font-say); text-align: center; }
 #scene:fullscreen { border-radius: 0; }
-/* her page in full screen: the scene fills it, the conversation opens as a panel from its button (ui.js) */
+/* the main page in full screen: the scene fills it, the conversation opens as a panel from its button (ui.js) */
 #scene-log { position: absolute; top: 12px; right: 64px; z-index: 7; display: none; }
 .hs-home:fullscreen { display: block; padding: 0; background: var(--hs-bg); }
 .hs-home:fullscreen > .hs-scene { position: absolute; inset: 0; border-radius: 0; }
 .hs-home:fullscreen #scene-log { display: inline-grid; }
+/* the open conversation panel must not cover the ⋯ menu, nor hide its button */
+.hs-home:fullscreen .hs-more { z-index: 11; }
+.hs-home.hs-log-open .hs-more > .hs-icon { opacity: 1; }
 .hs-home:fullscreen > .hs-grip, .hs-home:fullscreen:not(.hs-log-open) > .hs-talk { display: none; }
 .hs-home:fullscreen > .hs-talk { position: absolute; top: 68px; right: 12px; bottom: 12px; z-index: 10; width: min(380px, calc(100% - 24px)); box-shadow: 0 12px 40px rgb(0 0 0 / .35); }
-@media (max-width: 899px) { .hs-home:fullscreen > .hs-talk { top: auto; height: 55%; } } /* her face stays in sight above it */
+@media (max-width: 899px) { .hs-home:fullscreen > .hs-talk { top: auto; height: 55%; } } /* the avatar's face stays in sight above it */
 
 .hs-talk { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--hs-line); border-radius: var(--hs-radius); background: var(--hs-panel); }
 .hs-thread { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
@@ -179,7 +182,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-notices li.missed { border-left-color: var(--hs-warn); }
 .hs-log { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .chat-line { max-width: 85%; padding: 9px 14px; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-line.her { align-self: flex-start; border-bottom-left-radius: 6px; background: var(--hs-bubble); color: var(--hs-text); }
+.chat-line.companion { align-self: flex-start; border-bottom-left-radius: 6px; background: var(--hs-bubble); color: var(--hs-text); }
 .chat-line.you { align-self: flex-end; border-bottom-right-radius: 6px; background: var(--hs-accent); color: var(--hs-accent-ink); }
 .chat-line[aria-busy] .text:empty::after { content: "…"; }
 .chat-line small { display: block; margin-top: 2px; font-size: 13px; opacity: .8; }
@@ -268,6 +271,11 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-settings-page .hs-import { position: static; max-height: none; margin: 0 0 14px; }
 #settings-status { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 80; max-width: min(460px, calc(100vw - 32px)); margin: 0; padding: 10px 14px; border: 1px solid var(--hs-line-2); border-radius: 12px; background: var(--hs-panel-2); font-size: 15px; }
 #settings-status:empty { display: none; }
+.hs-savebar { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 80; display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; }
+.hs-savebar #settings-status { position: static; }
+.hs-ask { padding: 0; border: 0; background: none; color: var(--hs-text); }
+.hs-ask::backdrop { background: rgb(0 0 0 / .7); }
+.hs-ask .hs-row { justify-content: center; }
 .hs-role { padding: 14px 0 0; border-top: 1px solid var(--hs-line); }
 .hs-role:first-child { padding-top: 0; border-top: 0; }
 .hs-role-name { margin: 0 0 8px; font-weight: 700; }

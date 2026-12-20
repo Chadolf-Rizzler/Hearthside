@@ -32,6 +32,7 @@ import signal
 import subprocess
 import sys
 import time
+import webbrowser
 from collections import deque
 from pathlib import Path
 from typing import Annotated, Callable
@@ -226,7 +227,7 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
         else:
             out.append(("warn", f"model role {name}: {role.url} does not answer", "start that server, or fix the address"))
     if settings.tts.url and urlsplit(settings.tts.url).netloc not in served:
-        ok = http_ok(f"{settings.tts.url}/v1/health")
+        ok = http_ok(f"{settings.tts.url}{'/docs' if settings.tts_engine == 'gpt-sovits' else '/v1/health'}")  # api_v2 has no health route
         out.append(("ok" if ok else "warn", f"speech server {settings.tts.url}" + ("" if ok else " does not answer"),
                     "" if ok else "start it, or add it to data/launcher.json"))
     optional = [("faster_whisper", "speech recognition", f"run {INSTALL} --only voice"),
@@ -497,6 +498,7 @@ def main(argv: list[str] | None = None) -> int:
     if not launcher.start_all():
         return 1
     print(f"Hearthside: http://127.0.0.1:{port}  (Ctrl-C to stop)")
+    webbrowser.open(f"http://127.0.0.1:{port}/")  # no browser (a server, a service): returns False, nothing else
     launcher.watch()
     launcher.stop_all()
     return 0

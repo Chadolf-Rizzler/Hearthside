@@ -10,7 +10,7 @@ The token is the bot's whole identity and sits in every request URL: httpx's req
 errors are codes (like llm.py), and it is never sent to the page.
 
 Replies are plain text (no parse_mode) with link previews off: a preview would make Telegram's servers
-fetch any address the model wrote (a document could plant one). Messages she starts herself (muse,
+fetch any address the model wrote (a document could plant one). Messages the companion starts itself (muse,
 tool results) need the person's consent, respect quiet hours and a daily cap; reminders always go out.
 
 The person's messages go through Chat.send(): same history and memory as the page.
@@ -95,7 +95,7 @@ class Telegram:
             log.exception("cannot save the messaging state")
 
     def text(self, key: str) -> str:
-        """A fixed message (refusals, the test): UI strings in the language she speaks."""
+        """A fixed message (refusals, the test): UI strings in the language spoken."""
         s = self.settings.value
         return self.chat.content.get("languages", s.speech_language).ui.get(key, key)
 
@@ -268,7 +268,7 @@ class Telegram:
         with contextlib.suppress(TelegramError):
             await self.call("sendChatAction", chat_id=uid, action="typing")
 
-    # --- messages she starts ---
+    # --- messages the companion starts ---
     def quiet(self, now: datetime | None = None) -> bool:
         c = self.conf
         local = (now or datetime.now(timezone.utc)).astimezone(zone(self.settings.value.timezone)).strftime("%H:%M")
@@ -285,7 +285,7 @@ class Telegram:
         return self.state.sent if self.state.day == self._today(now or datetime.now(timezone.utc)) else 0
 
     async def relay(self, texts: list[str], now: datetime | None = None, gated: bool = True) -> bool:
-        """A message she started (muse, tool results) while no page is on screen. gated=False: the answer
+        """A message the companion started (muse, tool results) while no page is on screen. gated=False: the answer
         to something asked here (tool results), sent like any reply and not counted."""
         now = now or datetime.now(timezone.utc)
         c = self.conf
@@ -307,7 +307,7 @@ class Telegram:
         label = {"due": "reminders.now", "late": "reminders.late", "missed": "reminders.missed"}[kind]
         if not await self.send_all(f"{self.text(label)} {item.text} ({item.due:%Y-%m-%d %H:%M})"):
             return False
-        self.chat.reminders.delivered([item.id], speak=False)  # her message here is the whole delivery
+        self.chat.reminders.delivered([item.id], speak=False)  # the message here is the whole delivery
         return True
 
     # --- the settings page ---

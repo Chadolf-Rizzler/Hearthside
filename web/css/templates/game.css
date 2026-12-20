@@ -45,7 +45,7 @@
 .hs-scene-note { width: fit-content; margin-inline: auto; padding: 8px 16px; border-radius: 16px; background: var(--g-cream); font-weight: 700; font-size: 24px; }
 .hs-voice, .hs-more > .hs-icon, .hs-menu, .hs-import { border: 3px solid var(--g-ink); background: var(--g-cream); }
 .chat-line { font-size: 15.5px; }
-.chat-line.her { background: var(--g-sand); }
+.chat-line.companion { background: var(--g-sand); }
 .hs-compose { margin: 10px; padding: 6px; border: 3px solid var(--g-ink); border-radius: 999px; background: var(--g-cream); }
 #chat-input { border: 0; background: #fff; }
 .hs-btn, .hs-round, #chat-input { border-width: 2px; border-color: var(--g-ink); }
@@ -55,5 +55,5 @@
 @media (max-width: 899px) {
   .hs-talk { border-width: 4px 0 0; box-shadow: none; }
   .hs-snav h1 { display: inline-block; }
-  .hs-back { color: var(--g-ink); }
+  .hs-back { display: flex; color: var(--g-ink); } /* on its own line: the section title is inline-block here */
 }

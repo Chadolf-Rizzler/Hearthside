@@ -37,7 +37,6 @@ function toolServerItem(s) {
   });
   if (!toggles.length) tools.append(Object.assign(document.createElement("li"), { textContent: t("tools.none") }));
   const errors = Object.assign(document.createElement("ul"), { className: "errors" });
-  const save = Object.assign(document.createElement("button"), { type: "submit", textContent: t("tools.save") });
   const remove = Object.assign(document.createElement("button"), { type: "button", textContent: t("tools.remove") });
   const put = async () => {
     const res = await sendJSON("PUT", `/api/tools/${s.id}`, {
@@ -47,13 +46,14 @@ function toolServerItem(s) {
     if (res.ok) showTools(res.data); else showFieldErrors(errors, res);
   };
   form.addEventListener("submit", (e) => { e.preventDefault(); put(); });
-  for (const input of [enabled, ...toggles.map(([, i]) => i)]) input.addEventListener("change", put);
+  form.hsSave = put; // the page's Save button
   remove.addEventListener("click", async () => {
     if (!confirm(t("tools.remove_confirm"))) return;
     const res = await sendJSON("DELETE", `/api/tools/${s.id}`);
     if (res.ok) showTools(res.data);
   });
-  form.append(enabledLabel, " ", name, " ", command, " ", env, " ", isolatedLabel, " ", save, " ", remove, state, tools, errors);
+  form.append(enabledLabel, " ", name, " ", command, " ", env, " ", isolatedLabel, " ", remove, state, tools, errors);
+  markClean(form);
   li.append(form);
   return li;
 }
@@ -63,6 +63,7 @@ async function showTools(data) {
   if (!list) return;
   try { data ??= await getJSON("/api/tools"); } catch { return; }
   list.replaceChildren(...data.servers.map(toolServerItem));
+  if (!data.servers.length) list.append(Object.assign(document.createElement("li"), { className: "hs-hint", textContent: t("tools.no_servers") }));
   if (data.servers.some((s) => s.state === "starting")) setTimeout(showTools, 2000);
 }
 
@@ -94,11 +95,11 @@ async function showTelegram(data) {
   el.token.value = "";
   el.token.placeholder = data.has_token ? t("settings.key_saved") : "123456789:AA…";
   $("telegram-light").dataset.state = data.state;
-  $("telegram-state").textContent = [t(`telegram.state.${data.state}`), data.error && t(`telegram.error.${data.error}`),
-    data.bot && `${t("telegram.bot")} @${data.bot}`, `${t("telegram.sent_today")} ${data.sent_today}`].filter(Boolean).join(" · ");
+  $("telegram-state").textContent = data.error ? t(`telegram.error.${data.error}`) : ""; // only what needs a fix
   $("telegram-refused").hidden = !data.refused;
   if (data.refused) $("telegram-refused-who").textContent = `${data.refused.name} (${data.refused.id})`; // a stranger's name: text only
   form.dataset.refused = data.refused?.id ?? "";
+  markClean(form);
   if (data.state === "connecting") setTimeout(showTelegram, 2000);
 }
 
@@ -117,6 +118,7 @@ async function setupTelegram() {
     showTelegram(res.data);
   };
   form.addEventListener("submit", (e) => { e.preventDefault(); save(); });
+  form.hsSave = () => save(); // the page's Save button
   $("telegram-allow").addEventListener("click", () => save([...ids(), Number(form.dataset.refused)]));
   $("telegram-test").addEventListener("click", async () => {
     $("telegram-status").textContent = "…";
@@ -207,10 +209,10 @@ async function setupHermes() {
     el.url.value = data.url;
     el.key.value = "";
     el.key.placeholder = data.has_key ? t("settings.key_saved") : "";
+    markClean(form);
   };
   try { show(await getJSON("/api/hermes")); } catch { return; }
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  const save = async () => {
     const body = { enabled: el.enabled.checked, url: el.url.value.trim() };
     if (el.key.value.trim()) body.key = el.key.value.trim(); // left empty: the saved key is kept
     const res = await sendJSON("PUT", "/api/hermes", body);
@@ -218,7 +220,9 @@ async function setupHermes() {
     $("hermes-errors").replaceChildren();
     $("hermes-status").textContent = t("settings.saved");
     show(res.data);
-  });
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); save(); });
+  form.hsSave = save; // the page's Save button
   $("hermes-test").addEventListener("click", async () => {
     $("hermes-status").textContent = "…";
     const { data } = await sendJSON("POST", "/api/hermes/test");

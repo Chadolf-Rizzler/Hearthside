@@ -101,7 +101,7 @@ class Chat:
 
     @property
     def speaking(self) -> bool:
-        """The page is playing her voice (it owns the audio and says so while it plays)."""
+        """The page is playing the voice (it owns the audio and says so while it plays)."""
         return time.monotonic() < self._speaking_until
 
     def heard_speaking(self, speaking: bool) -> None:
@@ -144,7 +144,9 @@ class Chat:
         persona = self.content.get("personalities", s.personality)
         speech = self.content.get("languages", s.speech_language).speech
         name_line = speech.phrases.get("user_name", "").replace("{name}", s.user_name) if s.user_name else ""
-        parts = (persona.text, speech.instructions, speech.style, name_line, self.format_doc(), rem.HOW)
+        city_line = speech.phrases.get("user_city", "").replace("{city}", s.city) if s.city else ""
+        genders = [speech.phrases.get(f"{key}.{g}", "") for key, g in (("persona_gender", persona.gender), ("user_gender", s.user_gender)) if g]
+        parts = (persona.text, speech.instructions, speech.style, name_line, city_line, *genders, self.format_doc(), rem.HOW)
         system = "\n\n".join(p for p in parts if p)
         recent: list[dict] = []
         for m in self.history[-CONTEXT_MESSAGES:]:

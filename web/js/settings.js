@@ -1,4 +1,11 @@
 // --- settings and welcome ------------------------------------------------
+// Where each speech server listens out of the box: the installer's fish-speech, GPT-SoVITS's api_v2.py.
+const TTS_DEFAULTS = { "fish-speech": "http://127.0.0.1:8080", "gpt-sovits": "http://127.0.0.1:9880" };
+// A form is changed when it holds something else than what was last loaded or saved: a value put back is no change.
+const formState = (f) => JSON.stringify([...f.elements].map((e) => (e.type === "checkbox" ? e.checked : e.value)));
+function markClean(f) { if (f) { f.hsClean = formState(f); delete f.dataset.dirty; } }
+function recheck(f) { if (formState(f) === f.hsClean) delete f.dataset.dirty; else f.dataset.dirty = "1"; }
+
 function fillSelect(select, options, current) {
   select.replaceChildren(...Object.entries(options).map(([id, name]) => new Option(`${name} (${id})`, id, false, id === current)));
 }
@@ -17,10 +24,8 @@ function roleFieldset(role) {
     el.setAttribute("form", "settings-form"); // the fields sit in their section, outside the form element
   }
   for (const el of node.querySelectorAll("[data-for]")) el.htmlFor = `${role}-${el.dataset.for}`;
-  const list = node.querySelector("[data-models]");
-  list.id = `${role}-models`;
-  node.querySelector('[data-field="model"]').setAttribute("list", list.id);
   node.querySelector("[data-detect]").dataset.detect = role;
+  node.querySelector("[data-same]").hidden = role === "fast";
   applyText(node);
   return node;
 }
@@ -31,51 +36,87 @@ async function setupSettings() {
   const roles = form.dataset.roles.split(" ");
   const status = $("settings-status");
   const field = (role, name) => form.elements[`${role}.${name}`];
+  const shared = (role) => role !== "fast" && field(role, "same_as_fast").checked;
+  // Shared: the role's own address and key are hidden; the server copies the fast role's.
+  const showServer = (role) => { field(role, "url").closest("[data-own-server]").hidden = shared(role); };
   $("roles").replaceChildren(...roles.map(roleFieldset));
+  $("roles-more")?.append(...[...$("roles").children].slice(1)); // the welcome: the fast reply first, the others folded
+  const personality = form.elements.personality;
 
   let language;
   const show = (s) => {
     form.user_name.value = s.user_name;
-    fillSelect(form.personality, s.personalities, s.personality);
+    if (personality) {
+      fillSelect(personality, s.personalities, s.personality);
+      personality.closest("label").hidden = Object.keys(s.personalities).length < 2; // no choice to offer
+    }
+    if (form.elements.city) form.elements.city.value = s.city;
+    if (form.elements.user_gender) form.elements.user_gender.value = s.user_gender;
+    if (form.elements.notify_hide_text) form.elements.notify_hide_text.checked = s.notify_hide_text;
     fillSelect(form.speech_language, s.languages, s.speech_language);
     language = s.speech_language;
     if (form.elements.muse_frequency) form.elements.muse_frequency.value = s.muse_frequency;
-    if (form.elements.timezone) form.elements.timezone.value = s.timezone;
+    if (form.elements.timezone) form.elements.timezone.value = s.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
     if (form.elements.remote) form.elements.remote.value = s.remote.join(", ");
     if (form.elements.voice) {
       fillSelect(form.elements.voice, s.voices, s.voice);
-      form.elements["tts.url"].value = s.tts.url;
-      form.elements["tts.timeout"].value = s.tts.timeout;
+      form.elements["tts.url"].value = s.tts.url || TTS_DEFAULTS[s.tts_engine];
+      form.elements.tts_engine.value = s.tts_engine;
       form.elements["tts.key"].value = "";
       form.elements["tts.key"].placeholder = s.tts.has_key ? t("settings.key_saved") : "";
       form.elements["tts.remove_key"].checked = false;
       $("tts-key-remove").hidden = !s.tts.has_key;
-      form.elements.stt_model.value = s.stt_model;
+      // Shown by name; a model saved by hand (another folder or name) stays in the list.
+      const models = Object.entries(s.stt_models);
+      const known = models.some(([n, v]) => s.stt_model === v || s.stt_model === n);
+      if (!known) models.push([s.stt_model.split(/[\\/]/).pop().replace(/^faster-whisper-/, ""), s.stt_model]);
+      form.elements.stt_model.replaceChildren(...models.map(([n, v]) => new Option(v === n ? n : `${n} (${t("settings.stt_installed")})`,
+        v, false, s.stt_model === v || s.stt_model === n)));
       form.elements.stt_device.value = s.stt_device;
     }
     for (const role of roles) {
       const r = s.roles[role];
       field(role, "url").value = r.url;
       field(role, "model").value = r.model;
-      field(role, "timeout").value = r.timeout;
       field(role, "key").value = "";
       field(role, "key").placeholder = r.has_key ? t("settings.key_saved") : "";
       field(role, "remove_key").checked = false;
       $(`${role}-remove_key`).closest("[data-key-remove]").hidden = !r.has_key;
+      field(role, "same_as_fast").checked = r.same_as_fast;
+      showServer(role);
     }
+    markClean(form);
   };
-  const invalid = (data) => `${t("settings.invalid")} ${(data.errors ?? []).map((e) => e.field).join(", ")}`;
+  // Another engine: its own default address, unless one was written by hand.
+  form.elements.tts_engine?.addEventListener("change", (e) => {
+    const url = form.elements["tts.url"];
+    if (!url.value || Object.values(TTS_DEFAULTS).includes(url.value)) url.value = TTS_DEFAULTS[e.target.value];
+  });
+  const invalid = (data) => `${t("settings.invalid")} ${(data.errors ?? []).map(errorLine).join(" ; ")}`;
   show(await getJSON("/api/settings"));
+
+  document.addEventListener("change", (e) => {
+    const role = e.target.name?.endsWith(".same_as_fast") && e.target.name.split(".")[0];
+    if (role) showServer(role);
+  });
 
   document.addEventListener("click", async (e) => {
     const role = e.target.closest?.("[data-detect]")?.dataset.detect;
     if (!role) return;
-    const body = { role, url: field(role, "url").value };
-    if (field(role, "key").value) body.key = field(role, "key").value;
+    const server = shared(role) ? "fast" : role;
+    const body = { role, url: field(server, "url").value };
+    if (field(server, "key").value) body.key = field(server, "key").value;
     const { ok, data } = await sendJSON("POST", "/api/models", body);
     if (!ok) { status.textContent = data.code ? errorText(data) : invalid(data); return; }
-    $(`${role}-models`).replaceChildren(...data.models.map((m) => new Option(m, m)));
-    if (!field(role, "model").value && data.models.length) field(role, "model").value = data.models[0];
+    // A select in place of the typed name: every model found shows, the current one stays (and is kept if not found).
+    const model = field(role, "model");
+    const names = model.value && !data.models.includes(model.value) ? [model.value, ...data.models] : data.models;
+    if (names.length) {
+      const select = document.createElement("select");
+      for (const a of ["id", "name", "form"]) select.setAttribute(a, model.getAttribute(a));
+      select.append(...names.map((m) => new Option(m, m, false, m === model.value)));
+      model.replaceWith(select);
+    }
     status.textContent = `${data.models.length} ${t("settings.models_found")}`;
   });
 
@@ -84,29 +125,30 @@ async function setupSettings() {
     if (res.status === 409 && confirm(t("settings.busy"))) res = await sendJSON("PUT", "/api/settings?force=1", patch);
     if (res.ok) {
       if (form.dataset.done) { location.assign(form.dataset.done); return; }
-      if ("speech_language" in patch && patch.speech_language !== language) { location.reload(); return; } // texts in the new language
-      const typing = document.activeElement?.form === form && document.activeElement.type !== "checkbox" ? document.activeElement : null;
-      const kept = typing?.value;
+      if ("speech_language" in patch && patch.speech_language !== language) { markClean(form); location.reload(); return; } // texts in the new language
       show(res.data);
-      if (typing) typing.value = kept; // an auto-save must not wipe the field being typed in
     }
     status.textContent = res.ok ? t("settings.saved") : res.status === 409 ? t("settings.not_saved") : invalid(res.data);
   };
 
   const patchOf = () => {
-    const patch = { user_name: form.user_name.value, personality: form.personality.value, speech_language: form.speech_language.value, roles: {} };
+    const patch = { user_name: form.user_name.value, speech_language: form.speech_language.value, roles: {} };
+    if (personality && !personality.closest("label").hidden) patch.personality = personality.value;
+    if (form.elements.city) patch.city = form.elements.city.value.trim();
+    if (form.elements.user_gender) patch.user_gender = form.elements.user_gender.value;
+    if (form.elements.notify_hide_text) patch.notify_hide_text = form.elements.notify_hide_text.checked;
     if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
     if (form.elements.remote) patch.remote = form.elements.remote.value.toLowerCase().split(",").map((h) => h.trim()).filter(Boolean);
     if (form.elements.voice) {
       const e = form.elements;
-      patch.tts = { url: e["tts.url"].value, timeout: Number(e["tts.timeout"].value) };
+      patch.tts = { url: e["tts.url"].value }; // timeout: kept as saved
       if (e["tts.remove_key"].checked) patch.tts.key = "";
       else if (e["tts.key"].value) patch.tts.key = e["tts.key"].value; // left empty: the saved key is kept
-      Object.assign(patch, { voice: e.voice.value, stt_model: e.stt_model.value.trim() || "small", stt_device: e.stt_device.value });
+      Object.assign(patch, { voice: e.voice.value, tts_engine: e.tts_engine.value, stt_model: e.stt_model.value || "small", stt_device: e.stt_device.value });
     }
     for (const role of roles) {
-      const r = { url: field(role, "url").value, model: field(role, "model").value, timeout: Number(field(role, "timeout").value) };
+      const r = { url: field(role, "url").value, model: field(role, "model").value, same_as_fast: shared(role) }; // timeout: kept as saved
       if (field(role, "remove_key").checked) r.key = "";
       else if (field(role, "key").value) r.key = field(role, "key").value; // left empty: the saved key is kept
       patch.roles[role] = r;
@@ -114,12 +156,40 @@ async function setupSettings() {
     return patch;
   };
   form.addEventListener("submit", (e) => { e.preventDefault(); save(patchOf()); });
-  // The settings page saves each change by itself; the welcome page waits for its Start button.
-  // Listened on the document: a field tied by its form attribute does not bubble through the form.
-  let pending;
-  if (!form.dataset.done) document.addEventListener("change", (e) => {
-    if (e.target.form === form) { clearTimeout(pending); pending = setTimeout(() => save(patchOf()), 300); }
-  });
+  form.hsSave = () => save(patchOf());
+  // The settings page's one Save button: each changed form (its hsSave), then the settings last,
+  // since a new language reloads the page. Listened on the document: a field tied by its form attribute
+  // does not bubble through the form.
+  const saveAll = $("save-all");
+  if (saveAll) {
+    const mark = (e) => { if (e.target.form?.hsSave) recheck(e.target.form); };
+    document.addEventListener("input", mark);
+    document.addEventListener("change", mark);
+    const unsaved = () => document.querySelector("form[data-dirty]");
+    // Closing the tab or reloading: only the browser may ask then, not the page.
+    addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
+    const saveEverything = async () => {
+      // Each form turns clean once its save went through: a refused one still counts as changed.
+      const dirty = [...document.querySelectorAll("form[data-dirty]")].filter((f) => f !== form);
+      await Promise.all(dirty.map((f) => f.hsSave()));
+      await save(patchOf());
+    };
+    saveAll.addEventListener("click", saveEverything);
+    // A link out of the page with unsaved changes asks first, in the page's own dialog.
+    const leave = $("leave");
+    let target = "";
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest?.("a[href]");
+      if (!a || a.pathname === location.pathname || !unsaved()) return;
+      e.preventDefault();
+      target = a.href;
+      leave.showModal();
+    });
+    const go = () => { for (const f of document.querySelectorAll("form[data-dirty]")) delete f.dataset.dirty; location.assign(target); };
+    $("leave-stay").addEventListener("click", () => leave.close());
+    $("leave-discard").addEventListener("click", go);
+    $("leave-save").addEventListener("click", async () => { leave.close(); await saveEverything(); if (!unsaved()) go(); });
+  }
   $("skip")?.addEventListener("click", () => save({})); // saving once marks the first launch as done
 }
 
@@ -146,7 +216,7 @@ async function setupPacks() {
     const li = document.createElement("li");
     const label = document.createElement("label");
     const box = Object.assign(document.createElement("input"), { type: "checkbox", value: item, checked: true });
-    label.append(box, ` ${name} (${item})`);
+    label.append(box, ` ${item.startsWith("emotions/") ? t("emotions.title") : name} (${item})`); // an emotion set has no name
     li.append(label);
     list.append(li);
   }
@@ -183,13 +253,109 @@ async function setupPacks() {
   });
 }
 
+// --- persona and emotions ---------------------------------------------------
+// The editor shows the persona picked in the Personality list; the page's Save button writes it.
+async function setupPersona() {
+  const form = $("persona-form");
+  if (!form) return;
+  const select = $("personality"), el = form.elements, errors = $("persona-errors");
+  let list, active;
+  try { [list, { personality: active }] = await Promise.all([getJSON("/api/personalities"), getJSON("/api/settings")]); } catch { return; }
+  const option = (p) => new Option(`${p.name} (${p.id})`, p.id);
+  const fill = () => {
+    const p = list.find((x) => x.id === (select.value || active)) ?? list[0];
+    form.dataset.id = p.id;
+    [el.name.value, el.gender.value, el.text.value] = [p.name, p.gender, p.text];
+    $("persona-remove").hidden = p.id === "default"; // every other persona falls back to it
+    markClean(form);
+    errors.replaceChildren();
+  };
+  // A new or removed persona changes the list: the choice becomes the settings' to save.
+  const pick = (id) => {
+    select.replaceChildren(...list.map(option));
+    select.value = id;
+    select.closest("label").hidden = list.length < 2;
+    recheck($("settings-form"));
+    fill();
+  };
+  fill();
+  select.addEventListener("change", fill);
+  form.hsSave = async () => {
+    const res = await sendJSON("PUT", `/api/personalities/${form.dataset.id}`, { name: el.name.value, gender: el.gender.value, text: el.text.value });
+    if (!res.ok) { showFieldErrors(errors, res); return; }
+    list = res.data;
+    const p = list.find((x) => x.id === form.dataset.id);
+    select.querySelector(`option[value="${p.id}"]`).text = option(p).text;
+    errors.replaceChildren();
+    markClean(form);
+  };
+  $("persona-new").addEventListener("click", async () => {
+    const res = await sendJSON("POST", "/api/personalities", { name: t("persona.new_name"), text: t("persona.new_text") });
+    if (!res.ok) { showFieldErrors(errors, res); return; }
+    list = res.data.personalities;
+    pick(res.data.id);
+  });
+  $("persona-remove").addEventListener("click", async () => {
+    if (!confirm(`${t("persona.remove_confirm")} ${el.name.value}`)) return;
+    const res = await sendJSON("DELETE", `/api/personalities/${form.dataset.id}`);
+    if (!res.ok) { showFieldErrors(errors, res); return; }
+    list = res.data;
+    pick("default");
+  });
+}
+
+// Id, description given to the model and expression word; the face, sounds and registers stay in the file.
+async function setupEmotions() {
+  const form = $("emotions-form");
+  if (!form) return;
+  const body = $("emotions-rows");
+  const row = (e = { id: "", description: "", expression: "" }) => {
+    const tr = document.createElement("tr");
+    for (const [k, max] of [["id", 40], ["description", 300], ["expression", 100]]) {
+      // data-key, not name: a control named "id" would shadow the form's own id property
+      const input = Object.assign(document.createElement("input"), { type: "text", value: e[k], maxLength: max });
+      input.dataset.key = k;
+      input.setAttribute("aria-label", t(`emotions.${k}`));
+      tr.insertCell().append(input);
+    }
+    tr.insertCell().append(actionButton(t("emotions.remove"), () => { tr.remove(); recheck(form); }));
+    return tr;
+  };
+  const show = (rows) => { body.replaceChildren(...rows.map((e) => row(e))); markClean(form); };
+  try { show(await getJSON("/api/emotions")); } catch { return; }
+  $("emotions-add").addEventListener("click", () => { body.append(row()); recheck(form); body.lastElementChild.querySelector("input").focus(); });
+  form.hsSave = async () => {
+    const emotions = [...body.rows].map((tr) => Object.fromEntries([...tr.querySelectorAll("input")].map((i) => [i.dataset.key, i.value.trim()])));
+    const res = await sendJSON("PUT", "/api/emotions", { emotions });
+    if (!res.ok) { showFieldErrors($("emotions-errors"), res); return; }
+    show(res.data);
+    $("emotions-errors").replaceChildren();
+  };
+}
+
 // --- documents ------------------------------------------------------------
 const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolean);
+
+// A refused field in words: its label and what is wrong, from the type and limits the server sends.
+const FIELD_LABELS = {
+  name: "documents.name", folders: "documents.folders", command: "tools.command", env: "tools.env", url: "hermes.url",
+  key: "settings.key", token: "telegram.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
+  user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", stt_model: "settings.stt_model",
+};
+function errorLine(e) {
+  const name = (e.field ?? "").split(".").filter((p) => p !== "body" && !/^\d+$/.test(p)).at(-1) ?? "";
+  const c = e.ctx ?? {};
+  let type = e.type;
+  if (type === "missing" || (/too_short$/.test(type) && c.min_length === 1)) type = "missing"; // "at least 1" reads as required
+  else if (type === "value_error" && name === "url") type = "url";
+  const message = (ui[`error.${type}`] ?? t("error.invalid")).replace(/\{(\w+)\}/g, (_, k) => c[k] ?? "");
+  return name ? `${FIELD_LABELS[name] ? t(FIELD_LABELS[name]) : name} — ${message}` : message;
+}
 
 function showFieldErrors(list, res) {
   list.replaceChildren(...(res.data.errors ?? [{ message: res.data.error ?? t("documents.failed") }]).map((e) => {
     const li = document.createElement("li");
-    li.textContent = e.field ? `${e.field}: ${e.message}` : e.message;
+    li.textContent = e.field ? errorLine(e) : e.message;
     return li;
   }));
 }
@@ -204,7 +370,6 @@ function collectionItem(c) {
   folders.setAttribute("aria-label", `${t("documents.folders")}: ${c.name}`);
   const label = document.createElement("label");
   label.append(enabled, ` ${t("documents.enabled")}`);
-  const save = Object.assign(document.createElement("button"), { type: "submit", textContent: t("documents.save") });
   const remove = Object.assign(document.createElement("button"), { type: "button", textContent: t("documents.remove") });
   const errors = Object.assign(document.createElement("ul"), { className: "errors" });
   const summary = document.createElement("p");
@@ -216,13 +381,14 @@ function collectionItem(c) {
     if (res.ok) showDocuments(res.data); else showFieldErrors(errors, res);
   };
   form.addEventListener("submit", (e) => { e.preventDefault(); put(); });
-  enabled.addEventListener("change", put);
+  form.hsSave = put; // the page's Save button
   remove.addEventListener("click", async () => {
     if (!confirm(t("documents.remove_confirm"))) return;
     const res = await sendJSON("DELETE", `/api/documents/${c.id}`);
     if (res.ok) showDocuments(res.data);
   });
-  form.append(label, " ", name, " ", folders, " ", save, " ", remove, errors);
+  form.append(label, " ", name, " ", folders, " ", remove, errors);
+  markClean(form);
   li.append(form, summary);
   if (c.issue_count) {
     const details = document.createElement("details");
@@ -251,13 +417,10 @@ async function showDocuments(data) {
   if (!list) return;
   try { data ??= await getJSON("/api/documents"); } catch { return; }
   list.replaceChildren(...data.collections.map(collectionItem));
+  if (!data.collections.length) list.append(Object.assign(document.createElement("li"), { className: "hs-hint", textContent: t("documents.none") }));
   const missing = [!data.tools.pdf && t("documents.no_pdf"), !data.tools.ocr && t("documents.no_ocr")].filter(Boolean);
   $("documents-tools").hidden = missing.length === 0;
   $("documents-tools").textContent = missing.join(" ");
-  const l = data.limits;
-  $("documents-limits").textContent = `${t("documents.limits")} ${l.files} ${t("documents.files")} / ${t("documents.collection")}, `
-    + `${l.chunks} ${t("documents.chunks")}, ${Math.round(l.file / 1048576)} ${t("documents.mb_file")}, `
-    + `${Math.round(l.pdf / 1048576)} ${t("documents.mb_pdf")}, ${l.ocr_pages} ${t("documents.ocr_pages")}`;
   $("documents-status").textContent = data.scanning ? t("documents.scanning") : "";
   if (data.scanning) setTimeout(showDocuments, 2000);
 }

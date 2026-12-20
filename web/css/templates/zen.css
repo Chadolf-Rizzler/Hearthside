@@ -33,7 +33,7 @@
 #chat-input { border-width: 0 0 1px; border-radius: 0; background: none; font-size: 19px; text-align: center; }
 .hs-round { background: none; }
 .chat-line { border-radius: 4px; line-height: 1.5; }
-.chat-line, .chat-line.her, .chat-line.you { max-width: 100%; align-self: stretch; padding: 0; background: none; color: var(--hs-text); font-size: 17px; }
+.chat-line, .chat-line.companion, .chat-line.you { max-width: 100%; align-self: stretch; padding: 0; background: none; color: var(--hs-text); font-size: 17px; }
 .chat-line.you { color: var(--hs-muted); font-style: italic; }
 #messages { gap: 18px; }
 .hs-scene-note { font-size: 30px; color: var(--hs-text); }

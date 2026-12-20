@@ -17,6 +17,9 @@ from core.settings import SettingsStore
 
 from routes import invalid
 
+STT_MODELS = ("small", "medium", "large-v3-turbo")  # faster-whisper names, the installer's choices
+
+
 class ModelsIn(Strict):
     role: Literal["fast", "considered", "muse", "memory", "embeddings"] = "fast"
     url: str = ""  # empty: the role's saved address
@@ -29,9 +32,12 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
     @api.get("/api/settings")
     def get_settings():
         names = lambda c: {i: content.get(c, i).name for i in content.ids(c)}  # noqa: E731
+        # Name -> what to save: the installer's folder when it is there, else the name (faster-whisper downloads it).
+        folder = lambda n: settings.path.parent / "models" / f"faster-whisper-{n}"  # noqa: E731
         return {
             **settings.public(), "first_launch": settings.first_launch, "busy": chat.busy,
             **{c: names(c) for c in ("personalities", "languages", "voices", "avatars")},
+            "stt_models": {n: str(folder(n)) if folder(n).is_dir() else n for n in STT_MODELS},
         }
 
     @api.put("/api/settings")

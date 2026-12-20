@@ -33,7 +33,8 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
     async def say(req: SayIn):
         """One sentence of the reply as WAV. Errors are codes: the page then just stays silent."""
         try:
-            audio = await synthesize(http, settings.value.tts, content, settings.value.voice, req.text, req.emotion)
+            s = settings.value
+            audio = await synthesize(http, s.tts, content, s.voice, req.text, req.emotion, s.tts_engine, s.speech_language)
         except VoiceError as e:
             return JSONResponse({"code": e.code}, status_code=e.status)
         return Response(audio, media_type="audio/wav", headers={"cache-control": "no-store"})
@@ -55,7 +56,7 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
 
     @api.post("/api/voice/speaking")
     async def voice_speaking(s: SpeakingIn):
-        """Sent by the page every few seconds while it plays her voice: the muse and tool results wait."""
+        """Sent by the page every few seconds while it plays the companion's voice: the muse and tool results wait."""
         chat.heard_speaking(s.speaking)
         return {"speaking": chat.speaking}
 

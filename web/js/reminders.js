@@ -94,8 +94,7 @@ function setupReminderPanel() {
 }
 
 async function setupReminders() {
-  const form = $("reminder-form");
-  if (!form) return;
+  if (!$("reminders")) return;
   setupReminderPanel();
   try {
     const s = await getJSON("/api/settings");
@@ -103,13 +102,6 @@ async function setupReminders() {
     if (!s.timezone && zone) await sendJSON("PUT", "/api/settings", { timezone: zone });
   } catch { /* the engine falls back to the system's zone */ }
   showReminders();
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const body = { text: form.elements.text.value, due: form.elements.due.value, repeat: form.elements.repeat.value || null };
-    const { ok } = await sendJSON("POST", "/api/reminders", body);
-    $("reminder-status").textContent = t(ok ? "reminders.added" : "reminders.failed");
-    if (ok) { form.reset(); showReminders(); }
-  });
   // A page nobody sees comes last in the reminder cascade: messaging or the phone get them first.
   const visibility = () => sendJSON("POST", "/api/page", { visible: document.visibilityState === "visible" }).catch(() => {});
   document.addEventListener("visibilitychange", visibility);
@@ -188,19 +180,11 @@ async function setupApp() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
 }
 
-// The setting is read on every page (her page shows the notifications); the switches sit on the settings page.
+// The setting is read on every page (the main page shows the notifications); the switches sit on the settings page.
 async function setupNotifications() {
   let s;
   try { s = await getJSON("/api/settings"); } catch { return; }
   notifyHide = s.notify_hide_text;
-  const hide = $("notify-hide");
-  if (hide) {
-    hide.checked = notifyHide;
-    hide.addEventListener("change", async () => {
-      const { ok } = await sendJSON("PUT", "/api/settings", { notify_hide_text: hide.checked });
-      if (ok) notifyHide = hide.checked;
-    });
-  }
   const box = $("notify");
   if (!box || !("Notification" in window)) return;
   box.hidden = false;

@@ -51,7 +51,7 @@ L'installateur s'adapte à la mémoire de la carte NVIDIA :
 
 | Mémoire graphique | Serveur de voix | Reconnaissance vocale |
 |---|---|---|
-| 8 Go ou plus | carte | faster-whisper medium sur la carte |
+| 8 Go ou plus | carte | faster-whisper large-v3-turbo sur la carte |
 | 4 à 7 Go | carte | faster-whisper medium sur le processeur (int8) |
 | moins de 4 Go, aucune carte, `--cpu` | processeur | faster-whisper small sur le processeur |
 

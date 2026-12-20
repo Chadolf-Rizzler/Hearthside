@@ -32,13 +32,13 @@
 
 <header class="hs-head">
   <a class="hs-brand" href="/"><i class="hs-logo" aria-hidden="true"></i><b data-i18n="app.title">Hearthside</b></a>
-  <a class="hs-btn" href="/" data-i18n="settings.back">Back to her</a>
+  <a class="hs-btn" href="/" data-i18n="settings.back">Back to the conversation</a>
 </header>
 <div class="hs-banner" id="banner" role="status"></div>
 <p id="update" class="hs-update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
   <button type="button" class="hs-btn" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
 
-<!-- the settings the server keeps: fields anywhere on the page join it with form="settings-form"; every change is saved by itself -->
+<!-- the settings the server keeps: fields anywhere on the page join it with form="settings-form"; the Save button sends them -->
 <form id="settings-form" data-roles="fast considered muse memory embeddings" data-done="" novalidate hidden></form>
 
 <main class="hs-settings">
@@ -46,6 +46,7 @@
     <h1 id="settings-title" data-i18n="settings.title">Settings</h1>
     <ul>
       <li><a href="#general" data-i18n="settings.s.general">General</a></li>
+      <li><a href="#persona" data-i18n="settings.s.persona">Persona</a></li>
       <li><a href="#modeles" data-i18n="settings.s.models">Models</a></li>
       <li><a href="#voix" data-i18n="settings.s.voice">Voice</a></li>
       <li><a href="#avatar" data-i18n="settings.s.avatar">Avatar and scene</a></li>
@@ -63,13 +64,20 @@
       <div class="hs-group">
         <label class="hs-field"><span data-i18n="settings.user_name">Your name</span>
           <input type="text" id="user_name" name="user_name" form="settings-form" maxlength="100" autocomplete="given-name"></label>
-        <label class="hs-field"><span data-i18n="settings.personality">Personality</span>
-          <select id="personality" name="personality" form="settings-form"></select></label>
+        <label class="hs-field"><span data-i18n="settings.user_gender">Your gender</span>
+          <select id="user_gender" name="user_gender" form="settings-form">
+            <option value="" data-i18n="gender.none">Not specified</option>
+            <option value="female" data-i18n="gender.female">Woman</option>
+            <option value="male" data-i18n="gender.male">Man</option>
+            <option value="neutral" data-i18n="gender.neutral">Non-binary</option>
+          </select></label>
         <label class="hs-field"><span data-i18n="settings.language">Language</span>
           <select id="speech_language" name="speech_language" form="settings-form"></select></label>
         <label class="hs-field"><span data-i18n="settings.timezone">Time zone</span>
           <input type="text" id="timezone" name="timezone" form="settings-form" maxlength="64" placeholder="Europe/Paris"></label>
-        <label class="hs-check"><input type="checkbox" id="notify-hide"> <span data-i18n="notify.hide">Hide the text in notifications</span></label>
+        <label class="hs-field"><span data-i18n="settings.city">City</span>
+          <input type="text" id="city" name="city" form="settings-form" maxlength="100" placeholder="Paris"></label>
+        <label class="hs-check"><input type="checkbox" id="notify-hide" name="notify_hide_text" form="settings-form"> <span data-i18n="notify.hide">Hide the text in notifications</span></label>
       </div>
       <div class="hs-group" id="notify" hidden>
         <button type="button" class="hs-btn hs-primary" id="notify-on" data-i18n="notify.enable">Notify me on this device</button>
@@ -85,14 +93,14 @@
       </div>
       <div class="hs-group">
         <h3 data-i18n="muse.title">Private thoughts</h3>
-        <label class="hs-field"><span data-i18n="settings.muse_frequency">Private thoughts</span>
+        <label class="hs-field"><span data-i18n="settings.muse_frequency">Frequency</span>
           <select id="muse_frequency" name="muse_frequency" form="settings-form">
             <option value="normal" data-i18n="settings.muse.normal">Normal</option>
             <option value="rare" data-i18n="settings.muse.rare">Rare</option>
             <option value="off" data-i18n="settings.muse.off">Off</option>
           </select></label>
         <details class="hs-fold">
-          <summary data-i18n="muse.help">Her journal.</summary>
+          <summary data-i18n="muse.help">Journal</summary>
           <p class="hs-hint" id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>
           <ul id="muse-journal"></ul>
           <button type="button" class="hs-btn" id="muse-clear" data-i18n="muse.clear">Clear the journal</button>
@@ -124,6 +132,45 @@
       </div>
     </section>
 
+    <section class="hs-section" id="persona" aria-labelledby="persona-h">
+      <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
+      <h2 id="persona-h" data-i18n="settings.s.persona">Persona</h2>
+      <div class="hs-group">
+        <label class="hs-field"><span data-i18n="settings.personality">Personality</span>
+          <select id="personality" name="personality" form="settings-form"></select></label>
+        <form id="persona-form" novalidate>
+          <label class="hs-field"><span data-i18n="persona.name">Name</span>
+            <input type="text" name="name" maxlength="100" required></label>
+          <label class="hs-field"><span data-i18n="persona.gender">Gender</span>
+            <select name="gender">
+            <option value="" data-i18n="gender.none">Not specified</option>
+            <option value="female" data-i18n="gender.female">Woman</option>
+            <option value="male" data-i18n="gender.male">Man</option>
+            <option value="neutral" data-i18n="gender.neutral">Non-binary</option>
+            </select></label>
+          <label class="hs-field"><span data-i18n="persona.text">Description</span>
+            <textarea name="text" rows="14" maxlength="20000" required></textarea></label>
+          <div class="hs-row">
+            <button type="button" class="hs-btn" id="persona-new" data-i18n="persona.new">New persona</button>
+            <button type="button" class="hs-btn" id="persona-remove" data-i18n="persona.remove">Remove this persona</button>
+          </div>
+          <ul class="errors" id="persona-errors"></ul>
+        </form>
+      </div>
+      <form class="hs-group" id="emotions-form" novalidate>
+        <h3 data-i18n="emotions.title">Emotions</h3>
+        <div class="hs-scroll">
+          <table class="hs-table">
+            <thead><tr><th scope="col" data-i18n="emotions.id">Id</th><th scope="col" data-i18n="emotions.description">Description</th>
+              <th scope="col" data-i18n="emotions.expression">Expression</th><th scope="col"><span class="u-sr" data-i18n="emotions.remove">Remove</span></th></tr></thead>
+            <tbody id="emotions-rows"></tbody>
+          </table>
+        </div>
+        <button type="button" class="hs-btn" id="emotions-add" data-i18n="emotions.add">Add an emotion</button>
+        <ul class="errors" id="emotions-errors"></ul>
+      </form>
+    </section>
+
     <section class="hs-section" id="modeles" aria-labelledby="modeles-h">
       <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
       <h2 id="modeles-h" data-i18n="settings.s.models">Models</h2>
@@ -152,19 +199,17 @@
       <div class="hs-role">
         <p class="hs-role-name" data-role-legend></p>
         <p class="hs-hint" data-role-note hidden></p>
-        <label class="hs-field"><span data-i18n="settings.url">Server address (with /v1)</span>
-          <span class="hs-row"><input data-field="url" type="url" placeholder="http://127.0.0.1:11434/v1">
-            <button type="button" class="hs-btn" data-detect data-i18n="settings.detect">Detect models</button></span></label>
-        <label class="hs-field"><span data-i18n="settings.model">Model</span>
-          <input data-field="model" type="text"><datalist data-models></datalist></label>
-        <details class="hs-fold">
-          <summary data-i18n="settings.advanced">Advanced options</summary>
+        <label class="hs-check" data-same hidden><input type="checkbox" data-field="same_as_fast"> <span data-i18n="settings.same_as_fast">Same address and key as Fast reply</span></label>
+        <div data-own-server>
+          <label class="hs-field"><span data-i18n="settings.url">Server address (with /v1)</span>
+            <input data-field="url" type="url" placeholder="http://127.0.0.1:11434/v1"></label>
           <label class="hs-field"><span data-i18n="settings.key">Key</span>
             <input data-field="key" type="password" autocomplete="off"></label>
           <label class="hs-check" data-key-remove hidden><input type="checkbox" data-field="remove_key"> <span data-i18n="settings.key_remove">Remove the saved key</span></label>
-          <label class="hs-field"><span data-i18n="settings.timeout">Time limit (seconds)</span>
-            <input data-field="timeout" type="number" min="1" max="600" step="1"></label>
-        </details>
+        </div>
+        <label class="hs-field"><span data-i18n="settings.model">Model</span>
+          <span class="hs-row"><input data-field="model" type="text">
+            <button type="button" class="hs-btn" data-detect data-i18n="settings.detect">Detect models</button></span></label>
       </div>
     </template>
 
@@ -182,23 +227,28 @@
         <h3 data-i18n="settings.voice_title">Voice</h3>
         <label class="hs-field"><span data-i18n="settings.voice">Voice pack</span>
           <select id="voice" name="voice" form="settings-form"></select></label>
-        <label class="hs-field"><span data-i18n="settings.tts_url">Speech server address (fish-speech, without /v1)</span>
-          <input type="url" id="tts-url" name="tts.url" form="settings-form" placeholder="http://127.0.0.1:8080"></label>
-        <details class="hs-fold">
-          <summary data-i18n="settings.advanced">Advanced options</summary>
+        <label class="hs-field"><span data-i18n="settings.tts_engine">Speech server</span>
+          <select id="tts_engine" name="tts_engine" form="settings-form">
+            <option value="fish-speech">fish-speech</option>
+            <option value="gpt-sovits">GPT-SoVITS</option>
+          </select></label>
+        <div class="hs-row">
+          <label class="hs-field"><span data-i18n="settings.tts_url">Speech server address (without /v1)</span>
+            <input type="url" id="tts-url" name="tts.url" form="settings-form" placeholder="http://127.0.0.1:8080"></label>
           <label class="hs-field"><span data-i18n="settings.key">Key</span>
             <input type="password" id="tts-key" name="tts.key" form="settings-form" autocomplete="off"></label>
-          <label class="hs-check" id="tts-key-remove" hidden><input type="checkbox" name="tts.remove_key" form="settings-form"> <span data-i18n="settings.key_remove">Remove the saved key</span></label>
-          <label class="hs-field"><span data-i18n="settings.timeout">Time limit (seconds)</span>
-            <input type="number" id="tts-timeout" name="tts.timeout" form="settings-form" min="1" max="600" step="1"></label>
-          <label class="hs-field"><span data-i18n="settings.stt_model">Speech recognition model</span>
-            <input type="text" id="stt_model" name="stt_model" form="settings-form" maxlength="200" placeholder="small"></label>
-          <label class="hs-field"><span data-i18n="settings.stt_device">Speech recognition runs on</span>
-            <select id="stt_device" name="stt_device" form="settings-form">
-              <option value="cpu" data-i18n="settings.stt_cpu">Processor</option>
-              <option value="cuda" data-i18n="settings.stt_cuda">Graphics card (CUDA)</option>
-            </select></label>
-        </details>
+        </div>
+        <label class="hs-check" id="tts-key-remove" hidden><input type="checkbox" name="tts.remove_key" form="settings-form"> <span data-i18n="settings.key_remove">Remove the saved key</span></label>
+      </div>
+      <div class="hs-group">
+        <h3 data-i18n="settings.stt_title">Speech recognition</h3>
+        <label class="hs-field"><span data-i18n="settings.stt_model">Speech recognition model</span>
+          <select id="stt_model" name="stt_model" form="settings-form"></select></label>
+        <label class="hs-field"><span data-i18n="settings.stt_device">Speech recognition runs on</span>
+          <select id="stt_device" name="stt_device" form="settings-form">
+            <option value="cpu" data-i18n="settings.stt_cpu">Processor</option>
+            <option value="cuda" data-i18n="settings.stt_cuda">Graphics card (CUDA)</option>
+          </select></label>
       </div>
     </section>
 
@@ -214,7 +264,7 @@
           <p class="hs-float-bubble" id="bubble" hidden></p>
           <div class="hs-caption" aria-hidden="true"><p id="subtitle" hidden></p></div>
         </div>
-        <p class="hs-hint" id="scene-help" data-i18n="scene.help">Drop a Live2D model folder or .zip, or a .vrm file, onto the scene to import it.</p>
+        <p class="u-sr" id="scene-help" data-i18n="scene.help">Drop a Live2D model folder or .zip, or a .vrm file, onto the scene to import it.</p>
         <label class="hs-field"><span data-i18n="scene.avatar">Avatar on the scene</span>
           <span class="hs-row"><select id="avatar-select"></select>
             <button type="button" class="hs-btn" id="avatar-remove" data-i18n="scene.remove">Remove this avatar</button></span></label>
@@ -240,7 +290,7 @@
       </div>
       <!-- shown only when the avatar has expressions or motions to choose from (scene.js unhides the table) -->
       <div class="hs-group" id="avatar-emotions">
-        <details class="hs-fold">
+        <form id="avatar-mapping-form" novalidate><details class="hs-fold">
           <summary data-i18n="scene.map_title">Emotions: what the avatar shows for each</summary>
           <div class="hs-scroll">
             <table class="hs-table" id="avatar-mapping" hidden>
@@ -249,8 +299,7 @@
               <tbody></tbody>
             </table>
           </div>
-          <button type="button" class="hs-btn" id="avatar-mapping-save" hidden data-i18n="scene.map_save">Save the corrections</button>
-        </details>
+        </details></form>
       </div>
     </section>
 
@@ -258,15 +307,11 @@
       <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
       <h2 id="documents-h" data-i18n="settings.s.documents">Documents</h2>
       <div class="hs-group">
-        <p class="hs-hint" data-i18n="documents.help">Folders she can answer from. Files stay where they are: nothing is copied or moved.</p>
+        <p class="hs-hint" data-i18n="documents.help">Folders used to answer.</p>
         <p class="hs-hint warning" id="documents-tools" hidden></p>
         <ul id="collections"></ul>
         <button type="button" class="hs-btn" id="documents-scan" data-i18n="documents.scan">Rescan now</button>
         <p class="hs-hint" id="documents-status" role="status" aria-live="polite"></p>
-        <details class="hs-fold">
-          <summary data-i18n="settings.advanced">Advanced options</summary>
-          <p class="hs-hint" id="documents-limits"></p>
-        </details>
       </div>
       <form class="hs-group" id="collection-add" novalidate>
         <h3 data-i18n="documents.add_button">Add</h3>
@@ -284,7 +329,7 @@
       <h2 id="outils-h" data-i18n="settings.s.tools">Tools and agent</h2>
       <div class="hs-group">
         <h3 data-i18n="tools.title">Tools</h3>
-        <p class="hs-hint" data-i18n="tools.help">Programs she can use for you (MCP servers).</p>
+        <p class="hs-hint" data-i18n="tools.help">Programs the companion can use (MCP servers).</p>
         <ul id="tool-servers"></ul>
         <details class="hs-fold">
           <summary data-i18n="tools.add_button">Add</summary>
@@ -303,19 +348,13 @@
       </div>
       <form class="hs-group" id="hermes-form" novalidate>
         <h3 data-i18n="hermes.title">Agent (Hermes)</h3>
-        <p class="hs-hint" data-i18n="hermes.help">An external agent she can hand tasks to.</p>
+        <p class="hs-hint" data-i18n="hermes.help">An external agent to hand tasks to.</p>
         <label class="hs-check"><input type="checkbox" name="enabled"> <span data-i18n="hermes.enabled">Enabled</span></label>
         <label class="hs-field"><span data-i18n="hermes.url">Address</span>
           <input type="url" id="hermes-url" name="url" maxlength="500" placeholder="http://127.0.0.1:8642"></label>
-        <details class="hs-fold">
-          <summary data-i18n="settings.advanced">Advanced options</summary>
-          <label class="hs-field"><span data-i18n="hermes.key">Key</span>
-            <input type="password" id="hermes-key" name="key" autocomplete="off" maxlength="500"></label>
-        </details>
-        <div class="hs-row">
-          <button type="submit" class="hs-btn hs-primary" data-i18n="hermes.save">Save</button>
-          <button type="button" class="hs-btn" id="hermes-test" data-i18n="hermes.test">Test</button>
-        </div>
+        <label class="hs-field"><span data-i18n="hermes.key">Key</span>
+          <input type="password" id="hermes-key" name="key" autocomplete="off" maxlength="500"></label>
+        <button type="button" class="hs-btn" id="hermes-test" data-i18n="hermes.test">Test</button>
         <p class="hs-hint" id="hermes-status" role="status" aria-live="polite"></p>
         <ul class="errors" id="hermes-errors"></ul>
       </form>
@@ -331,9 +370,9 @@
       <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
       <h2 id="telegram-h" data-i18n="settings.s.telegram">Telegram</h2>
       <form class="hs-group" id="telegram-form" novalidate>
-        <p class="hs-hint" data-i18n="telegram.help">Write to her from Telegram.</p>
-        <p class="hs-hint"><span id="telegram-state" role="status" aria-live="polite"></span></p>
-        <p class="hs-hint" id="telegram-refused" hidden><span data-i18n="telegram.refused">Not allowed, wrote to her:</span> <span id="telegram-refused-who"></span>
+        <p class="hs-hint" data-i18n="telegram.help">Chat from Telegram.</p>
+        <p class="hs-hint warning" id="telegram-state" role="status" aria-live="polite"></p>
+        <p class="hs-hint" id="telegram-refused" hidden><span data-i18n="telegram.refused">Not allowed, sent a message:</span> <span id="telegram-refused-who"></span>
           <button type="button" class="hs-btn" id="telegram-allow" data-i18n="telegram.allow">Allow this account</button></p>
         <span id="telegram-light" hidden></span>
         <label class="hs-check"><input type="checkbox" name="enabled"> <span data-i18n="telegram.enabled">Enabled</span></label>
@@ -341,11 +380,8 @@
           <input type="password" id="telegram-token" name="token" autocomplete="off" maxlength="100"></label>
         <label class="hs-field"><span data-i18n="telegram.allowed">Allowed accounts</span>
           <input type="text" id="telegram-allowed" name="allowed" inputmode="numeric"></label>
-        <label class="hs-check"><input type="checkbox" name="spontaneous"> <span data-i18n="telegram.spontaneous">She may write first</span></label>
-        <div class="hs-row">
-          <button type="submit" class="hs-btn hs-primary" data-i18n="telegram.save">Save</button>
-          <button type="button" class="hs-btn" id="telegram-test" data-i18n="telegram.test">Test</button>
-        </div>
+        <label class="hs-check"><input type="checkbox" name="spontaneous"> <span data-i18n="telegram.spontaneous">May write first</span></label>
+        <button type="button" class="hs-btn" id="telegram-test" data-i18n="telegram.test">Test</button>
         <p class="hs-hint" id="telegram-status" role="status" aria-live="polite"></p>
         <ul class="errors" id="telegram-errors"></ul>
       </form>
@@ -356,7 +392,6 @@
       <h2 id="apparence-h" data-i18n="settings.s.appearance">Appearance</h2>
       <div class="hs-group">
         <h3 id="template-h" data-i18n="template.section">Template</h3>
-        <p class="hs-hint" data-i18n="template.hint">Choose how the pages look. The choice stays in this browser.</p>
         <div class="hs-row" id="templateChoices" role="radiogroup" aria-labelledby="template-h"></div>
       </div>
       <div class="hs-group">
@@ -368,7 +403,6 @@
           <summary data-i18n="template.custom_hint">Or write your own template in CSS. It stays in this browser.</summary>
           <label class="hs-field"><span data-i18n="template.name">Template name</span>
             <input type="text" id="templateName" autocomplete="off" maxlength="80"></label>
-          <p class="hs-hint" data-i18n="template.help">Start from the current template: the variables at its top set the colours and fonts. The page shows your CSS as you type.</p>
           <div class="hs-row">
             <button type="button" class="hs-btn" id="templateFrom" data-i18n="template.from">Start from the current template</button>
             <label class="hs-btn"><span data-i18n="template.import">Import a .css file</span>
@@ -388,6 +422,19 @@
     </section>
   </div>
 </main>
-<p id="settings-status" role="status" aria-live="polite"></p>
+<dialog class="hs-ask" id="leave" aria-labelledby="leave-text">
+  <div class="hs-out-card">
+    <p id="leave-text" data-i18n="settings.leave">Some changes are not saved.</p>
+    <div class="hs-row">
+      <button type="button" class="hs-btn" id="leave-stay" data-i18n="settings.leave_stay">Stay</button>
+      <button type="button" class="hs-btn" id="leave-discard" data-i18n="settings.leave_discard">Leave without saving</button>
+      <button type="button" class="hs-btn hs-primary" id="leave-save" data-i18n="settings.leave_save">Save and leave</button>
+    </div>
+  </div>
+</dialog>
+<div class="hs-savebar">
+  <button type="button" class="hs-btn hs-primary" id="save-all" data-i18n="settings.save">Save</button>
+  <p id="settings-status" role="status" aria-live="polite"></p>
+</div>
 </body>
 </html>

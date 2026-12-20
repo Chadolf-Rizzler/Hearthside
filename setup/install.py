@@ -6,7 +6,7 @@
   --cpu    no graphics card: CPU builds of torch, recognition and speech on the processor
   --only   a partial install: some components only (default: all)
 
-Sized to the NVIDIA card's memory: 8 GB or more, all on the card (faster-whisper medium); 4 GB, the speech
+Sized to the NVIDIA card's memory: 8 GB or more, all on the card (faster-whisper large-v3-turbo); 4 GB, the speech
 server on the card and faster-whisper medium on the processor (int8); less or none, all on the processor (small).
 
 Components: core (the app's environment), voice (speech recognition: faster-whisper and its model),
@@ -52,6 +52,16 @@ MODELS = {
             "model.bin": (1527906378, "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae"),
             "tokenizer.json": (2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
             "vocabulary.txt": (459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+        },
+    },
+    "whisper-large-v3-turbo": {  # the name faster-whisper itself uses; the repository moved from mobiuslabsgmbh
+        "repo": "dropbox-dash/faster-whisper-large-v3-turbo", "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+        "files": {
+            "config.json": (2263, "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e"),
+            "preprocessor_config.json": (340, "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"),  # 128 mel bins
+            "model.bin": (1617884929, "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"),
+            "tokenizer.json": (2710337, "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"),
+            "vocabulary.json": (1068114, "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"),
         },
     },
     "fish": {
@@ -217,13 +227,13 @@ def plan(vram: int) -> tuple[str, str, bool]:
     """Graphics memory in MiB (0: none) -> (whisper model, its device, speech server on the processor).
 
     >>> plan(0), plan(2048), plan(4096), plan(8192)
-    (('whisper-small', 'cpu', True), ('whisper-small', 'cpu', True), ('whisper-medium', 'cpu', False), ('whisper-medium', 'cuda', False))
+    (('whisper-small', 'cpu', True), ('whisper-small', 'cpu', True), ('whisper-medium', 'cpu', False), ('whisper-large-v3-turbo', 'cuda', False))
     """
     if vram < 3500:  # fish-speech in half precision needs about 3 GB
         return "whisper-small", "cpu", True
     if vram < 7000:  # the card is the speech server's: recognition on the processor (int8)
         return "whisper-medium", "cpu", False
-    return "whisper-medium", "cuda", False  # room for both (nvidia-smi says 7800-8192 for an 8 GB card)
+    return "whisper-large-v3-turbo", "cuda", False  # room for both, turbo ~2 GB (nvidia-smi says 7800-8192 for an 8 GB card)
 
 
 class Installer:

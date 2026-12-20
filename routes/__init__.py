@@ -113,8 +113,9 @@ def create_app(
 
 
 def invalid(errors: list[dict]) -> JSONResponse:
-    # Field and message only: the default 422 echoes the input back, keys included.
-    fields = [{"field": ".".join(map(str, e["loc"])), "message": e["msg"]} for e in errors]
+    # Field, kind and limits only: the default 422 echoes the input back, keys included. The page words them.
+    fields = [{"field": ".".join(map(str, e["loc"])), "message": e["msg"], "type": e.get("type", ""),
+               "ctx": {k: v for k, v in e.get("ctx", {}).items() if isinstance(v, (int, float))}} for e in errors]
     return JSONResponse({"errors": fields}, status_code=422)
 
 

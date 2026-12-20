@@ -4,7 +4,7 @@ let replying = 0; // streams still open: the send button is a stop button meanwh
 
 function addMessage(role, text) {
   const li = document.createElement("li");
-  li.className = `chat-line ${role === "user" ? "you" : "her"}`;
+  li.className = `chat-line ${role === "user" ? "you" : "companion"}`;
   const who = Object.assign(document.createElement("span"), { className: "u-sr",
     textContent: `${role === "user" ? t("chat.you") : companion || t("app.title")}: ` });
   const body = document.createElement("span");
@@ -17,7 +17,7 @@ function addMessage(role, text) {
   return { li, body, note };
 }
 
-// A reply that set a reminder shows it under her words: "Reminder · tomorrow 10:00".
+// A reply that set a reminder shows it under the reply: "Reminder · tomorrow 10:00".
 function reminderCard(msg, r) {
   const card = Object.assign(document.createElement("p"), { className: "hs-card" });
   card.append(Object.assign(document.createElement("b"), { textContent: t("reminders.one") }), ` · ${dueText(r.due)}`);
@@ -72,7 +72,7 @@ function turnHandler(first) {
   };
 }
 
-// Send while she is quiet, Stop while she answers or speaks.
+// Send while the companion is quiet, Stop while it answers or speaks.
 function syncSend() {
   const button = $("chat-send");
   if (!button) return;
@@ -80,10 +80,10 @@ function syncSend() {
   button.classList.toggle("hs-busy", busy);
   button.setAttribute("aria-label", t(busy ? "chat.stop" : "chat.send"));
 }
-setInterval(syncSend, 400); // her voice ends on its own (speech.js): no event to wait for
+setInterval(syncSend, 400); // the voice ends on its own (speech.js): no event to wait for
 
 async function send(text) {
-  if (speaking()) await interrupt(); // what she had said goes with the stop: the rest was never heard
+  if (speaking()) await interrupt(); // what was already said goes with the stop: the rest was never heard
   addMessage("user", text);
   const msg = addMessage("assistant", "");
   msg.li.setAttribute("aria-busy", "true"); // announce the reply once, not every word
@@ -130,7 +130,7 @@ async function setupChat() {
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();
-    // while she answers the button stops her; something typed is sent instead, which preempts the reply anyway
+    // while a reply runs the button stops it; something typed is sent instead, which preempts the reply anyway
     if (!text) { if ($("chat-send").classList.contains("hs-busy")) interrupt(); return; }
     input.value = "";
     send(text); // not awaited: a new message may preempt the reply in progress

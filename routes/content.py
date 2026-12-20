@@ -1,6 +1,8 @@
-"""Content: diagnostics, reload, translations, the scene's background, avatars, packs."""
+"""Content: diagnostics, reload, translations, the scene's background, avatars, personas, emotions, packs."""
 
 import asyncio
+import json
+import re
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Annotated
@@ -11,8 +13,8 @@ from pydantic import Field, StringConstraints, ValidationError
 
 from content.avatar import describe, import_avatar, remove_avatar, save_mapping
 from core.atomic import atomic_write
-from content.loader import Content
-from content.schemas import IMAGE_SUFFIXES, Strict
+from content.loader import USER_CATEGORIES, Content
+from content.schemas import IMAGE_SUFFIXES, EmotionSet, Gender, Strict, TagId
 from content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from core.settings import SettingsStore
 
@@ -22,6 +24,25 @@ from routes import invalid
 class MappingIn(Strict):
     expressions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
     motions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
+
+
+class PersonaIn(Strict):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\r\n]*$")]
+    gender: Gender = ""
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20000)]
+
+
+class EmotionRow(Strict):
+    id: TagId
+    description: str = Field("", max_length=300)
+    expression: str = Field("", max_length=100)
+
+
+class EmotionsIn(Strict):
+    emotions: list[EmotionRow] = Field(min_length=1, max_length=100)
+
+
+PERSONA_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 
 
 def routes(content: Content, settings: SettingsStore, data_dir: Path,
@@ -141,10 +162,88 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
         scene_changed()
         return describe(content, avatar_id)
 
+    # --- personas: user-content/personalities/<id>.md, front matter then the text ---
+    personas = content.content_dir / "personalities"
+
+    def persona_list():
+        return [{"id": i, "name": p.name, "gender": p.gender, "text": p.text}
+                for i in content.ids("personalities") if (p := content.get("personalities", i))]
+
+    def write_persona(pid: str, p: PersonaIn):
+        head = f"name: {p.name}\n" + (f"gender: {p.gender}\n" if p.gender else "")
+        atomic_write(personas / f"{pid}.md", f"---\n{head}---\n{p.text}\n")
+        content.reload()
+
+    @api.get("/api/personalities")
+    def personalities():
+        return persona_list()
+
+    @api.post("/api/personalities")
+    def persona_add(p: PersonaIn):
+        base = re.sub(r"[^a-z0-9]+", "-", p.name.lower()).strip("-")[:30] or "persona"
+        pid = next(c for c in (base, *(f"{base}-{n}" for n in range(2, 1000))) if c not in content.ids("personalities"))
+        try:
+            write_persona(pid, p)
+        except OSError:
+            return JSONResponse({"error": "cannot save the persona"}, status_code=500)
+        return {"id": pid, "personalities": persona_list()}
+
+    @api.put("/api/personalities/{pid}")
+    def persona_save(pid: str, p: PersonaIn):
+        if not PERSONA_ID.match(pid) or pid not in content.ids("personalities"):
+            return JSONResponse({"error": "unknown persona"}, status_code=404)
+        try:
+            write_persona(pid, p)
+        except OSError:
+            return JSONResponse({"error": "cannot save the persona"}, status_code=500)
+        return persona_list()
+
+    @api.delete("/api/personalities/{pid}")
+    def persona_remove(pid: str):
+        # The built-in one stays: every other persona falls back to it.
+        if pid == "default" or not PERSONA_ID.match(pid) or not (personas / f"{pid}.md").is_file():
+            return JSONResponse({"error": "cannot remove this persona"}, status_code=400)
+        try:
+            (personas / f"{pid}.md").unlink()
+        except OSError:
+            return JSONResponse({"error": "cannot remove the persona"}, status_code=500)
+        content.reload()
+        return persona_list()
+
+    # --- emotions: the set's id, description and expression word; face, sounds and registers are kept ---
+    @api.get("/api/emotions")
+    def emotions():
+        return [{"id": e.id, "description": e.description, "expression": e.expression or ""}
+                for e in content.get("emotions", "default").emotions]
+
+    @api.put("/api/emotions")
+    async def emotions_save(body: EmotionsIn):
+        if len({r.id for r in body.emotions}) != len(body.emotions):
+            return invalid([{"loc": ("emotions",), "msg": "each emotion id once", "type": "value_error"}])
+        path = content.content_dir / "emotions" / "default.json"
+        source = path if path.is_file() else content.defaults_dir / "emotions" / "default.json"
+        data = json.loads(source.read_text(encoding="utf-8"))
+        old = {e["id"]: e for e in data.get("emotions", [])}
+        # Written even when empty (null): a cleared expression must not come back from the built-in set.
+        data["emotions"] = [{**old.get(r.id, {}), "id": r.id, "description": r.description, "expression": r.expression or None}
+                            for r in body.emotions]
+        try:
+            EmotionSet.model_validate(data)
+        except ValidationError as e:
+            return invalid(e.errors())
+        try:
+            atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2))
+        except OSError:
+            return JSONResponse({"error": "cannot save the emotions"}, status_code=500)
+        content.reload()
+        scene_changed()  # the avatar's expressions follow the emotions
+        return emotions()
+
     @api.get("/api/packs/items")
     def pack_items():
+        # Languages ship with the app (setup/defaults), never in user-content: a pack cannot carry them.
         return [{"item": f"{c}/{i}", "name": getattr(item, "name", i)}
-                for c, by_id in content.items.items() for i, item in by_id.items()]
+                for c in USER_CATEGORIES for i, item in content.items.get(c, {}).items()]
 
     @api.get("/api/packs/export")
     def pack_export(name: str = "pack", item: Annotated[list[str] | None, Query()] = None):

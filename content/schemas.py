@@ -81,9 +81,13 @@ class EmotionSet(Strict):
         return self
 
 
+Gender = Literal["", "female", "male", "neutral"]  # "": not said, nothing goes in the prompt
+
+
 class Personality(Strict):
     name: NonEmpty
     text: NonEmpty
+    gender: Gender = ""  # front matter `gender:`; tells the model how to speak of itself
 
 
 class Avatar(Strict):

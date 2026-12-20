@@ -24,9 +24,9 @@
 .hs-page *, .hs-page *::before, .hs-page *::after { border-radius: 0 !important; }
 .hs-brand b { letter-spacing: .04em; text-transform: uppercase; }
 
-/* her page: one-pixel accent frames, the conversation as a log */
+/* the main page: one-pixel accent frames, the conversation as a log */
 .hs-scene, .hs-talk, .hs-float-bubble, #subtitle, .hs-voice, .hs-menu, .hs-import { border: 1px solid var(--hs-accent); }
-.chat-line, .chat-line.you, .chat-line.her { max-width: 100%; align-self: stretch; padding: 0; background: none; color: var(--hs-accent); }
+.chat-line, .chat-line.you, .chat-line.companion { max-width: 100%; align-self: stretch; padding: 0; background: none; color: var(--hs-accent); }
 .chat-line .u-sr { position: static; width: auto; height: auto; overflow: visible; clip: auto; margin-right: .6em; font-weight: 700; }
 .chat-line::before { content: "> "; opacity: .6; }
 .chat-line.you { opacity: .75; }

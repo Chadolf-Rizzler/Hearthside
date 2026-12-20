@@ -477,7 +477,7 @@ class Tools:
         if events is None:  # a turn started meanwhile
             self.results = items + self.results
         else:
-            # Asked for from the phone: the answer goes back there, like any reply (not a message she starts).
+            # Asked for from the phone: the answer goes back there, like any reply (not a message the companion starts).
             reply = any(i.get("via") == "telegram" for i in items)
             self._spawn(self.chat.reminders.forward(events, "tool", reply=reply))
 

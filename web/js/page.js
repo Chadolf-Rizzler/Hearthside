@@ -26,7 +26,7 @@ function applyText(root) {
 async function translate() {
   let s = {};
   try { s = await getJSON("/api/settings"); } catch { /* the browser's language */ }
-  const lang = s.speech_language || navigator.language.slice(0, 2); // one language: hers is the page's
+  const lang = s.speech_language || navigator.language.slice(0, 2); // one language: the companion's is the page's
   try {
     ui = await getJSON(`/api/i18n/${encodeURIComponent(lang)}`);
     document.documentElement.lang = lang;

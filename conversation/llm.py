@@ -18,6 +18,7 @@ class Role(Strict):
     key: str = ""
     model: str = ""
     timeout: float = Field(120.0, gt=0, le=600)  # whole request, first token to last
+    same_as_fast: bool = False  # optional roles: url and key copied from the fast role (settings.Roles)
 
     @field_validator("url")
     @classmethod

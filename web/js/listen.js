@@ -42,7 +42,7 @@ function sileroVoice({ ort, session }, rate) {
     }
     pos -= samples.length;
     prev = samples[samples.length - 1];
-    // Higher bar while she speaks (echo cancellation leaves some of her voice), lower to stay in speech.
+    // Higher bar while the companion speaks (echo cancellation leaves some of its voice), lower to stay in speech.
     const start = speaking() ? 0.85 : 0.5;
     return prob > (inSpeech ? start - 0.15 : start);
   };
@@ -55,7 +55,7 @@ function energyVoice() {
     let sum = 0;
     for (const x of samples) sum += x * x;
     const rms = Math.sqrt(sum / samples.length);
-    // Higher bar while she speaks: echo cancellation leaves some of her voice in the microphone.
+    // Higher bar while the companion speaks: echo cancellation leaves some of its voice in the microphone.
     const loud = rms > Math.max(floor * (speaking() ? 4 : 2.5), 0.01);
     if (!inSpeech) floor += (rms - floor) * (rms < floor ? 0.1 : 0.01); // falls fast, rises slowly: steady noise becomes the floor
     return loud;
@@ -124,8 +124,8 @@ async function onUtterance(chunks, rate) {
     failed = true;
     voiceStatus("voice.error.network");
   }
-  if (text) send(text); // send() stops her first and tells the engine what she had said
-  else resumeSpeaking(); // a noise, not words: she goes on
+  if (text) send(text); // send() stops the voice first and tells the engine what was said
+  else resumeSpeaking(); // a noise, not words: the voice goes on
   if (listener.on && !failed) voiceStatus("voice.listening");
 }
 

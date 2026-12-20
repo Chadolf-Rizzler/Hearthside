@@ -107,7 +107,7 @@ window.Scene = (() => {
       state.driver = driver;
       driver.place(state.view);
       driver.emotion(state.emotion, a);
-      note(""); // nothing over her: the model's problems are counted in the header and listed on /errors
+      note(""); // nothing over the avatar: the model's problems are counted in the header and listed on /errors
     } catch (e) {
       console.warn("avatar", e);
       if (token === state.token) note("scene.failed");
@@ -279,7 +279,6 @@ window.Scene = (() => {
     const body = $("avatar-mapping").querySelector("tbody");
     const none = !a.expressions.length && !a.motions.length;
     $("avatar-mapping").hidden = none;
-    $("avatar-mapping-save").hidden = none;
     body.replaceChildren(...Object.keys(a.mapping.expressions).map((id) => {
       const row = document.createElement("tr");
       row.dataset.emotion = id;
@@ -304,6 +303,7 @@ window.Scene = (() => {
       row.insertCell().append(tryIt);
       return row;
     }));
+    markClean($("avatar-mapping-form")); // absent outside the settings page: markClean skips it
   }
 
   async function saveMapping() {
@@ -375,7 +375,7 @@ window.Scene = (() => {
       saveView();
     });
     const scene = $("scene");
-    $("scene-fullscreen")?.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : ($("home") ?? scene).requestFullscreen()).catch(() => {})); // her page: the conversation can open over it (ui.js)
+    $("scene-fullscreen")?.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : ($("home") ?? scene).requestFullscreen()).catch(() => {})); // the main page: the conversation can open over it (ui.js)
 
     // Drop anywhere on the scene; the file inputs are the same thing without dragging.
     for (const type of ["dragenter", "dragover"]) scene.addEventListener(type, (e) => { e.preventDefault(); scene.classList.add("dropping"); });
@@ -397,7 +397,7 @@ window.Scene = (() => {
     $("import-discard")?.addEventListener("click", () => remove(state.previewing));
     $("avatar-select")?.addEventListener("change", (e) => choose(e.target.value));
     $("avatar-remove")?.addEventListener("click", () => remove($("avatar-select").value));
-    $("avatar-mapping-save")?.addEventListener("click", saveMapping);
+    if ($("avatar-mapping-form")) $("avatar-mapping-form").hsSave = saveMapping; // the settings page's Save button
     $("background-remove")?.addEventListener("click", async () => {
       const r = await fetch("/api/background", { method: "DELETE" });
       if (r.ok) window.applyBackground?.();

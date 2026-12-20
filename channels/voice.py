@@ -1,4 +1,4 @@
-"""Voice: speech recognition (faster-whisper, optional) and synthesis (a fish-speech server).
+"""Voice: speech recognition (faster-whisper, optional) and synthesis (a fish-speech or GPT-SoVITS server).
 
 The page owns the audio: it captures the microphone, detects speech, sends each utterance here
 to be transcribed, and asks for the reply sentence by sentence while it plays the previous one.
@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 SAMPLE_RATE = 16000  # what the page sends: mono, 16-bit little-endian PCM
 MAX_UTTERANCE = 60 * SAMPLE_RATE * 2  # bytes: one minute
 MAX_SENTENCE = 1000  # characters per synthesis request
+SOVITS_LANGUAGES = {"zh", "en", "ja", "ko", "yue"}  # GPT-SoVITS's own; any other goes as "auto"
 
 
 class VoiceError(Exception):
@@ -31,7 +32,7 @@ class VoiceError(Exception):
 
 
 async def synthesize(http: httpx.AsyncClient, server: Role, content: Content, voice_id: str,
-                     text: str, emotion: str) -> bytes:
+                     text: str, emotion: str, engine: str = "fish-speech", language: str = "en") -> bytes:
     """One sentence as WAV, in the voice's clip for `emotion` (else its main reference)."""
     if not server.url:
         raise VoiceError("tts_not_configured", 503)
@@ -43,15 +44,25 @@ async def synthesize(http: httpx.AsyncClient, server: Role, content: Content, vo
         path = content.asset("voices", voice_id, clip.audio)
     if not path:
         raise VoiceError("no_voice", 503)
-    body = {
-        "text": text, "format": "wav", "normalize": True, "streaming": False,
-        "references": [{"audio": base64.b64encode(path.read_bytes()).decode(), "text": clip.text}],
-        "use_memory_cache": "on",  # the server encodes the reference once, not every sentence
-    }
+    if engine == "gpt-sovits":
+        # GPT-SoVITS (api_v2.py) reads the reference from its own disk: it must run on this computer.
+        endpoint = f"{server.url}/tts"
+        body = {
+            "text": text, "text_lang": language if language in SOVITS_LANGUAGES else "auto",
+            "ref_audio_path": str(path), "prompt_text": clip.text, "prompt_lang": "auto",
+            "media_type": "wav", "streaming_mode": False,
+        }
+    else:
+        endpoint = f"{server.url}/v1/tts"
+        body = {
+            "text": text, "format": "wav", "normalize": True, "streaming": False,
+            "references": [{"audio": base64.b64encode(path.read_bytes()).decode(), "text": clip.text}],
+            "use_memory_cache": "on",  # the server encodes the reference once, not every sentence
+        }
     headers = {"Authorization": f"Bearer {server.key}"} if server.key else {}
     try:
         async with asyncio.timeout(server.timeout):
-            r = await http.post(f"{server.url}/v1/tts", json=body, headers=headers,
+            r = await http.post(endpoint, json=body, headers=headers,
                                 timeout=httpx.Timeout(server.timeout, connect=min(5.0, server.timeout)))
     except (TimeoutError, httpx.TimeoutException):
         raise VoiceError("tts_timeout") from None

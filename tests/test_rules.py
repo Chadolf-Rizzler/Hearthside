@@ -69,6 +69,66 @@ class Rules(unittest.TestCase):
         self.assertEqual(client.put("/api/settings", json={}).status_code, 200)  # the welcome's Start or Skip
         self.assertNotIn("location", client.get("/", follow_redirects=False).headers)
 
+    def test_old_role_fields_load_and_city_saves(self):
+        client = self.app()
+        old = {"roles": {"fast": {"url": "http://x/v1", "key": "sk-old", "model": "m", "timeout": 30}}}
+        (self.tmp / "data" / "settings.json").write_text(json.dumps(old))
+        store = SettingsStore(self.tmp / "data" / "settings.json")
+        self.assertEqual((store.value.roles.fast.key, store.value.roles.fast.timeout), ("sk-old", 30))
+        store.update({"roles": {"fast": {"url": "http://x/v1", "model": "n"}}})  # the page no longer sends key, timeout
+        self.assertEqual(store.value.roles.fast.key, "sk-old")
+        store.update({"roles": {"muse": {"same_as_fast": True, "model": "small"}}})
+        store.update({"roles": {"fast": {"url": "http://y/v1", "key": "sk-new"}}})  # follows a later fast change
+        self.assertEqual((store.value.roles.muse.url, store.value.roles.muse.key), ("http://y/v1", "sk-new"))
+        self.assertEqual(client.put("/api/settings", json={"city": "Lyon"}).json()["city"], "Lyon")
+        self.assertEqual(json.loads((self.tmp / "data" / "settings.json").read_text())["city"], "Lyon")
+
+    def test_persona_and_emotions_editing(self):
+        client = self.app()
+        r = client.post("/api/personalities", json={"name": "Ana Bell", "gender": "female", "text": "You are Ana."}).json()
+        self.assertEqual(r["id"], "ana-bell")
+        client.put("/api/settings", json={"personality": "ana-bell", "user_gender": "male"})
+        system = client.app.state.chat.prompt()[0]["content"]
+        self.assertIn("You are Ana.", system)
+        self.assertIn("You are a woman.", system)
+        self.assertIn("The person is a man.", system)
+        self.assertEqual(client.put("/api/personalities/ana-bell", json={"name": "Ana", "text": "You are Ana, still."}).status_code, 200)
+        self.assertEqual(client.delete("/api/personalities/default").status_code, 400)  # the fallback stays
+        rows = client.get("/api/emotions").json()
+        rows[0]["description"] = "edited"
+        rows.append({"id": "calm", "description": "at peace", "expression": ""})
+        self.assertEqual(client.put("/api/emotions", json={"emotions": rows}).status_code, 200)
+        saved = json.loads((self.tmp / "content" / "emotions" / "default.json").read_text())
+        joy = next(e for e in saved["emotions"] if e["id"] == "joy")
+        self.assertEqual(joy["sound"], "laugh")  # what the table does not show is kept
+        self.assertEqual(saved["emotions"][0]["description"], "edited")
+        dup = client.put("/api/emotions", json={"emotions": [rows[0], rows[0]]})
+        self.assertEqual(dup.status_code, 422)
+        self.assertEqual(client.delete("/api/personalities/ana-bell").status_code, 200)
+
+    def test_gpt_sovits_request(self):
+        import asyncio, httpx, wave
+        from channels.voice import synthesize
+        from conversation.llm import Role
+        content = Content(self.tmp / "content")
+        folder = self.tmp / "content" / "voices" / "v"
+        folder.mkdir(parents=True)
+        with wave.open(str(folder / "ref.wav"), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b"\0\0" * 16000 * 4)
+        (self.tmp / "content" / "voices" / "v.json").write_text(json.dumps({"name": "V", "reference": {"audio": "ref.wav", "text": "Bonjour."}}))
+        content.reload()
+        seen = {}
+
+        def answer(request):
+            seen.update(url=str(request.url), body=json.loads(request.content))
+            return httpx.Response(200, content=b"RIFF....WAVE")
+        http = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+        audio = asyncio.run(synthesize(http, Role(url="http://127.0.0.1:9880"), content, "v", "Salut", "neutral", "gpt-sovits", "fr"))
+        self.assertTrue(audio.startswith(b"RIFF"))
+        self.assertEqual(seen["url"], "http://127.0.0.1:9880/tts")
+        self.assertEqual((seen["body"]["text_lang"], seen["body"]["prompt_text"]), ("auto", "Bonjour."))  # French: not GPT-SoVITS's
+        self.assertEqual(seen["body"]["ref_audio_path"], str((folder / "ref.wav").resolve()))
+
     def test_cross_origin_refused(self):
         r = self.app().post("/api/chat/stop", headers={"origin": "http://evil.example"})
         self.assertEqual(r.status_code, 403)
