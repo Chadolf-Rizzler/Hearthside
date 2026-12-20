@@ -2,7 +2,7 @@
 
 Each item is one file in user-content/<category>/; its id is the file name without extension.
 An invalid or missing item never raises: get() falls back to the shipped defaults.
-Languages are not user content: they ship with the app and are read from defaults/ only.
+Languages are not user content: they ship with the app and are read from setup/defaults/ only.
 """
 
 import asyncio
@@ -21,7 +21,7 @@ from content.schemas import Avatar, EmotionSet, Issue, Language, Personality, Vo
 
 log = logging.getLogger(__name__)
 
-DEFAULTS_DIR = Path(__file__).parent.parent / "defaults"
+DEFAULTS_DIR = Path(__file__).parent.parent / "setup" / "defaults"
 REFERENCE_LANGUAGE = "en"
 
 

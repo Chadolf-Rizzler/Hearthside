@@ -38,7 +38,7 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
         return content.issue_list()
 
     @api.post("/api/content/reload")
-    def reload():
+    async def reload():
         content.reload()
         scene_changed()
         return {"issues": len(content.issues)}
@@ -121,7 +121,7 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
         return result
 
     @api.delete("/api/avatars/{avatar_id}")
-    def avatar_remove(avatar_id: str):
+    async def avatar_remove(avatar_id: str):
         try:
             removed = remove_avatar(content, avatar_id)
         except OSError:
@@ -130,7 +130,7 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
         return {"removed": removed}
 
     @api.put("/api/avatars/{avatar_id}/mapping")
-    def avatar_mapping(avatar_id: str, m: MappingIn):
+    async def avatar_mapping(avatar_id: str, m: MappingIn):
         try:
             if not save_mapping(content, avatar_id, m.expressions, m.motions):
                 return JSONResponse({"error": "not a valid user avatar"}, status_code=404)

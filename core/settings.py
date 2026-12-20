@@ -100,6 +100,8 @@ class Settings(Strict):
     notify_hide_text: bool = False  # notifications say "a reminder", without its text (push.py, the page)
     # The phone: host names of a private-network HTTPS proxy (`tailscale serve`), "name" or "name:port"; read at start.
     remote: list[RemoteHost] = Field([], max_length=5)
+    # Set by the page's first save. Not "the file exists": the installer writes it too (speech models).
+    welcomed: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -121,7 +123,7 @@ class SettingsStore:
 
     @property
     def first_launch(self) -> bool:
-        return not self.path.exists()
+        return not self.value.welcomed
 
     def preview(self, patch: dict) -> Settings:
         """The settings with the patch deep-merged: a field left out (an untouched key) keeps its value.

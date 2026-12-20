@@ -18,11 +18,10 @@ an engine note that says so, and is never stored in the history as the person's 
 import asyncio
 import contextlib
 import functools
-import json
 import logging
 import os
 from calendar import monthrange
-from datetime import date, datetime, timedelta, timezone, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Annotated, Literal, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -31,9 +30,8 @@ from pydantic import BaseModel, StringConstraints, TypeAdapter, ValidationError,
 
 from core.atomic import atomic_write, load_json
 from content.schemas import Strict
-from conversation.expression import spoken
-from conversation.llm import LLMError, stream_chat
-from knowledge.quotes import data, operations, quoted, turn_words
+from conversation.expression import TERMINAL
+from knowledge.quotes import ask_steward, data, quoted, recent_said, turn_words
 
 log = logging.getLogger(__name__)
 
@@ -378,7 +376,6 @@ class Reminders:
         """A spontaneous message to the open pages; if none is on screen, a muse or tool one goes to
         messaging (which applies the person's consent, quiet hours and daily cap). `reply`: it answers
         something asked through messaging (tool results): it goes back there, without those limits."""
-        from conversation.chat import TERMINAL
         self.broadcast({"type": "turn"})
         said, parts = [], []
         while (event := await events.get())["type"] not in TERMINAL:
@@ -424,22 +421,11 @@ class Reminders:
         Returns (changes, follow-up note for the companion, or "")."""
         now = now or datetime.now(timezone.utc)
         tz = self.store.tz
-        said = [(m.role, spoken(m.content, emotions) if m.role == "assistant" else m.content)
-                for m in history[-STEWARD_MESSAGES:]]
-        who = {"user": "person", "assistant": "companion"}
-        data = {
-            "now": f"{wall(now, tz):%A %Y-%m-%dT%H:%M}", "timezone": str(tz),
-            "reminders": [self.store.public(r) for r in self.store.upcoming()],
-            "messages": [{"from": who[r], "text": t} for r, t in said],
-        }
-        prompt = [{"role": "system", "content": STEWARD}, {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]
-        try:
-            raw = operations("".join([t async for t in stream_chat(self.http, self.settings.value.roles.fast, prompt)]))
-        except LLMError as e:
-            log.warning("reminder steward failed: %s %s", e.code, e.detail)
-            return [], FAILED
-        if not isinstance(raw, list):
-            log.warning("reminder steward reply unreadable")
+        said = recent_said(history, emotions, STEWARD_MESSAGES)
+        facts = {"now": f"{wall(now, tz):%A %Y-%m-%dT%H:%M}", "timezone": str(tz),
+                 "reminders": [self.store.public(r) for r in self.store.upcoming()]}
+        raw = await ask_steward(self.http, self.settings.value.roles.fast, STEWARD, said, facts, "reminder")
+        if raw is None:
             return [], FAILED
         return self.apply(raw, turn_words(said), now)
 

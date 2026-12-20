@@ -7,10 +7,10 @@ from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import Field, StringConstraints
 
-from conversation.chat import TERMINAL, Chat
+from conversation.chat import Chat
 from content.loader import Content
 from content.schemas import Strict
-from conversation.expression import spoken
+from conversation.expression import TERMINAL, spoken
 
 
 class ChatIn(Strict):
@@ -46,7 +46,7 @@ def routes(chat: Chat, content: Content) -> APIRouter:
         return {"journal": chat.muse.public()}
 
     @api.delete("/api/muse")
-    def muse_clear():
+    async def muse_clear():
         chat.muse.clear()
         return {"journal": []}
 

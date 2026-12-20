@@ -75,15 +75,32 @@ def _check_name(name: str) -> str | None:
     return None if ext and ext.group().lower() in ASSET_SUFFIXES else "file type not allowed"
 
 
-def import_pack(content: Content, data: bytes, overwrite: bool = False) -> dict:
+def open_zip(data: bytes, label: str) -> tuple[zipfile.ZipFile, list[zipfile.ZipInfo]]:
+    """The zip and its files (folders left out). Raises PackError. Shared by packs and avatar imports."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
     except (zipfile.BadZipFile, ValueError):
-        raise _issues([Issue("(pack)", "(file)", "not a zip file")]) from None
+        raise _issues([Issue(label, "(file)", "not a zip file")]) from None
     entries = [i for i in zf.infolist() if not i.is_dir()]
     if len(entries) > MAX_ENTRIES:
-        raise _issues([Issue("(pack)", "(file)", f"more than {MAX_ENTRIES} files")])
+        raise _issues([Issue(label, "(file)", f"more than {MAX_ENTRIES} files")])
+    return zf, entries
 
+
+def read_entry(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes | None:
+    """At most MAX_ENTRY + 1 bytes, counted while reading (never trusted from the zip header); None if unreadable."""
+    try:
+        with zf.open(info) as f:
+            return f.read(MAX_ENTRY + 1)
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, OSError, zlib.error):
+        return None
+
+
+UNREADABLE = "cannot be read from the zip (corrupt or encrypted)"
+
+
+def import_pack(content: Content, data: bytes, overwrite: bool = False) -> dict:
+    zf, entries = open_zip(data, "(pack)")
     problems, files, total = [], {}, 0
     for info in entries:
         name = info.filename
@@ -92,11 +109,8 @@ def import_pack(content: Content, data: bytes, overwrite: bool = False) -> dict:
         if problem := _check_name(name):
             problems.append(Issue(name, "(path)", problem))
             continue
-        try:
-            with zf.open(info) as f:
-                blob = f.read(MAX_ENTRY + 1)
-        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, OSError, zlib.error):
-            problems.append(Issue(name, "(file)", "cannot be read from the zip (corrupt or encrypted)"))
+        if (blob := read_entry(zf, info)) is None:
+            problems.append(Issue(name, "(file)", UNREADABLE))
             continue
         total += len(blob)
         if len(blob) > MAX_ENTRY or total > MAX_PACK:

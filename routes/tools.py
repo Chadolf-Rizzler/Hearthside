@@ -87,7 +87,7 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
         return chat.hermes.status()
 
     @api.put("/api/hermes")
-    def hermes_put(h: HermesIn):
+    async def hermes_put(h: HermesIn):
         value = {**h.model_dump(exclude={"key"}), "url": h.url.strip(),
                  "key": (h.key or "").strip() or settings.value.hermes.key}
         try:
@@ -119,7 +119,7 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
         return await _hermes_do(chat.hermes.stop(job))
 
     @api.delete("/api/hermes/tasks/{job}")
-    def hermes_forget(job: str):
+    async def hermes_forget(job: str):
         if not chat.hermes.forget(job):
             return JSONResponse({"error": "no_task"}, status_code=404)
         return chat.hermes.status()

@@ -25,6 +25,7 @@ TAG = re.compile(
 PARTIAL = re.compile(rf"(?:\[\s*(?:{_NAME}\s*(?:[:=]\s*[\w-]*\s*)?)?|\{{\s*[\w-]*\s*|<\s*/?\s*[A-Za-z]*\s*)$")
 
 
+TERMINAL = {"done", "interrupted", "error"}  # the last event of a turn's stream (chat.py)
 ENGINE_TAGS = ("remind", "tool", "muse")  # reminders.HOW, tools.NOTE, chat.CONSIDER; never emotions
 
 # A reasoning server's thinking (unclosed: up to the end), not the companion's own <thought>.

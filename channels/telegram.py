@@ -31,6 +31,7 @@ from pydantic import Field, TypeAdapter
 from core.atomic import atomic_write, load_json
 from content.schemas import Strict
 from actions.reminders import Fired, zone
+from conversation.expression import TERMINAL
 
 log = logging.getLogger(__name__)
 # Its INFO line is the request URL, the token included. httpcore's debug lines carry no URL.
@@ -43,7 +44,6 @@ TOKEN = re.compile(r"^\d{5,16}:[A-Za-z0-9_-]{30,64}$")
 # Present on a forwarded message or one sent through an inline bot: not the person's own words.
 FOREIGN = {"forward_origin", "forward_from", "forward_from_chat", "forward_date", "forward_sender_name",
            "forward_signature", "is_automatic_forward", "via_bot", "sender_chat"}
-TERMINAL = {"done", "interrupted", "error"}  # chat.TERMINAL (chat imports this module)
 
 
 class TelegramError(Exception):

@@ -3,20 +3,17 @@
 The page draws; the engine says what the model offers (content.inspect_avatar), which expression
 and motion each emotion uses, and keeps the files. Import is a trust boundary like a pack's."""
 
-import io
 import json
 import re
 import secrets
 import shutil
-import zipfile
-import zlib
 from pathlib import Path, PurePosixPath
 
 from core.atomic import atomic_write
 from content.inspection import ModelInfo, inspect_avatar
 from content.loader import Content
 from content.schemas import Avatar, EmotionSet, Issue
-from content.packs import ASSET_SUFFIXES, MAX_ENTRIES, MAX_ENTRY, MAX_PACK, PackError, _issues
+from content.packs import ASSET_SUFFIXES, MAX_ENTRY, MAX_PACK, UNREADABLE, PackError, _issues, open_zip, read_entry
 
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
@@ -83,13 +80,7 @@ def _slug(name: str) -> str:
 
 def _read_zip(data: bytes) -> tuple[dict[str, bytes], list[str]]:
     """Every usable file, and the names skipped (system files, editor files, unknown types)."""
-    try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
-    except (zipfile.BadZipFile, ValueError):
-        raise _issues([Issue("(upload)", "(file)", "not a zip file")]) from None
-    entries = [i for i in zf.infolist() if not i.is_dir()]
-    if len(entries) > MAX_ENTRIES:
-        raise _issues([Issue("(upload)", "(file)", f"more than {MAX_ENTRIES} files")])
+    zf, entries = open_zip(data, "(upload)")
     files, skipped, total = {}, [], 0
     for info in entries:
         name = info.filename
@@ -101,11 +92,8 @@ def _read_zip(data: bytes) -> tuple[dict[str, bytes], list[str]]:
         if PurePosixPath(name).suffix.lower() not in ASSET_SUFFIXES:
             skipped.append(name)
             continue
-        try:
-            with zf.open(info) as f:
-                blob = f.read(MAX_ENTRY + 1)
-        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, OSError, zlib.error):
-            raise _issues([Issue(name, "(file)", "cannot be read from the zip (corrupt or encrypted)")]) from None
+        if (blob := read_entry(zf, info)) is None:
+            raise _issues([Issue(name, "(file)", UNREADABLE)])
         total += len(blob)
         if len(blob) > MAX_ENTRY or total > MAX_PACK:
             raise _issues([Issue(name, "(file)", "too large")])

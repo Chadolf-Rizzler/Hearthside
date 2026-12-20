@@ -36,6 +36,7 @@ def routes(chat: Chat) -> APIRouter:
 
     reminders = chat.reminders
 
+    # Routes that change state are async def: on the event loop, like the scheduler sharing the store.
     def _saved(fn, *args):
         try:
             result = fn(*args)
@@ -49,15 +50,15 @@ def routes(chat: Chat) -> APIRouter:
         return {"timezone": str(reminders.store.tz), "reminders": [reminders.store.public(r) for r in reminders.store.upcoming()]}
 
     @api.post("/api/reminders")
-    def add_reminder(r: ReminderIn):
+    async def add_reminder(r: ReminderIn):
         return reminders.store.public(_saved(reminders.store.add, r.text, r.due, r.repeat))
 
     @api.patch("/api/reminders/{rid}")
-    def postpone_reminder(rid: int, p: PostponeIn):
+    async def postpone_reminder(rid: int, p: PostponeIn):
         return {"postponed": _saved(reminders.store.postpone, rid, p.due)}
 
     @api.delete("/api/reminders/{rid}")
-    def cancel_reminder(rid: int):
+    async def cancel_reminder(rid: int):
         return {"cancelled": _saved(reminders.store.cancel, rid)}
 
     @api.post("/api/reminders/delivered")
@@ -66,7 +67,7 @@ def routes(chat: Chat) -> APIRouter:
         return {"delivered": _saved(reminders.delivered, d.ids)}
 
     @api.post("/api/page")
-    def page_visibility(p: PageIn):
+    async def page_visibility(p: PageIn):
         """Sent by the page when it is hidden or shown: a page nobody sees comes last in the reminder cascade."""
         reminders.seen(p.visible)
         return {"present": reminders.present}

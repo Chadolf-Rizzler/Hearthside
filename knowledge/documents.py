@@ -393,7 +393,7 @@ class Documents:
     """The scanner (a background task) and the search (once per turn)."""
 
     def __init__(self, store: DocumentStore, settings, vectors, busy):
-        self.store, self.settings, self._vectors, self.busy = store, settings, vectors, busy
+        self.store, self.settings, self.vectors, self.busy = store, settings, vectors, busy
         self._wake = asyncio.Event()
         self.scanning = False
 
@@ -447,7 +447,7 @@ class Documents:
         """Vectors for passages without one, in batches, never while a reply is generating."""
         model = self.settings.value.roles.embeddings.model
         while model and not self.busy() and (missing := self.store.unembedded(model, 64)):
-            vectors, _ = await self._vectors([t for _, t in missing])
+            vectors, _ = await self.vectors([t for _, t in missing])
             if not vectors:
                 return  # service absent: keyword search still works; the next scan tries again
             self.store.set_vectors([(rid, vectors[t]) for rid, t in missing if t in vectors], model)
@@ -474,7 +474,7 @@ class Documents:
         # The gate needs a rare word; the search then uses every word the documents know (bm25 weighs them).
         known = [w for w in words if df.get(w, 0)]
         rankings = [self.store.keyword(known, enabled, NOTE_ITEMS * 2)] if rare else []
-        vectors, model = await self._vectors([message], EMBED_TIMEOUT)
+        vectors, model = await self.vectors([message], EMBED_TIMEOUT)
         if vectors:
             scored = await asyncio.to_thread(cosine, vectors[message], self.store.vectors(model, enabled))
             rankings.append([rid for score, rid in scored[:NOTE_ITEMS * 2] if score >= MIN_SIMILARITY])

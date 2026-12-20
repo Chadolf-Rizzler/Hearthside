@@ -54,7 +54,7 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
         return {"text": text}
 
     @api.post("/api/voice/speaking")
-    def voice_speaking(s: SpeakingIn):
+    async def voice_speaking(s: SpeakingIn):
         """Sent by the page every few seconds while it plays her voice: the muse and tool results wait."""
         chat.heard_speaking(s.speaking)
         return {"speaking": chat.speaking}

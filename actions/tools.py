@@ -30,10 +30,8 @@ from pydantic import BaseModel, ValidationError
 
 from core import processes
 from knowledge.documents import SECRET, clean
-from conversation.expression import spoken
 from actions.hermes import HermesError
-from conversation.llm import LLMError, stream_chat
-from knowledge.quotes import data, operations, quoted, turn_words
+from knowledge.quotes import ask_steward, data, quoted, recent_said, turn_words
 from core.settings import ToolServer
 
 log = logging.getLogger(__name__)
@@ -393,23 +391,14 @@ class Tools:
         tools = self.available()
         if not tools:
             return FAILED
-        said = [(m.role, spoken(m.content, emotions) if m.role == "assistant" else m.content)
-                for m in history[-STEWARD_MESSAGES:]]
-        who = {"user": "person", "assistant": "companion"}
+        said = recent_said(history, emotions, STEWARD_MESSAGES)
         listed = []
         for key, (_, t) in tools.items():
             schema = json.dumps(t.get("inputSchema") or {}, ensure_ascii=False)
             listed.append({"tool": key, "description": json.loads(self._description(t)),
                            "input_schema": json.loads(schema) if len(schema) <= MAX_SCHEMA else "(too long)"})
-        data = {"tools": listed, "messages": [{"from": who[r], "text": t} for r, t in said]}
-        prompt = [{"role": "system", "content": STEWARD}, {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]
-        try:
-            raw = operations("".join([t async for t in stream_chat(self.http, self.settings.value.roles.fast, prompt)]))
-        except LLMError as e:
-            log.warning("tool steward failed: %s %s", e.code, e.detail)
-            return FAILED
-        if not isinstance(raw, list):
-            log.warning("tool steward reply unreadable")
+        raw = await ask_steward(self.http, self.settings.value.roles.fast, STEWARD, said, {"tools": listed}, "tool")
+        if raw is None:
             return FAILED
         words, calls = turn_words(said), {}
         for item in raw:
@@ -432,7 +421,14 @@ class Tools:
             item["text"] = await self.call(server, tool["name"], c.arguments)
         except (ToolError, HermesError):
             item["failed"] = True
-        self.results.append(item)
+        self.add_results([item])
+
+    def add_results(self, items: list[dict]) -> None:
+        """Results told to the person once the conversation is calm (hermes.py adds its questions and ends)."""
+        self.results += items
+        self.wake()
+
+    def wake(self) -> None:
         self._wake.set()
 
     def announcement(self, items: list[dict]) -> str:

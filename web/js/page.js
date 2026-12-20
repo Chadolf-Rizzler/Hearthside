@@ -1,5 +1,5 @@
 // Shared by every page: translations, requests, the style, the status banner. Loaded first.
-// Texts come from defaults/languages/*.json; the HTML holds only English placeholders.
+// Texts come from setup/defaults/languages/*.json; the HTML holds only English placeholders.
 let ui = {};
 const t = (key) => ui[key] ?? key;
 const $ = (id) => document.getElementById(id);

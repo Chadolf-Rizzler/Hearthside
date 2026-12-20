@@ -27,6 +27,7 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from conversation.expression import spoken
+from actions.reminders import zone
 from conversation.llm import LLMError, Role, embed, stream_chat
 from knowledge.quotes import MIN_QUOTE, data, operations
 from knowledge.store import cosine, fuse, open_db, transaction
@@ -39,7 +40,7 @@ BATCH = 20  # new messages per writer call
 CONTEXT = 4  # already processed messages shown before them
 MAX_OPS = 10  # per batch
 CANDIDATES, RECENT = 20, 10  # known memories shown to the writer (the only ones it can correct or forget)
-# shortcut: fixed recall budget, upgrade when the memory rules become settings (FEATURES.md §16)
+# shortcut: fixed recall budget, upgrade when the memory rules become settings
 RECALL_ITEMS, RECALL_CHARS, RECALL_HISTORY = 6, 2000, 3
 EMBED_TIMEOUT = 3.0  # recall is on the reply's path
 BACKOFF = (5, 30, 120, 600)  # seconds between retries of a failed batch
@@ -141,8 +142,9 @@ def ground(op: Op, said: list[tuple[str, str, str]], known: set[int]) -> Op | No
 
 
 def relative(at: str, now: datetime, phrases: dict[str, str]) -> str:
-    """When, in the speaking language; n is always 2 or more, so the phrases need no singular."""
-    days = (now.astimezone().date() - datetime.fromisoformat(at).astimezone().date()).days
+    """When, in the speaking language; n is always 2 or more, so the phrases need no singular.
+    Days are counted in `now`'s zone: the person's, as for reminders."""
+    days = (now.date() - datetime.fromisoformat(at).astimezone(now.tzinfo).date()).days
     key, n = ("memory.today", 0) if days <= 0 else ("memory.yesterday", 1) if days == 1 else \
         ("memory.days_ago", days) if days < 14 else ("memory.weeks_ago", days // 7) if days < 60 else \
         ("memory.months_ago", days // 30) if days < 730 else ("memory.years_ago", days // 365)
@@ -307,7 +309,7 @@ class Memory:
     def _said(self, m) -> str:
         return spoken(m.content, self.content.get("emotions")) if m.role == "assistant" else m.content
 
-    async def _vectors(self, texts: list[str], timeout: float | None = None) -> tuple[dict, str]:
+    async def vectors(self, texts: list[str], timeout: float | None = None) -> tuple[dict, str]:
         """Text -> vector, empty when the embeddings service is absent or fails (keywords still work)."""
         role: Role = self.settings.value.roles.embeddings
         if not texts or not (role.url and role.model):
@@ -323,7 +325,7 @@ class Memory:
     async def search(self, text: str, limit: int, timeout: float | None = None) -> list[int]:
         """Keywords and meaning, merged by reciprocal rank fusion."""
         rankings = [self.store.keyword(text, limit * 2)]
-        vectors, model = await self._vectors([text], timeout)
+        vectors, model = await self.vectors([text], timeout)
         if vectors:
             rankings.append(self.store.nearest(vectors[text], model, limit * 2))
         return fuse(rankings)[:limit]
@@ -336,7 +338,7 @@ class Memory:
             return ""
         ids = await self.search(query, RECALL_ITEMS, EMBED_TIMEOUT)
         phrases = self.content.get("languages", self.settings.value.speech_language).speech.phrases
-        now, lines, used = datetime.now(timezone.utc), [], 0
+        now, lines, used = datetime.now(zone(self.settings.value.timezone)), [], 0
         for mid in ids:
             versions = [self.store.get(i) for i in self.store.chain(mid)]
             head = versions[0]
@@ -410,7 +412,7 @@ class Memory:
         prompt = [{"role": "system", "content": WRITER}, {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]
         reply = "".join([t async for t in stream_chat(self.http, role, prompt)])
         ops = [g for op in parse_ops(reply) if (g := ground(op, said, {m["id"] for m in known}))]
-        vectors, model = await self._vectors([op.text for op in ops if op.op != "forget"])
+        vectors, model = await self.vectors([op.text for op in ops if op.op != "forget"])
         self.store.apply(ops, end, fingerprint(history[end - 1]), vectors, model)
         return True
 
@@ -418,6 +420,6 @@ class Memory:
         """Vectors for memories written while the embeddings service was absent, or for another model."""
         model = self.settings.value.roles.embeddings.model
         if model and (missing := self.store.unembedded(model, 64)):
-            vectors, _ = await self._vectors([t for _, t in missing])
+            vectors, _ = await self.vectors([t for _, t in missing])
             if vectors:
                 self.store.set_vectors([(mid, vectors[t]) for mid, t in missing if t in vectors], model)

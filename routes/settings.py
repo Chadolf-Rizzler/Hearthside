@@ -40,7 +40,7 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
         patch.pop("telegram", None)  # /api/telegram only: same for the token
         patch.pop("hermes", None)  # /api/hermes only: same for the key
         try:
-            value = settings.preview(patch)
+            value = settings.preview({**patch, "welcomed": True})  # any save from the page ends the welcome
         except ValidationError as e:
             return invalid(e.errors())
         if value.timezone and not valid_zone(value.timezone):

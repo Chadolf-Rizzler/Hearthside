@@ -2,10 +2,15 @@
 out of a reply, and the check that a quote really is the person's own words of this turn."""
 
 import json
+import logging
 
-from conversation.expression import strip_reasoning
+from conversation.expression import spoken, strip_reasoning
+from conversation.llm import LLMError, stream_chat
+
+log = logging.getLogger(__name__)
 
 MIN_QUOTE = 3
+WHO = {"user": "person", "assistant": "companion"}
 
 
 def first_json(reply: str):
@@ -45,3 +50,23 @@ def quoted(quote: str, words: list[str]) -> bool:
     """An exact quote of the person's own words, long enough to mean something."""
     quote = quote.strip()
     return len(quote) >= MIN_QUOTE and any(quote in w for w in words)
+
+
+def recent_said(history: list, emotions, n: int) -> list[tuple[str, str]]:
+    """(role, text) of the last n messages, the companion's as spoken (no format tags)."""
+    return [(m.role, spoken(m.content, emotions) if m.role == "assistant" else m.content) for m in history[-n:]]
+
+
+async def ask_steward(http, role, system: str, said: list[tuple[str, str]], facts: dict, what: str) -> list | None:
+    """A steward's operations list for the recent messages (`facts` go before them); None if it failed."""
+    payload = {**facts, "messages": [{"from": WHO[r], "text": t} for r, t in said]}
+    prompt = [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+    try:
+        raw = operations("".join([t async for t in stream_chat(http, role, prompt)]))
+    except LLMError as e:
+        log.warning("%s steward failed: %s %s", what, e.code, e.detail)
+        return None
+    if not isinstance(raw, list):
+        log.warning("%s steward reply unreadable", what)
+        return None
+    return raw

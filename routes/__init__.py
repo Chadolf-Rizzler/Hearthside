@@ -23,6 +23,8 @@ for _type, _suffix in [("application/wasm", ".wasm"), ("text/javascript", ".mjs"
 
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# What runs programs or holds secrets: changed from this machine only, never through the phone's proxy.
+LOCAL_ONLY = ("/api/tools", "/api/hermes", "/api/telegram")  # the agent's task answers stay open to the phone
 
 
 def create_app(
@@ -79,6 +81,10 @@ def create_app(
             cross_site = request.headers.get("sec-fetch-site") == "cross-site"
             if cross_site or (source and _origin(source) not in allowed_origins):
                 return JSONResponse({"error": "cross-origin request refused"}, status_code=403)
+            path = request.url.path
+            if request.method in UNSAFE_METHODS and (path in LOCAL_ONLY or path.startswith("/api/tools/")) \
+                    and request.url.hostname not in ("127.0.0.1", "localhost", "::1"):
+                return JSONResponse({"error": "local only"}, status_code=403)
         return await call_next(request)
 
     @app.exception_handler(RequestValidationError)

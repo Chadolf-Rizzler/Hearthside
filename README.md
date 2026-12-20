@@ -6,7 +6,7 @@ Un compagnon vocal local : un avatar animé (Live2D ou VRM), une mémoire à lon
 
 Le moteur fournit la conversation, la mémoire, la voix, l'avatar et les outils. Tout ce qui fait l'identité du compagnon (langues, émotions, avatar, voix, personnalité) se trouve dans des fichiers JSON/texte modifiables dans `user-content/`, et peut être regroupé en « packs » à partager.
 
-Un contenu invalide ou absent est remplacé par celui de `defaults/`, sans jamais faire planter l'application. Les fonctions optionnelles sont isolées : si l'une manque, les autres continuent de marcher.
+Un contenu invalide ou absent est remplacé par celui de `setup/defaults/`, sans jamais faire planter l'application. Les fonctions optionnelles sont isolées : si l'une manque, les autres continuent de marcher.
 
 ## Fonctionnalités
 
@@ -18,7 +18,7 @@ Un contenu invalide ou absent est remplacé par celui de `defaults/`, sans jamai
 - **Voix** : synthèse via un serveur fish-speech, reconnaissance via faster-whisper, détection de parole Silero VAD dans le navigateur.
 - **Documents de référence** : vos dossiers indexés sur place (texte, code, HTML, PDF, OCR des pages scannées).
 - **Outils MCP** : un « steward » qui ne lance un outil que sur une citation vérifiée de vos propres mots, et un nombre d'appels limité par tour.
-- **Agent Hermes** : un agent externe pour les tâches longues.
+- **Agent Hermes** : un agent externe pour les tâches longues. Limite acceptée : les permissions qu'il demande sont accordées sans vous demander ; ne le branchez qu'à un agent auquel vous confiez votre machine.
 - **Canaux** : Telegram, PWA et notifications sur le téléphone.
 
 ## Installation
@@ -89,7 +89,7 @@ Pour l'ouvrir sur le téléphone, servez-le en HTTPS sur votre réseau privé (p
 
 ## Contenu
 
-Au premier lancement, `defaults/` est copié dans `user-content/`. Chaque élément a son dossier `user-content/<catégorie>/<id>/` : `avatars`, `emotions`, `personalities`, `voices`. Les fichiers sont validés au chargement et les erreurs nomment le fichier et le champ. Les langues ne sont pas du contenu utilisateur : elles sont lues dans `defaults/languages/`.
+Au premier lancement, `setup/defaults/` est copié dans `user-content/`. Chaque élément a son dossier `user-content/<catégorie>/<id>/` : `avatars`, `emotions`, `personalities`, `voices`. Les fichiers sont validés au chargement et les erreurs nomment le fichier et le champ. Les langues ne sont pas du contenu utilisateur : elles sont lues dans `setup/defaults/languages/`.
 
 Le Cubism Core de Live2D est fourni dans `web/vendor/live2d/` (code redistribuable selon la licence de Live2D).
 
@@ -97,12 +97,12 @@ Le Cubism Core de Live2D est fourni dans `web/vendor/live2d/` (code redistribuab
 
 | Dossier | Contenu |
 |---|---|
-| `conversation/` | client LLM, tours de conversation, format des réponses, muse, niveau de relation |
+| `conversation/` | client LLM, tours de conversation, format des réponses, muse |
 | `knowledge/` | mémoire, documents de référence, stockage SQLite partagé |
 | `actions/` | rappels, outils MCP, agent Hermes |
 | `channels/` | voix, Telegram, notifications push |
 | `content/` | schémas, chargement du contenu, avatars, packs |
 | `routes/` | l'application FastAPI, un routeur par domaine |
-| `setup/` | installateur et lanceur |
+| `setup/` | installateur, lanceur et contenu par défaut (`setup/defaults/`) |
 | `web/` | les pages, scripts, styles et bibliothèques du navigateur |
-| `defaults/` | le contenu par défaut |
+| `tests/` | les règles de sécurité et de calcul : `uv run --no-sync python -m unittest discover tests` |

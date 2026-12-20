@@ -34,7 +34,7 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
         return chat.push.status()
 
     @api.post("/api/push")
-    def push_subscribe(s: Subscription):
+    async def push_subscribe(s: Subscription):
         if not chat.push.status()["installed"]:
             return JSONResponse({"error": "push not installed (run ./setup/install.sh --only push)"}, status_code=409)
         try:
@@ -45,7 +45,7 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
         return chat.push.status()
 
     @api.delete("/api/push")
-    def push_unsubscribe(u: UnsubscribeIn):
+    async def push_unsubscribe(u: UnsubscribeIn):
         try:
             chat.push.unsubscribe(u.endpoint)
         except OSError:
@@ -57,7 +57,7 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
         return chat.telegram.status()
 
     @api.put("/api/telegram")
-    def telegram_put(t: TelegramIn):
+    async def telegram_put(t: TelegramIn):
         if t.token and not TOKEN.match(t.token.strip()):
             return invalid([{"loc": ("token",), "msg": "not a bot token (digits:letters, from @BotFather)"}])
         saved = settings.value.telegram

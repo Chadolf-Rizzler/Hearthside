@@ -33,8 +33,7 @@ from channels.telegram import Telegram
 log = logging.getLogger(__name__)
 
 CONTEXT_MESSAGES = 40  # recent messages sent as is; older ones reach the model through memory recall
-TERMINAL = {"done", "interrupted", "error"}  # last event of a turn
-# others: delta, emotion, sound, language (see expression.py), replied, considered,
+# Events besides expression.TERMINAL: delta, emotion, sound, language (see expression.py), replied, considered,
 # reminders (changes made), turn (a new companion message starts in the same stream)
 PASS = "[PASS]"
 # Engine mechanism, not identity: how the considered role is asked for a follow-up. Sent as a final
@@ -78,7 +77,7 @@ class Chat:
         self._lock = asyncio.Lock()
         self.memory = Memory(MemoryStore(Path(data_dir) / "memory.db"), settings, content, http,
                              lambda: self.history, lambda: self.busy)
-        self.documents = Documents(DocumentStore(Path(data_dir) / "documents.db"), settings, self.memory._vectors,
+        self.documents = Documents(DocumentStore(Path(data_dir) / "documents.db"), settings, self.memory.vectors,
                                    lambda: self.busy)
         self.reminders = rem.Reminders(rem.ReminderStore(Path(data_dir) / "reminders.json",
                                                          lambda: self.settings.value.timezone), settings, http, self)
@@ -108,7 +107,7 @@ class Chat:
     def heard_speaking(self, speaking: bool) -> None:
         self._speaking_until = time.monotonic() + SPEAKING if speaking else 0.0
         if not speaking:
-            self.tools._wake.set()
+            self.tools.wake()
 
     def _save(self, path: Path, data: bytes) -> None:
         try:

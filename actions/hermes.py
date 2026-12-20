@@ -3,7 +3,7 @@
 
 The calls are built-in tools of the steward (tools.py): same quote check, same cap per turn. A loop
 then follows the running tasks: the agent's permission requests are granted at once (an accepted
-limit of the project), its questions and its end are handed to tools.results and announced when
+limit of the project), its questions and its end are handed to the tools' results and announced when
 calm. Everything the agent writes is data: it only reaches the companion inside an engine note,
 cleaned, never as the person's words. Tasks are kept in data/hermes.json.
 
@@ -178,7 +178,7 @@ class Hermes:
         return approvals
 
     async def _grant(self, task: Task, approvals: list[str]) -> None:
-        for aid in approvals:  # granted without asking: accepted limit (CLAUDE.md)
+        for aid in approvals:  # granted without asking: accepted limit (README, Agent Hermes)
             self._fold(task, await self._control(task, {"action": "approve", "approved": True, "approval_id": aid}))
             task.events.append({"kind": "approved", "text": "", "at": _now()})
 
@@ -330,8 +330,7 @@ class Hermes:
                 continue
             new.append({**item, "tool": "agent", "task": t.task, "quote": t.quote, "via": t.via})
         if new:
-            self.chat.tools.results += new
-            self.chat.tools._wake.set()
+            self.chat.tools.add_results(new)
 
     async def tick(self) -> None:
         if not self.ready():
