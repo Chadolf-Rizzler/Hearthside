@@ -1,6 +1,6 @@
 """Guided installer, started by ./setup/install.sh (which brings uv):
 
-  ./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+  ./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push,embeddings] [--yes]
                      [--whisper small|medium|large-v3-turbo] [--tts-engine fish-speech|gpt-sovits]
 
   --check       verify only: what is there, missing, partial or corrupt; writes nothing (exit 1 if incomplete)
@@ -14,7 +14,8 @@ large-v3-turbo); 4 GB, the speech server on the card and faster-whisper medium o
 none, all on the processor (small). With --yes or no terminal it takes the recommendations.
 
 Components: core (the app's environment), voice (speech recognition: faster-whisper and its model),
-tts (the speech server: fish-speech 1.5 or GPT-SoVITS v2, and its weights), push (phone notifications).
+tts (the speech server: fish-speech 1.5 or GPT-SoVITS v2, and its weights), push (phone notifications),
+embeddings (fastembed, search by meaning without a server; its model is downloaded on first use).
 
 Safe to run again: each step looks at what is there first and only does what is missing. Model files
 are pinned (revision and sha256 below), downloaded to `<file>.part` (resumed after a cut with an HTTP
@@ -120,7 +121,8 @@ SERVERS = {
                    "torch": ["torch==2.5.1", "torchaudio==2.5.1"], "cuda": "cu124", "python": "3.11",  # its README's pair
                    "port": 9880, "health": "/docs", "modules": "torch, fastapi, transformers, g2p_en"},  # no health route
 }
-COMPONENTS = ("core", "voice", "tts", "push")
+COMPONENTS = ("core", "voice", "tts", "push", "embeddings")
+EXTRAS = (("voice", "faster_whisper"), ("push", "pywebpush"), ("embeddings", "fastembed"))  # component, module
 CHUNK = 1 << 20
 MAC = sys.platform == "darwin"
 INSTALL, LAUNCH = (r"setup\install.bat", "hearthside.bat") if os.name == "nt" else ("./setup/install.sh", "./hearthside.sh")
@@ -384,10 +386,10 @@ class Installer:
 
     def core(self) -> None:
         self.out("[2] The app's environment")
-        extras = [e for e, c in (("voice", "voice"), ("push", "push")) if c in self.components]
-        extras += [e for e, m in (("voice", "faster_whisper"), ("push", "pywebpush")) if e not in extras and has_module(m)]
+        extras = [e for e, _ in EXTRAS if e in self.components]
+        extras += [e for e, m in EXTRAS if e not in extras and has_module(m)]
         if self.check:
-            for e, m in (("voice", "faster_whisper"), ("push", "pywebpush")):
+            for e, m in EXTRAS:
                 if e in self.components:
                     self.note(has_module(m), f"{e} extra ({m})")
             return
@@ -527,6 +529,11 @@ class Installer:
         if self.check:
             self.note(has_module("pywebpush"), "pywebpush")
 
+    def embeddings(self) -> None:
+        self.out("[6] Local embeddings (the model is downloaded on first use)")
+        if self.check:
+            self.note(has_module("fastembed"), "fastembed")
+
     # --- what the app reads ---
     def settings(self, patch: dict, only_if_default: bool) -> None:
         from core.settings import Settings, SettingsStore
@@ -554,7 +561,7 @@ class Installer:
 
     def go(self) -> bool:
         self.system()
-        steps = {"core": self.core, "voice": self.voice, "tts": self.tts, "push": self.push}
+        steps = {"core": self.core, "voice": self.voice, "tts": self.tts, "push": self.push, "embeddings": self.embeddings}
         for name in COMPONENTS:
             if name in self.components:
                 try:

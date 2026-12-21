@@ -26,6 +26,7 @@ function roleFieldset(role) {
   for (const el of node.querySelectorAll("[data-for]")) el.htmlFor = `${role}-${el.dataset.for}`;
   node.querySelector("[data-detect]").dataset.detect = role;
   node.querySelector("[data-same]").hidden = role === "fast";
+  node.querySelector("[data-local]").hidden = role !== "embeddings";
   applyText(node);
   return node;
 }
@@ -38,7 +39,12 @@ async function setupSettings() {
   const field = (role, name) => form.elements[`${role}.${name}`];
   const shared = (role) => role !== "fast" && field(role, "same_as_fast").checked;
   // Shared: the role's own address and key are hidden; the server copies the fast role's.
-  const showServer = (role) => { field(role, "url").closest("[data-own-server]").hidden = shared(role); };
+  const local = (role) => role === "embeddings" && field(role, "local").checked;
+  const showServer = (role) => {
+    field(role, "url").closest("[data-own-server]").hidden = shared(role) || local(role);
+    field(role, "same_as_fast").closest("[data-same]").hidden = role === "fast" || local(role);
+    document.querySelector(`[data-detect="${role}"]`).hidden = local(role);
+  };
   $("roles").replaceChildren(...roles.map(roleFieldset));
   $("roles-more")?.append(...[...$("roles").children].slice(1)); // the welcome: the fast reply first, the others folded
   const personality = form.elements.personality;
@@ -78,11 +84,13 @@ async function setupSettings() {
       const r = s.roles[role];
       field(role, "url").value = r.url;
       field(role, "model").value = r.model;
+      field(role, "retries").value = r.retries;
       field(role, "key").value = "";
       field(role, "key").placeholder = r.has_key ? t("settings.key_saved") : "";
       field(role, "remove_key").checked = false;
       $(`${role}-remove_key`).closest("[data-key-remove]").hidden = !r.has_key;
       field(role, "same_as_fast").checked = r.same_as_fast;
+      if (role === "embeddings") field(role, "local").checked = r.local;
       showServer(role);
     }
     markClean(form);
@@ -96,7 +104,7 @@ async function setupSettings() {
   show(await getJSON("/api/settings"));
 
   document.addEventListener("change", (e) => {
-    const role = e.target.name?.endsWith(".same_as_fast") && e.target.name.split(".")[0];
+    const role = /\.(same_as_fast|local)$/.test(e.target.name ?? "") && e.target.name.split(".")[0];
     if (role) showServer(role);
   });
 
@@ -148,7 +156,8 @@ async function setupSettings() {
       Object.assign(patch, { voice: e.voice.value, tts_engine: e.tts_engine.value, stt_model: e.stt_model.value || "small", stt_device: e.stt_device.value });
     }
     for (const role of roles) {
-      const r = { url: field(role, "url").value, model: field(role, "model").value, same_as_fast: shared(role) }; // timeout: kept as saved
+      const r = { url: field(role, "url").value, model: field(role, "model").value, same_as_fast: shared(role), retries: field(role, "retries").valueAsNumber }; // timeout: kept as saved
+      if (role === "embeddings") r.local = local(role);
       if (field(role, "remove_key").checked) r.key = "";
       else if (field(role, "key").value) r.key = field(role, "key").value; // left empty: the saved key is kept
       patch.roles[role] = r;
@@ -340,7 +349,7 @@ const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolea
 const FIELD_LABELS = {
   name: "documents.name", folders: "documents.folders", command: "tools.command", env: "tools.env", url: "hermes.url",
   key: "settings.key", token: "telegram.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
-  user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", stt_model: "settings.stt_model",
+  user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", retries: "settings.retries", stt_model: "settings.stt_model",
 };
 function errorLine(e) {
   const name = (e.field ?? "").split(".").filter((p) => p !== "body" && !/^\d+$/.test(p)).at(-1) ?? "";

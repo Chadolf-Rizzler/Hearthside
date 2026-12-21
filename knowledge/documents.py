@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
+from knowledge.embeddings import LOCAL_MODEL, model_key
 from knowledge.quotes import data
 from knowledge.store import cosine, fuse, open_db, transaction
 
@@ -62,7 +63,10 @@ EMBED_TIMEOUT = 3.0  # on the reply's path
 # a message of fewer than GATE_WORDS words searches only if it names a word the documents use, and
 # not a common one (in more than COMMON of the passages). Upgrade to a small classifier if it misfires.
 GATE_WORDS, COMMON = 5, 0.3
-MIN_SIMILARITY = 0.5  # shortcut: one cosine floor for meaning-only hits, whatever the embeddings model
+# The cosine floor for meaning-only hits, per model key. The local model measured on 8 FR/EN pairs: paraphrases
+# 0.30-0.60, unrelated passages -0.12-0.06 (0.5 lost half the paraphrases).
+# shortcut: 0.5 for any server model, upgrade by measuring it the same way
+MIN_SIMILARITY = {f"local:{LOCAL_MODEL}": 0.25}
 NOTE_ITEMS, NOTE_CHARS, EXCERPT = 4, 5000, 1500
 RETRY = {"too_many_chunks": (), "pdf_tools_missing": ("pdftotext",), "ocr_missing": ("pdftoppm", "tesseract")}
 
@@ -445,11 +449,11 @@ class Documents:
 
     async def _backfill(self) -> None:
         """Vectors for passages without one, in batches, never while a reply is generating."""
-        model = self.settings.value.roles.embeddings.model
+        model = model_key(self.settings.value.roles.embeddings)
         while model and not self.busy() and (missing := self.store.unembedded(model, 64)):
-            vectors, _ = await self.vectors([t for _, t in missing])
-            if not vectors:
-                return  # service absent: keyword search still works; the next scan tries again
+            vectors, got = await self.vectors([t for _, t in missing])
+            if not vectors or got != model:
+                return  # absent, or the model changed meanwhile: keyword search still works; the next scan goes on
             self.store.set_vectors([(rid, vectors[t]) for rid, t in missing if t in vectors], model)
 
     def status(self) -> dict:
@@ -477,7 +481,7 @@ class Documents:
         vectors, model = await self.vectors([message], EMBED_TIMEOUT)
         if vectors:
             scored = await asyncio.to_thread(cosine, vectors[message], self.store.vectors(model, enabled))
-            rankings.append([rid for score, rid in scored[:NOTE_ITEMS * 2] if score >= MIN_SIMILARITY])
+            rankings.append([rid for score, rid in scored[:NOTE_ITEMS * 2] if score >= MIN_SIMILARITY.get(model, 0.5)])
         ids = fuse(rankings)[:NOTE_ITEMS]
         if not ids:
             return NOTHING

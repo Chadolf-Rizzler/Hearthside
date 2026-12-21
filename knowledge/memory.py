@@ -29,6 +29,7 @@ from pydantic import BaseModel, ValidationError
 from conversation.expression import spoken
 from actions.reminders import zone
 from conversation.llm import LLMError, Role, embed, stream_chat
+from knowledge.embeddings import LOCAL_MODEL, embed_local, model_key
 from knowledge.quotes import MIN_QUOTE, data, operations
 from knowledge.store import cosine, fuse, open_db, transaction
 
@@ -45,6 +46,7 @@ RECALL_ITEMS, RECALL_CHARS, RECALL_HISTORY = 6, 2000, 3
 EMBED_TIMEOUT = 3.0  # recall is on the reply's path
 BACKOFF = (5, 30, 120, 600)  # seconds between retries of a failed batch
 MAX_BAD_REPLIES = 3  # unreadable writer replies for one batch before it is skipped
+BATCH_EMBED = 64  # memories per background embeddings call
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS memories (
@@ -270,10 +272,11 @@ class MemoryStore:
                                (query, limit * 3))
         return self.heads([r[0] for r in rows])[:limit]
 
-    def nearest(self, vector: list[float], model: str, limit: int) -> list[int]:
+    async def nearest(self, vector: list[float], model: str, limit: int) -> list[int]:
         # shortcut: brute-force cosine over every vector, upgrade to an index past ~50k memories
-        rows = self.db.execute("SELECT memory_id, vec FROM embeddings WHERE model = ?", (model,))
-        return self.heads([mid for _, mid in cosine(vector, rows)])[:limit]
+        rows = self.db.execute("SELECT memory_id, vec FROM embeddings WHERE model = ?", (model,)).fetchall()
+        scored = await asyncio.to_thread(cosine, vector, rows)  # off the event loop, like documents.note
+        return self.heads([mid for _, mid in scored[:limit * 3]])[:limit]  # as keyword(): versions share a head
 
     def unembedded(self, model: str, limit: int) -> list[tuple[int, str]]:
         return [(r[0], r[1]) for r in self.db.execute(
@@ -310,24 +313,31 @@ class Memory:
         return spoken(m.content, self.content.get("emotions")) if m.role == "assistant" else m.content
 
     async def vectors(self, texts: list[str], timeout: float | None = None) -> tuple[dict, str]:
-        """Text -> vector, empty when the embeddings service is absent or fails (keywords still work)."""
-        role: Role = self.settings.value.roles.embeddings
-        if not texts or not (role.url and role.model):
-            return {}, role.model
-        if timeout:
-            role = role.model_copy(update={"timeout": min(role.timeout, timeout)})
+        """Text -> vector and the model key, empty when embeddings are absent or fail (keywords still work)."""
+        role = self.settings.value.roles.embeddings
+        model = model_key(role)
+        if not texts or not model:
+            return {}, model
         try:
-            return dict(zip(texts, await embed(self.http, role, texts))), role.model
+            if role.local:  # the thread goes on after a timeout: the model is loaded for the next turn
+                got = await asyncio.wait_for(asyncio.to_thread(embed_local, role.model or LOCAL_MODEL, texts), timeout)
+            else:
+                if timeout:
+                    role = role.model_copy(update={"timeout": min(role.timeout, timeout)})
+                got = await embed(self.http, role, texts)
+            return dict(zip(texts, got)), model
         except LLMError as e:
             log.info("embeddings unavailable (%s), keyword search only", e.code)
-            return {}, role.model
+        except Exception as e:  # optional: no fastembed, a download cut, the model loading, a timeout
+            log.info("local embeddings unavailable (%s: %s), keyword search only", type(e).__name__, e)
+        return {}, model
 
     async def search(self, text: str, limit: int, timeout: float | None = None) -> list[int]:
         """Keywords and meaning, merged by reciprocal rank fusion."""
         rankings = [self.store.keyword(text, limit * 2)]
         vectors, model = await self.vectors([text], timeout)
         if vectors:
-            rankings.append(self.store.nearest(vectors[text], model, limit * 2))
+            rankings.append(await self.store.nearest(vectors[text], model, limit * 2))
         return fuse(rankings)[:limit]
 
     async def recall(self, history: list) -> str:
@@ -359,10 +369,10 @@ class Memory:
         while True:
             role = self.settings.value.roles.memory
             # Not while a reply is generating: it would compete for the model server. Its end kicks again.
-            if not (role.url and role.model) or self.busy():
+            if self.busy():
                 return
             try:
-                if not await self.step(role):
+                if not (role.url and role.model) or not await self.step(role):
                     await self._backfill()
                     return
                 failures = bad = 0
@@ -417,9 +427,10 @@ class Memory:
         return True
 
     async def _backfill(self) -> None:
-        """Vectors for memories written while the embeddings service was absent, or for another model."""
-        model = self.settings.value.roles.embeddings.model
-        if model and (missing := self.store.unembedded(model, 64)):
-            vectors, _ = await self.vectors([t for _, t in missing])
-            if vectors:
-                self.store.set_vectors([(mid, vectors[t]) for mid, t in missing if t in vectors], model)
+        """Vectors for memories written while embeddings were absent, or for another model, in batches."""
+        model = model_key(self.settings.value.roles.embeddings)
+        while model and not self.busy() and (missing := self.store.unembedded(model, BATCH_EMBED)):
+            vectors, got = await self.vectors([t for _, t in missing])
+            if not vectors or got != model:  # absent, or the model changed meanwhile: the next kick goes on
+                return
+            self.store.set_vectors([(mid, vectors[t]) for mid, t in missing if t in vectors], model)

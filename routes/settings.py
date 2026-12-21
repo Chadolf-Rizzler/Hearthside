@@ -56,11 +56,15 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
             if not force:
                 return JSONResponse({"error": "busy"}, status_code=409)
             await chat.stop()
+        before = settings.value.roles.embeddings
         try:
             settings.save(value)
         except OSError:
             return JSONResponse({"error": "cannot save settings"}, status_code=500)
         chat.reminders.wake()  # a new time zone moves every due instant
+        if value.roles.embeddings != before:  # vectors for the new model, in the background
+            chat.memory.kick()
+            chat.documents.wake()
         scene_changed()
         return get_settings()
 

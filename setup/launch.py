@@ -4,6 +4,7 @@
   ./hearthside.sh          clean up, check, start in order, watch (Ctrl-C stops all)
   ./hearthside.sh stop     stops a running launcher (or what a crashed one left)
   ./hearthside.sh status
+  ./hearthside.sh update   [--check] [--yes] brings this copy up to date (update.py)
 
 Other services (a model server, the speech server) are machine configuration, not content: they are
 listed in data/launcher.json (the installer adds the ones it installs):
@@ -49,7 +50,7 @@ except ImportError:  # an install from before psutil: ./hearthside.sh never sync
     sys.exit("psutil manque : relancez " + ("setup\\install.bat" if os.name == "nt" else "./setup/install.sh"))
 
 from core.atomic import atomic_write
-from core.paths import CONTENT_DIR, DATA_DIR, PORT
+from core.paths import CONTENT_DIR, DATA_DIR, PORT, PROJECT
 from content.schemas import Strict
 from setup.install import INSTALL, LAUNCH, install_hint
 
@@ -216,6 +217,8 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
     roles = settings.roles
     for name in ("fast", "considered", "muse", "memory", "embeddings"):
         role = getattr(roles, name)
+        if getattr(role, "local", False):  # fastembed: its line is in the optional ones below
+            continue
         if not role.url:
             if name == "fast":
                 out.append(("warn", "no model server for replies", "set it in the settings page"))
@@ -231,7 +234,8 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
         out.append(("ok" if ok else "warn", f"speech server {settings.tts.url}" + ("" if ok else " does not answer"),
                     "" if ok else "start it, or add it to data/launcher.json"))
     optional = [("faster_whisper", "speech recognition", f"run {INSTALL} --only voice"),
-                ("pywebpush", "phone notifications", f"run {INSTALL} --only push")]
+                ("pywebpush", "phone notifications", f"run {INSTALL} --only push"),
+                ("fastembed", "local embeddings", f"run {INSTALL} --only embeddings")]
     for module, what, fix in optional:
         try:
             __import__(module)
@@ -463,9 +467,14 @@ def stop(data_dir: Path, out: Callable[[str], None] = print) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog=LAUNCH, description="Start, watch and stop Hearthside.")
-    p.add_argument("action", choices=["check", "start", "stop", "status"])
+    p.add_argument("action", choices=["check", "start", "stop", "status", "update"])
+    p.add_argument("--check", action="store_true", help="update: only say whether there is one (exit 2: yes)")
+    p.add_argument("--yes", action="store_true", help="update: do not ask")
     a = p.parse_args(argv)
     port, data_dir, content_dir = PORT, DATA_DIR, CONTENT_DIR
+    if a.action == "update":
+        from setup.update import update
+        return update(PROJECT, data_dir, content_dir, check=a.check, yes=a.yes)
     if a.action == "status":
         status(data_dir)
         return 0

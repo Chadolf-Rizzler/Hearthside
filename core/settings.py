@@ -3,6 +3,7 @@
 The file holds API keys: it is never sent to the page (see public()) nor logged.
 """
 
+import json
 import logging
 from pathlib import Path
 
@@ -17,15 +18,21 @@ from conversation.llm import Role
 log = logging.getLogger(__name__)
 
 
+class EmbeddingsRole(Role):
+    local: bool = False  # fastembed on this machine (knowledge/embeddings.py): no server, url and key unused
+
+
 class Roles(Strict):
     fast: Role = Field(default_factory=Role)
     considered: Role = Field(default_factory=Role)
     muse: Role = Field(default_factory=Role)
     memory: Role = Field(default_factory=Role)
-    embeddings: Role = Field(default_factory=Role)  # /embeddings, for recall by meaning; optional
+    embeddings: EmbeddingsRole = Field(default_factory=EmbeddingsRole)  # recall by meaning; optional
 
     @model_validator(mode="after")
     def _share_fast(self):
+        for name in Roles.model_fields:
+            getattr(self, name)._name = name
         # Copied at every load and save: a new fast address or key reaches them, and readers need nothing.
         for role in (self.considered, self.muse, self.memory, self.embeddings):
             if role.same_as_fast:
@@ -118,6 +125,20 @@ class Settings(Strict):
     @classmethod
     def _drop_removed(cls, data):
         return {k: v for k, v in data.items() if k not in REMOVED} if isinstance(data, dict) else data
+
+
+def migrate(path: Path) -> bool:
+    """Rewrites the file in this version's schema (REMOVED keys dropped, new fields at their defaults); True if
+    it changed. Never quarantines: a file this version cannot read raises ValueError (the update rolls back)."""
+    path = Path(path)
+    if not path.exists():
+        return False
+    raw = path.read_bytes()
+    new = Settings.model_validate_json(raw).model_dump_json(indent=2)
+    if json.loads(raw) == json.loads(new):
+        return False
+    atomic_write(path, new)  # mkstemp: created 0600
+    return True
 
 
 def _merge(base: dict, patch: dict) -> dict:

@@ -9,6 +9,9 @@ connection, then its server is set aside for REST seconds. Results are announced
 conversation is calm, as data (cleaned, capped), never stored as the person's words, and an
 announcement never runs a steward.
 
+The companion can also write a tool the person asks for (maker.py): a built-in of the steward like
+the agent's, with the same quote check; it runs only after the person approves it on the page.
+
 Isolated mode: the program sees only PATH and a private home under data/tools/<id>/ (on Windows also
 the system variables programs need to start), none of the person's environment variables. It limits what it sees; it is not a sandbox.
 Secrets (the server's env values) are masked in every error and log line."""
@@ -31,6 +34,7 @@ from pydantic import BaseModel, ValidationError
 from core import processes
 from knowledge.documents import SECRET, clean
 from actions.hermes import HermesError
+from actions.maker import Maker, MakerError
 from knowledge.quotes import ask_steward, data, quoted, recent_said, turn_words
 from core.settings import ToolServer
 
@@ -50,6 +54,7 @@ MAX_RESULT = 3000  # characters of a result the companion sees
 MAX_LINE = 16 * 1024 * 1024  # one JSON-RPC message
 STEWARD_MESSAGES = 4
 AGENT = "hermes-agent"  # built-in tools (hermes.py); "-" is not allowed in a server id: no clash
+MAKER = "tool-maker"  # built-in: the companion writes a tool (maker.py)
 NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")  # a tool name the model can copy exactly
 
 # Engine mechanism, not identity (like reminders.HOW), in English like the other engine notes.
@@ -273,6 +278,7 @@ class Tools:
         self._starting: set[str] = set()
         self._tasks: set[asyncio.Task] = set()
         self._wake = asyncio.Event()
+        self.maker = Maker(settings, http, self.home)
 
     def _spawn(self, coro) -> None:
         task = asyncio.create_task(coro)
@@ -289,6 +295,9 @@ class Tools:
             if conn and conn.alive and _same_program(conn.server, server):
                 return conn
             await self._drop(server.id)
+            if not self.maker.verified(server.id):  # made by the companion: not approved, or changed since
+                self.errors[server.id] = "tool_changed"
+                raise ToolError("tool_changed")
             conn = Connection(server, self.home / server.id)
             try:
                 tools = await conn.start()
@@ -318,6 +327,10 @@ class Tools:
 
     def refresh(self) -> None:
         """After a settings change: stops removed, disabled or changed servers, starts enabled ones."""
+        if off := self.maker.enforce() & {s.id for s in self.settings.value.tools if s.enabled}:
+            with contextlib.suppress(OSError):  # not saved: the check before each start still refuses them
+                self.settings.update({"tools": [{**s.model_dump(), "enabled": s.enabled and s.id not in off}
+                                                for s in self.settings.value.tools]})
         servers = self.servers()
         for sid in list(self.conns):
             s = servers.get(sid)
@@ -369,6 +382,7 @@ class Tools:
         """Callable tools by key ("<server id>.<tool name>"): enabled, turned on, server not resting."""
         now = time.monotonic()
         out = {f"{AGENT}.{name}": (None, t) for name, t in self.chat.hermes.tools().items()}
+        out |= {f"{MAKER}.{name}": (None, t) for name, t in self.maker.tools().items()}
         for s in self.settings.value.tools:
             if s.enabled and self.resting.get(s.id, 0) <= now:
                 for t in self.listed.get(s.id, []):
@@ -416,10 +430,13 @@ class Tools:
     async def _run(self, c: Call, server: ToolServer | None, tool: dict, via: str = "page") -> None:
         item = {"tool": c.tool, "quote": c.quote, "via": via}
         try:
-            if server is None:  # the agent: its questions and result come later, through hermes.py
+            if c.tool.startswith(f"{MAKER}."):  # slow (a model, then a test): announced when done
+                item["text"] = await self.maker.call(tool["name"], c.arguments, c.quote)
+            elif server is None:  # the agent: its questions and result come later, through hermes.py
                 return await self.chat.hermes.call(tool["name"], c.arguments, c.quote)
-            item["text"] = await self.call(server, tool["name"], c.arguments)
-        except (ToolError, HermesError):
+            else:
+                item["text"] = await self.call(server, tool["name"], c.arguments)
+        except (ToolError, HermesError, MakerError):
             item["failed"] = True
         self.add_results([item])
 
@@ -440,6 +457,9 @@ class Tools:
                 lines.append(f"- the agent you gave the task {data(r['task'])} {says}")
             elif r.get("failed") and r["tool"].startswith(f"{AGENT}."):
                 lines.append(f"{head}: the agent could not be reached or refused; say so briefly.")
+            elif r.get("failed") and r["tool"].startswith(f"{MAKER}."):
+                lines.append(f"{head}: the tool could not be written (no model or sandbox, or an unreadable draft); "
+                             "say so briefly.")
             elif r.get("failed"):
                 lines.append(f"{head}: it failed twice and is set aside for a while; say so briefly.")
             else:
@@ -493,7 +513,7 @@ class Tools:
             servers.append({"id": s.id, "name": s.name, "command": s.command, "env": sorted(s.env),
                             "enabled": s.enabled, "isolated": s.isolated, "state": state,
                             "error": self.errors.get(s.id, ""), "tools": tools})
-        return {"servers": servers}
+        return {"servers": servers, "made": self.maker.status()}
 
     async def close(self) -> None:
         for task in list(self._tasks):

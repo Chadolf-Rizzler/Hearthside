@@ -11,7 +11,7 @@ Un contenu invalide ou absent est remplacé par celui de `setup/defaults/`, sans
 ## Fonctionnalités
 
 - **Conversation en deux temps** : une réponse rapide, puis une réponse réfléchie. Un nouveau message passe devant les anciens, et on peut couper la parole au compagnon.
-- **Rôles LLM séparés** : réponse rapide, réponse réfléchie, pensées privées (« muse »), écriture de la mémoire, embeddings. Chacun a son URL, sa clé et son modèle.
+- **Rôles LLM séparés** : réponse rapide, réponse réfléchie, pensées privées (« muse »), écriture de la mémoire, embeddings. Chacun a son URL, sa clé et son modèle ; les embeddings peuvent aussi tourner sur la machine (fastembed, sans serveur).
 - **Mémoire fondée sur des preuves** (SQLite + FTS5) : chaque souvenir cite des passages exacts de la conversation. Les corrections gardent leur historique.
 - **Muse** : un penseur d'arrière-plan qui tient un journal et peut parler en premier après un silence.
 - **Rappels** : livrés sur la page, par Telegram ou par notification push.
@@ -31,8 +31,8 @@ Hearthside marche sous Linux, macOS et Windows, avec la même expérience : un s
 | Windows | `setup\install.bat` (double-clic ou terminal) | `hearthside.bat` |
 
 ```sh
-./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes] [--whisper …] [--tts-engine …]
-setup\install.bat  [--check] [--cpu] [--only core,voice,tts,push] [--yes] [--whisper …] [--tts-engine …]
+./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push,embeddings] [--yes] [--whisper …] [--tts-engine …]
+setup\install.bat  [--check] [--cpu] [--only core,voice,tts,push,embeddings] [--yes] [--whisper …] [--tts-engine …]
 ```
 
 Il demande deux choix, en recommandant une réponse (Entrée la garde) :
@@ -46,7 +46,7 @@ L'installateur installe uv s'il manque (après confirmation), puis l'environneme
 
 - `--check` vérifie seulement, sans rien écrire ;
 - `--cpu` pour une machine sans carte graphique (automatique si aucune carte NVIDIA n'est trouvée) ;
-- `--only` n'installe que certains composants : `core` (l'application), `voice` (reconnaissance vocale), `tts` (serveur de voix), `push` (notifications sur le téléphone). Par exemple `./setup/install.sh --only voice` ;
+- `--only` n'installe que certains composants : `core` (l'application), `voice` (reconnaissance vocale), `tts` (serveur de voix), `push` (notifications sur le téléphone), `embeddings` (recherche par le sens sans serveur, avec fastembed). Par exemple `./setup/install.sh --only voice` ;
 - `--yes` ne demande pas avant les gros téléchargements ;
 - `--fish-dir` et `--sovits-dir` changent le dossier du serveur de voix (par défaut : `~/.local/share/fish-speech` sous Linux, `~/Library/Application Support/Hearthside/fish-speech` sous macOS, `%LOCALAPPDATA%\Hearthside\fish-speech` sous Windows ; `gpt-sovits` au lieu de `fish-speech` pour l'autre).
 
@@ -91,6 +91,24 @@ Ouvrez ensuite http://127.0.0.1:4228. Les serveurs LLM se règlent dans la page 
 ./hearthside.sh stop     # arrête un lancement en cours
 ./hearthside.sh status
 ```
+
+### Mise à jour
+
+```sh
+./hearthside.sh update           # hearthside.bat update sous Windows
+./hearthside.sh update --check   # dit seulement s'il y en a une : code 0 à jour, 2 mise à jour disponible, 1 erreur
+./hearthside.sh update --yes     # sans demander confirmation
+```
+
+Arrêtez d'abord Hearthside (`./hearthside.sh stop`). La commande refuse si des fichiers suivis par git ont été modifiés : elle les liste (`git stash` les met de côté, `git stash pop` les remet après). Elle affiche les commits à venir et demande confirmation, puis :
+
+1. copie `data/` et `user-content/` dans `backups/<date>/` (les 5 dernières sauvegardes sont gardées ; pas `data/models`, qui se retélécharge) ;
+2. `git pull --ff-only` (jamais de fusion) ;
+3. met à jour l'environnement (`uv sync`) si `pyproject.toml` ou `uv.lock` ont changé ;
+4. migre `data/settings.json` vers le nouveau schéma ;
+5. relance l'installateur pour les composants déjà installés, avec les choix faits alors : il ne fait que ce qui manque (un nouveau modèle, un serveur de voix plus récent).
+
+Si une étape échoue, elle revient à la version précédente et restaure la sauvegarde, puis dit ce qu'elle a fait.
 
 Pour l'ouvrir sur le téléphone, servez-le en HTTPS sur votre réseau privé (par exemple avec `tailscale serve`) et écrivez le nom de cette adresse dans Réglages › Général › L'ouvrir sur le téléphone.
 

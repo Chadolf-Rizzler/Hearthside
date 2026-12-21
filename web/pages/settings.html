@@ -199,6 +199,7 @@
       <div class="hs-role">
         <p class="hs-role-name" data-role-legend></p>
         <p class="hs-hint" data-role-note hidden></p>
+        <label class="hs-check" data-local hidden><input type="checkbox" data-field="local"> <span data-i18n="settings.embeddings_local">On this computer (no server; the model, 220 MB, is downloaded on first use)</span></label>
         <label class="hs-check" data-same hidden><input type="checkbox" data-field="same_as_fast"> <span data-i18n="settings.same_as_fast">Same address and key as Fast reply</span></label>
         <div data-own-server>
           <label class="hs-field"><span data-i18n="settings.url">Server address (with /v1)</span>
@@ -210,6 +211,8 @@
         <label class="hs-field"><span data-i18n="settings.model">Model</span>
           <span class="hs-row"><input data-field="model" type="text">
             <button type="button" class="hs-btn" data-detect data-i18n="settings.detect">Detect models</button></span></label>
+        <label class="hs-field"><span data-i18n="settings.retries">New attempts after a passing failure</span>
+          <input data-field="retries" type="number" min="0" max="5" step="1"></label>
       </div>
     </template>
 
@@ -331,6 +334,9 @@
         <h3 data-i18n="tools.title">Tools</h3>
         <p class="hs-hint" data-i18n="tools.help">Programs the companion can use (MCP servers).</p>
         <ul id="tool-servers"></ul>
+        <h4 data-i18n="tools.made.title">Tools the companion wrote</h4>
+        <p class="hs-hint" data-i18n="tools.made.help">Written when you ask for one, checked and tested in a sandbox. Nothing runs before you approve it.</p>
+        <ul id="tool-made"></ul>
         <details class="hs-fold">
           <summary data-i18n="tools.add_button">Add</summary>
           <form id="tool-add" novalidate>

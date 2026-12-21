@@ -58,10 +58,45 @@ function toolServerItem(s) {
   return li;
 }
 
+// A tool the companion wrote: its code is shown before the person approves it (text only, never HTML).
+function madeItem(m) {
+  const li = document.createElement("li");
+  const fold = (title, text) => {
+    const d = Object.assign(document.createElement("details"), { className: "hs-fold" });
+    d.append(Object.assign(document.createElement("summary"), { textContent: title }),
+      Object.assign(document.createElement("pre"), { textContent: text }));
+    return d;
+  };
+  li.append(Object.assign(document.createElement("p"), { textContent: `${m.name} — ${t(`tools.made.state.${m.status}`)} · ${m.fingerprint}` }),
+    Object.assign(document.createElement("p"), { className: "hs-hint", textContent: m.description }));
+  if (m.report) li.append(fold(t("tools.made.report"), m.report));
+  for (const file of ["server.py", "test_server.py"]) if (m[file] !== undefined) li.append(fold(file, m[file]));
+  const button = (label, action) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "hs-btn", textContent: label });
+    b.addEventListener("click", action);
+    li.append(b, " ");
+  };
+  if (m.status === "pending") button(t("tools.made.approve"), async () => {
+    if (!confirm(t("tools.made.approve_confirm"))) return;
+    const res = await sendJSON("POST", `/api/tools/${m.id}/approve`);
+    if (!res.ok) toast(t(`tools.made.error.${res.data.error}`), true);
+    showTools(res.ok ? res.data : undefined);
+  });
+  button(t("tools.remove"), async () => {
+    if (!confirm(t("tools.remove_confirm"))) return;
+    const res = await sendJSON("DELETE", `/api/tools/${m.id}`);
+    if (res.ok) showTools(res.data);
+  });
+  return li;
+}
+
 async function showTools(data) {
   const list = $("tool-servers");
   if (!list) return;
   try { data ??= await getJSON("/api/tools"); } catch { return; }
+  const made = $("tool-made");
+  made.replaceChildren(...data.made.map(madeItem));
+  if (!data.made.length) made.append(Object.assign(document.createElement("li"), { className: "hs-hint", textContent: t("tools.made.none") }));
   list.replaceChildren(...data.servers.map(toolServerItem));
   if (!data.servers.length) list.append(Object.assign(document.createElement("li"), { className: "hs-hint", textContent: t("tools.no_servers") }));
   if (data.servers.some((s) => s.state === "starting")) setTimeout(showTools, 2000);

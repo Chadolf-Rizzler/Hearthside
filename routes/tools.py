@@ -1,4 +1,4 @@
-"""MCP tool servers and the external Hermes agent."""
+"""MCP tool servers, the ones the companion wrote (approved here), and the external Hermes agent."""
 
 import secrets
 import shlex
@@ -11,6 +11,7 @@ from pydantic import Field, StringConstraints, ValidationError
 from conversation.chat import Chat
 from content.schemas import Strict
 from actions.hermes import HermesError
+from actions.maker import MakerError
 from core.settings import SettingsStore, ToolServer
 
 from routes import invalid
@@ -80,7 +81,19 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
 
     @api.delete("/api/tools/{sid}")
     async def tool_remove(sid: str):
-        return _save_tools([x for x in settings.value.tools if x.id != sid])
+        out = _save_tools([x for x in settings.value.tools if x.id != sid])
+        if not isinstance(out, JSONResponse):
+            chat.tools.maker.forget(sid)  # a made tool: its code goes too
+            out = chat.tools.status()
+        return out
+
+    @api.post("/api/tools/{sid}/approve")
+    async def tool_approve(sid: str):
+        try:
+            new = chat.tools.maker.approve(sid)
+        except MakerError as e:
+            return JSONResponse({"error": e.code}, status_code=404 if e.code == "no_tool" else 409)
+        return _save_tools([*settings.value.tools, new])
 
     @api.get("/api/hermes")
     def hermes_status():

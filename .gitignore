@@ -5,3 +5,5 @@ __pycache__/
 # user content (seeded from setup/defaults/ on first launch) and runtime data
 /user-content/
 /data/
+# copies made by ./hearthside.sh update (settings.json holds API keys)
+/backups/

@@ -10,6 +10,11 @@ from pathlib import Path
 
 from core.atomic import quarantine
 
+try:  # comes with fastembed (the embeddings extra); without it, the same result in pure Python
+    import numpy
+except ImportError:
+    numpy = None
+
 log = logging.getLogger(__name__)
 
 
@@ -19,6 +24,15 @@ class Corrupt(Exception):
 
 def cosine(vector: list[float], rows) -> list[tuple[float, int]]:
     """(similarity, id) for (id, float32 blob) rows of the same dimension, most similar first."""
+    if numpy is not None:
+        rows = [(rid, blob) for rid, blob in rows if len(blob) == 4 * len(vector)]
+        if not rows:
+            return []
+        m = numpy.frombuffer(b"".join(b for _, b in rows), dtype=numpy.float32).reshape(len(rows), len(vector))
+        v = numpy.asarray(vector, dtype=numpy.float32)
+        norms = numpy.linalg.norm(m, axis=1) * (numpy.linalg.norm(v) or 1.0)
+        sims = (m @ v) / numpy.where(norms == 0, 1.0, norms)
+        return sorted(zip(sims.tolist(), (rid for rid, _ in rows)), reverse=True)
     q = math.sqrt(math.sumprod(vector, vector)) or 1.0
     scored = []
     for rid, blob in rows:
