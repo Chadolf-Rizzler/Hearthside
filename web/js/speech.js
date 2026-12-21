@@ -8,9 +8,11 @@ const savePrefs = () => localStorage.setItem("hearthside.voice", JSON.stringify(
 addEventListener("storage", (e) => { if (e.key === "hearthside.voice") Object.assign(prefs, JSON.parse(e.newValue || "{}")); });
 const voiceStatus = (key) => { const el = $("voice-status"); if (el) el.textContent = t(key); };
 
-// A sentence ends at . ! ? … followed by a space (not "3.14"), at CJK punctuation, or at a line break.
-const SENTENCE = /^[\s\S]*?(?:[.!?…]+["»”’)\]]*\s+|[。！？]+|\n+)/;
-const LONGEST = 300; // characters without punctuation before cutting at a space anyway
+// A sentence ends at . ! ? … followed by a space (not "3.14"), at CJK punctuation with its closing quote
+// (Japanese and Chinese put no space after it), or at a line break.
+const SENTENCE = /^[\s\S]*?(?:[.!?…]+["»”’)\]]*\s+|[。！？]+[」』）”’"]*|\n+)/;
+const LONGEST = 300; // characters without punctuation before cutting anyway: after a space or a CJK comma
+const longCut = (text) => Math.max(...[" ", "，", "、", "；"].map((c) => text.lastIndexOf(c, LONGEST))) + 1 || LONGEST;
 
 const speaker = { queue: [], audio: null, held: false, controller: new AbortController(),
   pending: "", pendingMsg: null, emotion: "", msg: null, heard: "", off: false };
@@ -82,7 +84,7 @@ function speakText(msg, text) {
   if (speaker.pendingMsg !== msg) { flushSpeech(); speaker.pendingMsg = msg; }
   speaker.pending += text;
   for (let m; (m = speaker.pending.match(SENTENCE)) || speaker.pending.length > LONGEST;) {
-    const end = m ? m[0].length : (speaker.pending.lastIndexOf(" ", LONGEST) + 1 || LONGEST);
+    const end = m ? m[0].length : longCut(speaker.pending);
     sentence(speaker.pending.slice(0, end));
     speaker.pending = speaker.pending.slice(end);
   }

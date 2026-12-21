@@ -31,7 +31,7 @@ from actions.reminders import zone
 from conversation.llm import LLMError, Role, embed, stream_chat
 from knowledge.embeddings import LOCAL_MODEL, embed_local, model_key
 from knowledge.quotes import MIN_QUOTE, data, operations
-from knowledge.store import cosine, fuse, open_db, transaction
+from knowledge.store import cosine, fts_terms, fts_text, fuse, open_db, transaction
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +47,7 @@ EMBED_TIMEOUT = 3.0  # recall is on the reply's path
 BACKOFF = (5, 30, 120, 600)  # seconds between retries of a failed batch
 MAX_BAD_REPLIES = 3  # unreadable writer replies for one batch before it is skipped
 BATCH_EMBED = 64  # memories per background embeddings call
+FTS_VERSION = 1  # raised when the keyword index is written differently (store.fts_text): rebuilt on opening
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS memories (
@@ -164,6 +165,14 @@ class MemoryStore:
         # lost on the next start.
         self.path = Path(path)
         self.db = open_db(self.path, SCHEMA, PROBES)
+        if self.db.execute("PRAGMA user_version").fetchone()[0] < FTS_VERSION:
+            with transaction(self.db):  # the keyword index of an older version, rebuilt from the memories
+                self.db.execute("DELETE FROM memories_fts")
+                for mid, text in self.db.execute("SELECT id, text FROM memories").fetchall():
+                    quotes = "\n".join(r[0] for r in self.db.execute("SELECT quote FROM quotes WHERE memory_id = ?", (mid,)))
+                    self.db.execute("INSERT INTO memories_fts (rowid, text, quotes) VALUES (?, ?, ?)",
+                                    (mid, fts_text(text), fts_text(quotes)))
+                self.db.execute(f"PRAGMA user_version = {FTS_VERSION}")
 
     def close(self) -> None:
         self.db.close()
@@ -194,7 +203,7 @@ class MemoryStore:
         self.db.executemany("INSERT INTO quotes (memory_id, role, at, quote) VALUES (?, ?, ?, ?)",
                             [(mid, *e) for e in op.evidence])
         self.db.execute("INSERT INTO memories_fts (rowid, text, quotes) VALUES (?, ?, ?)",
-                        (mid, op.text, "\n".join(e[2] for e in op.evidence)))
+                        (mid, fts_text(op.text), fts_text("\n".join(e[2] for e in op.evidence))))
         if op.text in vectors:
             self.db.execute("INSERT INTO embeddings VALUES (?, ?, ?)", (mid, model, array.array("f", vectors[op.text]).tobytes()))
         return mid
@@ -264,7 +273,7 @@ class MemoryStore:
 
     def keyword(self, text: str, limit: int) -> list[int]:
         # Words only, each quoted: raw text in MATCH is FTS syntax (", -, AND, NEAR( would raise).
-        words = list(dict.fromkeys(w.lower() for w in re.findall(r"\w{3,}", text)))[:64]
+        words = fts_terms(text)
         if not words:
             return []
         query = " OR ".join(f'"{w}"' for w in words)

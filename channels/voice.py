@@ -21,6 +21,9 @@ SAMPLE_RATE = 16000  # what the page sends: mono, 16-bit little-endian PCM
 MAX_UTTERANCE = 60 * SAMPLE_RATE * 2  # bytes: one minute
 MAX_SENTENCE = 1000  # characters per synthesis request
 SOVITS_LANGUAGES = {"zh", "en", "ja", "ko", "yue"}  # GPT-SoVITS's own; any other goes as "auto"
+# What each server was trained on (fish-speech 1.5.1's README, GPT-SoVITS v2): another language may sound
+# wrong or fail. The settings page says so; nothing is refused.
+TTS_LANGUAGES = {"fish-speech": {"en", "zh", "ja", "ko", "fr", "de", "ar", "es"}, "gpt-sovits": SOVITS_LANGUAGES}
 
 
 class VoiceError(Exception):

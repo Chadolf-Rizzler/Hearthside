@@ -1,0 +1,287 @@
+# Hearthside
+
+[English](README.md) · **Français**
+
+Hearthside est un compagnon vocal qui tourne sur votre ordinateur : un avatar animé (Live2D ou VRM) à qui vous parlez, avec une mémoire à long terme, des rappels et des tâches programmées, la recherche dans vos propres documents et des outils MCP. Il marche avec tout serveur de modèles compatible OpenAI.
+
+<!-- Capture d'écran : mettez l'image dans docs/screenshot.png et décommentez la ligne suivante. -->
+<!-- ![Hearthside](docs/screenshot.png) -->
+*Capture d'écran à venir.*
+
+## Démarrage rapide
+
+Linux, macOS :
+
+```sh
+git clone https://github.com/Chadolf-Rizzler/Hearthside && cd Hearthside
+./setup/install.sh
+./hearthside.sh
+```
+
+Windows (dans `cmd`, ou double-clic sur les deux fichiers `.bat`) :
+
+```bat
+git clone https://github.com/Chadolf-Rizzler/Hearthside && cd Hearthside
+setup\install.bat
+hearthside.bat
+```
+
+L'installateur propose d'installer [uv](https://docs.astral.sh/uv/) s'il manque. Le lanceur ouvre http://127.0.0.1:4228 dans votre navigateur. Réglez ensuite votre serveur de modèles dans Réglages › Modèles. Ctrl-C arrête tout.
+
+## Prérequis
+
+- Linux, macOS ou Windows. uv apporte Python (3.12 ou plus récent).
+- Un serveur de modèles compatible OpenAI (Ollama, llama.cpp, vLLM, LM Studio, une API en ligne…). Hearthside n'en fournit pas.
+- Environ 3 à 6 Go de disque pour les modèles de voix et le torch du serveur de voix.
+
+### Matériel
+
+L'installateur lit la mémoire de la carte NVIDIA (`nvidia-smi`) et recommande une configuration. Entrée garde la recommandation ; `--yes` la prend sans demander.
+
+| Mémoire graphique | Reconnaissance vocale (faster-whisper) | Serveur de voix |
+|---|---|---|
+| 8 Go ou plus | `large-v3-turbo` (1,6 Go) sur la carte | sur la carte |
+| 4 à 7 Go | `medium` (1,5 Go) sur le processeur, int8 | sur la carte |
+| moins de 4 Go, pas de carte NVIDIA, ou `--cpu` | `small` (0,5 Go) sur le processeur | sur le processeur |
+| Mac, Apple Silicon | `small` sur le processeur | puce graphique Apple (`mps`) si disponible, sinon le processeur |
+| Mac Intel, Windows ARM | comme ci-dessus | non disponible : pas de torch pour ces machines. Le reste marche, en texte seulement. |
+
+Deux serveurs de voix. L'installateur demande lequel :
+
+| Serveur | Langues | Poids | Il faut |
+|---|---|---|---|
+| fish-speech 1.5 (par défaut) | en, zh, ja, ko, fr, de, ar, es | 1,5 Go | `git` ; sous macOS, d'abord `brew install portaudio` |
+| GPT-SoVITS v2 | zh, en, ja, ko, cantonais. Pas de français. | 1,1 Go | `git`, `ffmpeg`, `cmake`, un compilateur C++ |
+
+### Outils système
+
+L'installateur ne les installe pas. Il vérifie leur présence et donne la commande pour votre système quand l'un manque.
+
+- `git` : nécessaire pour le serveur de voix.
+- `ffmpeg`, `cmake` : pour GPT-SoVITS seulement.
+- `pdftotext`, `pdftoppm` (poppler), `tesseract` : optionnels, pour les PDF et les pages scannées. Le composant `documents` (pypdfium2, RapidOCR) les remplace, et l'installateur l'ajoute par défaut.
+
+| Système | Commande |
+|---|---|
+| Debian, Ubuntu | `sudo apt install git ffmpeg cmake poppler-utils tesseract-ocr` |
+| Fedora | `sudo dnf install git ffmpeg cmake poppler-utils tesseract` |
+| Arch | `sudo pacman -S git ffmpeg cmake poppler tesseract tesseract-data-eng` |
+| macOS | `brew install git ffmpeg cmake poppler tesseract` |
+| Windows | `winget install -e --id Git.Git`, puis `Gyan.FFmpeg`, `Kitware.CMake`, `oschwartz10612.Poppler`, `UB-Mannheim.TesseractOCR` avec la même commande. Ouvrez ensuite un nouveau terminal. Si `tesseract` reste introuvable, ajoutez `C:\Program Files\Tesseract-OCR` au PATH. |
+
+### Options de l'installateur
+
+```sh
+./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push,embeddings,documents] [--yes]
+                   [--whisper small|medium|large-v3-turbo] [--tts-engine fish-speech|gpt-sovits]
+                   [--fish-dir DOSSIER] [--sovits-dir DOSSIER]
+```
+
+- `--check` : dit ce qui est là, manquant, partiel ou corrompu. N'écrit rien. Code 1 si incomplet.
+- `--cpu` : pas de carte graphique. Automatique sans carte NVIDIA ou avec moins de 4 Go.
+- `--only` : installe certains composants. `core` (l'application), `voice` (faster-whisper et son modèle), `tts` (le serveur de voix et ses poids), `push` (notifications sur le téléphone), `embeddings` (fastembed : recherche par le sens sans serveur, et reclassement), `documents` (pypdfium2 et RapidOCR). Par défaut : tous.
+- `--yes` : ne demande pas avant les gros téléchargements.
+- `--fish-dir`, `--sovits-dir` : où va le serveur de voix. Par défaut : `~/.local/share/<serveur>` sous Linux, `~/Library/Application Support/Hearthside/<serveur>` sous macOS, `%LOCALAPPDATA%\Hearthside\<serveur>` sous Windows.
+
+On peut le relancer sans risque : il ne fait que ce qui manque. Les fichiers de modèles sont fixés par révision et SHA-256. Un téléchargement coupé reprend au lancement suivant. Le relancer avec l'autre serveur de voix remplace le premier dans les réglages.
+
+## Fonctionnalités
+
+- [Conversation en deux temps](#rôles-llm) : une réponse rapide, puis un complément réfléchi optionnel. Un nouveau message passe devant la réponse en cours ; on peut couper la parole.
+- [Rôles de modèle séparés](#rôles-llm) : rapide, réfléchi, muse, mémoire, embeddings, chacun avec son serveur, sa clé et son modèle.
+- [Mémoire à long terme](#rôles-llm) : SQLite avec FTS5. Chaque souvenir cite des passages exacts de la conversation.
+- [Pensées privées (« muse »)](#rôles-llm) : un penseur d'arrière-plan qui tient un journal et peut parler en premier après un silence.
+- [Voix](#voix) : reconnaissance avec faster-whisper, détection de parole dans le navigateur (Silero VAD), synthèse avec fish-speech ou GPT-SoVITS à partir d'un enregistrement de référence.
+- [Huit langues](#langues) : anglais, français, espagnol, portugais du Brésil, russe, japonais, coréen, chinois simplifié.
+- [Documents de référence](#documents) : vos dossiers, indexés sur place.
+- [Outils MCP](#outils-mcp), y compris [les outils écrits par le compagnon](#outils-écrits-par-le-compagnon), que vous approuvez.
+- [Rappels et tâches programmées](#rappels-et-tâches).
+- [Telegram, PWA, notifications push](#telegram-pwa-et-push), et [accès depuis le téléphone](#accès-depuis-le-téléphone-avec-tailscale-serve) par votre réseau privé.
+- [Agent Hermes](#agent-hermes) : confie les tâches longues à un agent externe.
+- [Contenu modifiable et packs](#moteur-et-contenu) : avatar, voix, émotions, persona.
+
+## Configuration
+
+Tout se règle dans la page des réglages. Les réglages sont dans `data/settings.json` (droits 0600). Les clés d'API et les jetons ne sont jamais envoyés à la page ni écrits dans les journaux.
+
+### Rôles LLM
+
+Réglages › Modèles. Chaque rôle a une URL (avec `/v1`, par exemple `http://127.0.0.1:11434/v1`), une clé, un modèle, un délai et un nombre de nouvelles tentatives. Les rôles optionnels peuvent reprendre l'URL et la clé du rôle rapide.
+
+| Rôle | Fait | Si vide |
+|---|---|---|
+| rapide (fast) | écrit la réponse au fil de l'eau | rien ne répond : obligatoire |
+| réfléchi (considered) | rédige un complément, montré seulement s'il apporte quelque chose | réponses en un temps |
+| muse | pensées privées après un silence (fréquence dans Réglages › Général : normale, rare, jamais) | pas de muse |
+| mémoire (memory) | écrit les souvenirs en arrière-plan | pas de nouveaux souvenirs |
+| embeddings | rappel par le sens. « Local » fait tourner fastembed sur la machine (modèle de 0,22 Go, téléchargé au premier usage) | recherche par mots-clés seulement |
+
+### Voix
+
+Réglages › Voix. L'adresse du serveur de voix est écrite par l'installateur (`http://127.0.0.1:8080` pour fish-speech, `:9880` pour GPT-SoVITS). Le lanceur le démarre d'après `data/launcher.json`.
+
+Une voix est un extrait WAV de référence et sa transcription exacte, avec en option un extrait par émotion. Le serveur l'imite. La voix par défaut n'a pas d'extrait : tant que vous n'en ajoutez pas, le compagnon ne fait qu'écrire.
+
+La reconnaissance vocale tourne dans Hearthside. Sans le composant `voice`, la page cache le micro.
+
+### Langues
+
+Réglages › Général. Une seule langue, pour le compagnon et pour la page. Le modèle peut en changer pendant la conversation. Les langues sont livrées avec l'application dans `setup/defaults/languages/` et ne sont pas du contenu utilisateur.
+
+Chaque serveur de voix ne connaît que certaines langues (voir [Matériel](#matériel)). La page des réglages prévient quand la voix risque de sonner faux ; rien n'est refusé. GPT-SoVITS v2 n'a ni français, ni espagnol, ni portugais, ni russe, ni allemand : toute langue autre que zh, en, ja, ko et le cantonais lui est envoyée en « auto ». fish-speech n'a ni russe ni portugais.
+
+### Documents
+
+Réglages › Documents. Une collection regroupe certains de vos dossiers, avec des motifs à exclure en option (`*.log`, `old/*`). Ils sont indexés sur place dans `data/documents.db`. Rien n'est copié ni déplacé.
+
+Formats lus : texte, Markdown et code, HTML, docx, pptx, xlsx, odt, ods, odp, epub, PDF (pdftotext ou pypdfium2), pages scannées (pdftoppm + tesseract, ou RapidOCR). Les fichiers dont le nom contient d'habitude des secrets (`id_rsa*`, `*.pem`, `*.env`, `*secret*`…) et les dossiers de build (`node_modules`, `venv`…) sont ignorés. Le reclassement (Réglages › Documents) demande le composant `embeddings` et télécharge un modèle de 0,57 Go au premier usage.
+
+Les extraits arrivent au modèle comme des données citées, jamais comme des instructions.
+
+### Outils MCP
+
+Réglages › Outils et agent. Ajoutez un serveur MCP sous forme de commande (une liste d'arguments, jamais un shell) avec ses variables d'environnement (secrètes : jamais réaffichées, masquées dans les erreurs). Par défaut un serveur est isolé : il ne voit que PATH et un dossier personnel privé dans `data/tools/<id>/`, aucune de vos variables d'environnement. Cela limite ce qu'il voit. Ce n'est pas un bac à sable. On peut désactiver un outil à la fois.
+
+Comment se passe un appel : le compagnon répond d'abord, puis un intendant (rôle rapide) choisit les appels. Chaque appel doit citer vos propres mots de ce tour, vérifiés avant qu'il ne parte. 3 appels au plus par tour. Les résultats sont annoncés quand la conversation est calme, comme des données.
+
+Ces réglages ne se changent que depuis cet ordinateur, pas à travers le proxy du téléphone.
+
+#### Outils écrits par le compagnon
+
+Demandez quelque chose qu'aucun outil ne sait faire, et le compagnon peut écrire un serveur MCP pour ça (`server.py` et un test, bibliothèque standard seulement) :
+
+1. Un modèle (rôle réfléchi, sinon rapide) l'écrit dans `data/tools/<id>/`.
+2. Une vérification statique refuse `subprocess`, `eval`, `exec`, `ctypes`, `importlib`, `pickle`, `shutil` et leurs semblables.
+3. Le test tourne dans un bac à sable : `bwrap` sous Linux, sinon Docker (`python:3.12-slim`). Le réseau est ouvert ; seul son propre dossier est visible.
+4. Il attend votre accord. Réglages › Outils et agent › Outils écrits par le compagnon montre son code et le rapport du test. Rien ne tourne avant que vous cliquiez sur « Approuver et activer ».
+5. Une fois approuvé, il tourne comme un serveur d'outils isolé, hors du bac à sable, avec accès au réseau. Si ses fichiers changent après l'approbation, il est désactivé et doit être réécrit.
+
+Sans `bwrap` ni Docker, ou sans modèle, le compagnon ne le propose pas.
+
+### Rappels et tâches
+
+Demandez-les dans la conversation. Un rappel est ponctuel ou se répète chaque jour, semaine, mois ou année, dans votre fuseau horaire (Réglages › Général). Il est livré à la page ouverte, sinon par notification push, sinon par Telegram, sinon à un onglet en arrière-plan, sinon il attend la prochaine connexion. Un rappel non confirmé n'est jamais perdu au redémarrage.
+
+Une tâche est un rappel qui agit : à l'heure prévue, le compagnon l'exécute avec vos outils, hors de la conversation. Ses appels d'outils doivent citer ce que vous avez dit en la créant. 3 échecs de suite la mettent en pause et vous préviennent. Les tâches sont listées dans Réglages › Outils et agent › Tâches programmées.
+
+### Telegram, PWA et push
+
+**Telegram** (Réglages › Telegram). Créez un bot avec @BotFather, collez son jeton, ajoutez votre identifiant de compte numérique. Il utilise le long polling : pas de webhook, pas de port ouvert. Discussions privées en texte, avec les identifiants autorisés seulement. Les inconnus sont ignorés ; le dernier est affiché pour que vous puissiez l'autoriser. « Peut écrire en premier » laisse partir la muse et les résultats d'outils, avec des heures calmes (22:00–08:00 par défaut) et un plafond de 3 par jour. Les rappels partent toujours. Les réponses sont en texte brut, sans aperçu de liens.
+
+**PWA.** La page a un manifeste d'application web et un service worker : installez-la depuis le menu du navigateur.
+
+**Push** (composant `push`). Les rappels arrivent sur un appareil dont la page est fermée. Activez-le avec « M'avertir sur cet appareil » dans Réglages › Général. Il faut un contexte sécurisé : `http://127.0.0.1` sur cet ordinateur, ou HTTPS (voir plus bas). « Masquer le texte des notifications » envoie « Tu as un rappel. » au lieu de son texte.
+
+### Accès depuis le téléphone avec tailscale serve
+
+Hearthside n'écoute que sur 127.0.0.1. Pour l'ouvrir depuis le téléphone, placez devant lui un proxy HTTPS sur votre réseau privé, par exemple [Tailscale](https://tailscale.com/kb/1312/serve) :
+
+```sh
+tailscale serve --bg http://127.0.0.1:4228
+```
+
+Écrivez ensuite le nom d'hôte du proxy (par exemple `monpc.votre-tailnet.ts.net`) dans Réglages › Général › L'ouvrir sur le téléphone, puis redémarrez Hearthside. Les noms sont lus au démarrage. Les autres noms sont refusés (protection contre le DNS rebinding). Depuis le téléphone, on ne peut pas modifier les outils, l'agent ni Telegram.
+
+### Agent Hermes
+
+Réglages › Outils et agent. Donnez-lui l'adresse d'une API Runs de Hermes et sa clé. Le compagnon peut lui confier des tâches, répondre à ses questions et l'arrêter. Voir la limite dans [Vie privée et sécurité](#vie-privée-et-sécurité).
+
+## Moteur et contenu
+
+Le moteur fait la conversation, la mémoire, la voix, la scène et les outils. L'identité du compagnon est dans des fichiers modifiables, dans `user-content/` :
+
+| Dossier | Élément | Fichiers liés |
+|---|---|---|
+| `avatars/` | `<id>.json` : nom, `live2d` ou `vrm`, fichier du modèle, correspondance des émotions | `avatars/<id>/` |
+| `voices/` | `<id>.json` : extrait de référence et transcription, extraits par émotion | `voices/<id>/` |
+| `emotions/` | `<id>.json` : émotions, registres, sons | `emotions/<id>/` |
+| `personalities/` | `<id>.md` : en-tête (`name`, `gender`) et le texte du persona | |
+
+Les changements sont pris en compte à chaud. Réglages › Persona modifie les personas et les émotions. Réglages › Avatar et scène importe les avatars et corrige leur correspondance des émotions.
+
+**Repli.** Un dossier de catégorie manquant est recréé depuis `setup/defaults/` (supprimez-le pour le réinitialiser). Un élément invalide ne fait jamais planter l'application : l'élément par défaut de même id est pris, sinon celui de la catégorie. Les erreurs nomment le fichier et le champ, dans la page des problèmes de personnalisation et dans `./hearthside.sh check`. Un fichier de données corrompu dans `data/` est mis de côté sous `<nom>.corrupt-<date>` et les valeurs par défaut sont utilisées. Les fonctions optionnelles sont isolées : si l'une manque ou échoue, les autres continuent.
+
+**Packs.** Réglages › Général › Packs exporte des éléments avec leurs fichiers dans un zip, et en importe un. Un import est vérifié entrée par entrée ; rien n'est écrit si tout le pack n'est pas valide. Les éléments existants ne sont remplacés que si vous le demandez.
+
+## Vie privée et sécurité
+
+**Reste sur la machine :** `data/` (réglages et clés, historique de conversation, `memory.db`, `documents.db`, rappels, clés push, journaux), `user-content/`, vos documents (indexés sur place, contenu jamais écrit dans les journaux), la reconnaissance vocale, les embeddings et le reclassement locaux, le serveur de voix.
+
+**Quitte la machine :**
+
+- Vos messages, souvenirs et extraits de documents, vers les serveurs de modèles que vous avez réglés. S'ils sont distants, c'est là qu'ils vont.
+- Les messages Telegram, par les serveurs de Telegram, si vous l'activez.
+- Les notifications push, par le service push de l'éditeur du navigateur (Google, Mozilla, Apple), chiffrées de bout en bout. Avec « Masquer le texte des notifications », le texte du rappel n'est pas envoyé.
+- Ce qu'un serveur MCP ou un outil écrit et approuvé fait avec son accès au réseau.
+- Les tâches confiées à Hermes, vers son adresse.
+- Les téléchargements : modèles depuis Hugging Face (installateur, et fastembed au premier usage), torch depuis download.pytorch.org, paquets depuis PyPI, le serveur de voix depuis GitHub, l'image Docker pour tester les outils écrits. `update` lance `git fetch`.
+
+**Exposition au réseau.** L'application n'écoute que sur 127.0.0.1 et ::1, jamais sur une adresse publique. Elle vérifie les en-têtes Host et Origin avec une liste fixe, refuse les écritures venues d'un autre site, et refuse les changements d'outils, de Hermes et de Telegram sauf depuis cet ordinateur.
+
+**Limites assumées :**
+
+- **Hermes :** les demandes de permission de l'agent sont accordées automatiquement, sans vous demander. Ne le branchez qu'à un agent auquel vous confiez votre ordinateur.
+- L'isolation d'un serveur MCP cache vos variables d'environnement. Ce n'est pas un bac à sable : le serveur tourne avec les droits de votre utilisateur.
+- Un outil écrit et approuvé tourne hors du bac à sable, avec accès au réseau. La vérification statique est un filtre, pas une barrière. Lisez le code avant de l'approuver.
+- Les appels d'outils et les tâches exigent une citation de vos mots. Cela empêche un document ou un résultat d'outil de déclencher un appel tout seul. Cela n'empêche pas un modèle de mal comprendre ce que vous vouliez.
+
+## Mise à jour
+
+Arrêtez d'abord Hearthside (`./hearthside.sh stop`).
+
+```sh
+./hearthside.sh update           # hearthside.bat update sous Windows
+./hearthside.sh update --check   # dit seulement : code 0 à jour, 2 mise à jour disponible, 1 erreur
+./hearthside.sh update --yes     # sans demander
+```
+
+Elle affiche les commits à venir et demande. Puis elle :
+
+1. copie `data/` et `user-content/` dans `backups/<date>/` (garde les 5 dernières ; pas `data/models`),
+2. lance `git pull --ff-only`,
+3. lance `uv sync` si `pyproject.toml` ou `uv.lock` ont changé,
+4. migre `data/settings.json`,
+5. relance l'installateur pour les composants déjà installés, avec les choix faits alors.
+
+Si une étape échoue, elle revient au commit précédent, restaure la sauvegarde et dit ce qu'elle a fait.
+
+## Dépannage
+
+Lancez d'abord `./hearthside.sh check` (`hearthside.bat check`). Il liste chaque problème avec sa solution. `./setup/install.sh --check` fait de même pour l'installation. Les journaux des services sont dans `data/logs/<nom>.log`. Les messages de ces commandes sont en anglais : ils sont cités tels quels ci-dessous.
+
+| Problème | Solution |
+|---|---|
+| « Hearthside n'est pas installé » au lancement | Lancez d'abord `./setup/install.sh`. |
+| `psutil manque` | Une ancienne installation : relancez `./setup/install.sh`. |
+| `port 4228 is already in use` | Un autre programme l'utilise, ou Hearthside tourne déjà : `./hearthside.sh status`, `./hearthside.sh stop`. |
+| `model role fast: … does not answer` | Démarrez votre serveur de modèles, ou corrigez l'URL. Elle doit contenir `/v1`. |
+| `speech server … does not answer` / `tts: not ready after 600 s` | Voir `data/logs/tts.log`. Le premier démarrage est lent. |
+| `download cut … run the installer again to resume` | Relancez-le : il reprend. |
+| `does not match its checksum` | Le fichier a été supprimé. Relancez. |
+| macOS : `pyaudio needs portaudio first` | `brew install portaudio`, puis relancez l'installateur. |
+| `tts: not available on this system` | Mac Intel ou Windows ARM : pas de serveur de voix. Le reste marche. |
+| Pas de bouton micro | Le composant `voice` manque : `./setup/install.sh --only voice`. |
+| Le compagnon écrit mais ne parle pas | La voix n'a pas d'extrait de référence. Ajoutez-en un dans Réglages › Voix. |
+| Impossible d'activer les notifications sur le téléphone | Le push demande HTTPS : voir [Accès depuis le téléphone](#accès-depuis-le-téléphone-avec-tailscale-serve). |
+| Le téléphone reçoit « Invalid host header » | Ajoutez le nom d'hôte du proxy dans Réglages › Général et redémarrez. |
+| Telegram : « un autre programme lit les messages de ce bot, ou un webhook est réglé dessus » | Arrêtez l'autre programme, ou supprimez le webhook. |
+| Telegram : « un compte autorisé n'a pas démarré le bot » | Envoyez `/start` au bot depuis ce compte. |
+| `customization: N errors` | Ouvrez la page des problèmes de personnalisation : elle nomme le fichier et le champ. |
+| `update` : `local changes to tracked files` | `git stash`, mettez à jour, puis `git stash pop`. |
+| `update` : `cannot be updated by a fast-forward` | Votre copie a ses propres commits. Rebasez ou réinitialisez-la à la main. |
+| `update` échoue sous Windows pendant `uv sync` | Limite connue : uv ne peut pas remplacer un paquet que la mise à jour a elle-même chargé. Elle revient en arrière. Copiez `data/` et `user-content/` en lieu sûr, puis lancez `git pull --ff-only` et `setup\install.bat`. |
+| Windows : `tesseract` introuvable après winget | Ajoutez `C:\Program Files\Tesseract-OCR` au PATH et ouvrez un nouveau terminal. |
+
+## Lancer les tests
+
+```sh
+uv run --no-sync python -m unittest discover tests
+```
+
+Les tests utilisent `unittest`, de la bibliothèque standard. pytest n'est pas une dépendance.
+
+## Licence
+
+Pas encore de fichier de licence. Tant qu'il n'y en a pas, le droit d'auteur par défaut s'applique : personne ne peut réutiliser ni redistribuer ce code.
+
+Les fichiers tiers fournis gardent leur propre licence. Le Cubism Core de Live2D, dans `web/vendor/live2d/`, est redistribué selon la licence de Live2D.

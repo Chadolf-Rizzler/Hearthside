@@ -40,6 +40,10 @@ body.hs-page { min-height: 100dvh; background: var(--hs-bg); color: var(--hs-tex
 h1, h2, h3 { margin: 0; font-weight: 700; line-height: 1.15; }
 a { color: var(--hs-accent-text); }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* Korean breaks between words, not inside them; Japanese and Chinese keep closing punctuation off a line's start.
+   Glyphs: the vendored fonts are Latin only, so Cyrillic and CJK come from the system, chosen by <html lang>. */
+:lang(ko) { word-break: keep-all; }
+:lang(ja), :lang(zh) { line-break: strict; }
 .hs-page :focus-visible { outline: 3px solid var(--hs-accent); outline-offset: 2px; }
 label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); outline-offset: 2px; } /* its file input is hidden */
 .u-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

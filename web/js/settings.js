@@ -49,8 +49,18 @@ async function setupSettings() {
   $("roles-more")?.append(...[...$("roles").children].slice(1)); // the welcome: the fast reply first, the others folded
   const personality = form.elements.personality;
 
-  let language;
+  let language, settings;
+  // The chosen speech server not trained on the chosen language: said, not refused.
+  const checkSpeaks = () => {
+    const note = $("tts-language");
+    if (!note || !settings) return;
+    const engine = form.elements.tts_engine.value, lang = form.speech_language.value;
+    note.hidden = settings.tts_languages[engine]?.includes(lang) ?? true;
+    note.textContent = t("settings.tts_language").replace("{engine}", form.elements.tts_engine.selectedOptions[0]?.text ?? engine)
+      .replace("{language}", settings.languages[lang] ?? lang);
+  };
   const show = (s) => {
+    settings = s;
     form.user_name.value = s.user_name;
     if (personality) {
       fillSelect(personality, s.personalities, s.personality);
@@ -59,6 +69,7 @@ async function setupSettings() {
     if (form.elements.city) form.elements.city.value = s.city;
     if (form.elements.user_gender) form.elements.user_gender.value = s.user_gender;
     if (form.elements.notify_hide_text) form.elements.notify_hide_text.checked = s.notify_hide_text;
+    if (form.elements.rerank) form.elements.rerank.checked = s.rerank;
     fillSelect(form.speech_language, s.languages, s.speech_language);
     language = s.speech_language;
     if (form.elements.muse_frequency) form.elements.muse_frequency.value = s.muse_frequency;
@@ -94,9 +105,12 @@ async function setupSettings() {
       showServer(role);
     }
     markClean(form);
+    checkSpeaks();
   };
+  form.speech_language.addEventListener("change", checkSpeaks);
   // Another engine: its own default address, unless one was written by hand.
   form.elements.tts_engine?.addEventListener("change", (e) => {
+    checkSpeaks();
     const url = form.elements["tts.url"];
     if (!url.value || Object.values(TTS_DEFAULTS).includes(url.value)) url.value = TTS_DEFAULTS[e.target.value];
   });
@@ -145,6 +159,7 @@ async function setupSettings() {
     if (form.elements.city) patch.city = form.elements.city.value.trim();
     if (form.elements.user_gender) patch.user_gender = form.elements.user_gender.value;
     if (form.elements.notify_hide_text) patch.notify_hide_text = form.elements.notify_hide_text.checked;
+    if (form.elements.rerank) patch.rerank = form.elements.rerank.checked;
     if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
     if (form.elements.remote) patch.remote = form.elements.remote.value.toLowerCase().split(",").map((h) => h.trim()).filter(Boolean);
@@ -347,7 +362,7 @@ const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolea
 
 // A refused field in words: its label and what is wrong, from the type and limits the server sends.
 const FIELD_LABELS = {
-  name: "documents.name", folders: "documents.folders", command: "tools.command", env: "tools.env", url: "hermes.url",
+  name: "documents.name", folders: "documents.folders", exclude: "documents.exclude", command: "tools.command", env: "tools.env", url: "hermes.url",
   key: "settings.key", token: "telegram.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
   user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", retries: "settings.retries", stt_model: "settings.stt_model",
 };
@@ -375,8 +390,10 @@ function collectionItem(c) {
   const enabled = Object.assign(document.createElement("input"), { type: "checkbox", checked: c.enabled });
   const name = Object.assign(document.createElement("input"), { value: c.name, maxLength: 100, required: true });
   const folders = Object.assign(document.createElement("textarea"), { value: c.folders.join("\n"), rows: 2, required: true });
+  const exclude = Object.assign(document.createElement("textarea"), { value: c.exclude.join("\n"), rows: 1, placeholder: "*.log" });
   name.setAttribute("aria-label", t("documents.name"));
   folders.setAttribute("aria-label", `${t("documents.folders")}: ${c.name}`);
+  exclude.setAttribute("aria-label", `${t("documents.exclude")}: ${c.name}`);
   const label = document.createElement("label");
   label.append(enabled, ` ${t("documents.enabled")}`);
   const remove = Object.assign(document.createElement("button"), { type: "button", textContent: t("documents.remove") });
@@ -384,9 +401,8 @@ function collectionItem(c) {
   const summary = document.createElement("p");
   const when = c.scanned_at ? new Date(c.scanned_at).toLocaleString() : t("documents.never");
   summary.textContent = `${c.files} ${t("documents.files")}, ${c.chunks} ${t("documents.chunks")} — ${t("documents.scanned")} ${when}`;
-  const body = { name: () => name.value, folders: () => folderList(folders.value), enabled: () => enabled.checked };
   const put = async () => {
-    const res = await sendJSON("PUT", `/api/documents/${c.id}`, { name: body.name(), folders: body.folders(), enabled: body.enabled() });
+    const res = await sendJSON("PUT", `/api/documents/${c.id}`, { name: name.value, folders: folderList(folders.value), exclude: folderList(exclude.value), enabled: enabled.checked });
     if (res.ok) showDocuments(res.data); else showFieldErrors(errors, res);
   };
   form.addEventListener("submit", (e) => { e.preventDefault(); put(); });
@@ -396,7 +412,7 @@ function collectionItem(c) {
     const res = await sendJSON("DELETE", `/api/documents/${c.id}`);
     if (res.ok) showDocuments(res.data);
   });
-  form.append(label, " ", name, " ", folders, " ", remove, errors);
+  form.append(label, " ", name, " ", folders, " ", exclude, " ", remove, errors);
   markClean(form);
   li.append(form, summary);
   if (c.issue_count) {
@@ -439,7 +455,7 @@ async function setupDocuments() {
   if (!form) return;
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const res = await sendJSON("POST", "/api/documents", { name: form.elements.name.value, folders: folderList(form.elements.folders.value) });
+    const res = await sendJSON("POST", "/api/documents", { name: form.elements.name.value, folders: folderList(form.elements.folders.value), exclude: folderList(form.elements.exclude.value) });
     if (!res.ok) { showFieldErrors($("collection-errors"), res); return; }
     $("collection-errors").replaceChildren();
     form.reset();
@@ -455,6 +471,42 @@ async function setupDocuments() {
 }
 
 // --- private thoughts -----------------------------------------------------
+// Scheduled tasks: textContent only, the instruction, the quote and the result are data.
+async function showTasks() {
+  const list = $("task-list");
+  if (!list) return;
+  let data;
+  try { data = await getJSON("/api/reminders"); } catch { return; }
+  const tasks = data.reminders.filter((r) => r.kind === "task");
+  $("tasks-none").hidden = tasks.length > 0;
+  const line = (label, text) => {
+    const p = document.createElement("p");
+    p.append(Object.assign(document.createElement("b"), { textContent: `${t(label)} ` }), text);
+    return p;
+  };
+  list.replaceChildren(...tasks.map((task) => {
+    const li = document.createElement("li");
+    const repeat = task.repeat ? ` · ${t(`reminders.repeat.${task.repeat}`)}` : "";
+    const last = task.last_at ? `${dueText(task.last_at)} — ${task.last}` : t("tasks.never");
+    li.append(Object.assign(document.createElement("p"), { className: "hs-r-text", textContent: task.text }),
+      line("tasks.quote", task.quote),
+      line("tasks.next", task.paused ? t("tasks.paused_state") : dueText(task.due) + repeat),
+      line("tasks.last", last));
+    if (task.failures) li.append(Object.assign(document.createElement("p"), { className: "hs-hint warning", textContent: t("tasks.failures").replace("{n}", task.failures) }));
+    const actions = Object.assign(document.createElement("div"), { className: "hs-row" });
+    actions.append(
+      actionButton(t(task.paused ? "tasks.resume" : "tasks.pause"), async () => {
+        await sendJSON("POST", `/api/reminders/${task.id}/pause`, { paused: !task.paused });
+        showTasks();
+      }),
+      actionButton(t("tasks.delete"), async () => {
+        if (confirm(t("tasks.delete_confirm"))) { await sendJSON("DELETE", `/api/reminders/${task.id}`); showTasks(); }
+      }));
+    li.append(actions);
+    return li;
+  }));
+}
+
 async function showMuse() {
   const list = $("muse-journal");
   if (!list) return;

@@ -235,6 +235,7 @@
             <option value="fish-speech">fish-speech</option>
             <option value="gpt-sovits">GPT-SoVITS</option>
           </select></label>
+        <p class="hs-hint warning" id="tts-language" role="status" hidden></p>
         <div class="hs-row">
           <label class="hs-field"><span data-i18n="settings.tts_url">Speech server address (without /v1)</span>
             <input type="url" id="tts-url" name="tts.url" form="settings-form" placeholder="http://127.0.0.1:8080"></label>
@@ -315,6 +316,7 @@
         <ul id="collections"></ul>
         <button type="button" class="hs-btn" id="documents-scan" data-i18n="documents.scan">Rescan now</button>
         <p class="hs-hint" id="documents-status" role="status" aria-live="polite"></p>
+        <label class="hs-check"><input type="checkbox" name="rerank" form="settings-form"> <span data-i18n="documents.rerank">Rerank the passages found (finer, slower; downloads 0.6 GB the first time)</span></label>
       </div>
       <form class="hs-group" id="collection-add" novalidate>
         <h3 data-i18n="documents.add_button">Add</h3>
@@ -322,6 +324,8 @@
           <input type="text" id="collection-name" name="name" maxlength="100" required></label>
         <label class="hs-field"><span data-i18n="documents.folders">Folders (full paths, one per line)</span>
           <textarea id="collection-folders" name="folders" rows="3" required placeholder="/home/me/Notes"></textarea></label>
+        <label class="hs-field"><span data-i18n="documents.exclude">Left out (patterns, one per line)</span>
+          <textarea id="collection-exclude" name="exclude" rows="2" placeholder="*.log&#10;drafts&#10;old/*"></textarea></label>
         <button type="submit" class="hs-btn hs-primary" data-i18n="documents.add_button">Add</button>
         <ul class="errors" id="collection-errors"></ul>
       </form>
@@ -364,6 +368,12 @@
         <p class="hs-hint" id="hermes-status" role="status" aria-live="polite"></p>
         <ul class="errors" id="hermes-errors"></ul>
       </form>
+      <div class="hs-group" id="tasks">
+        <h3 data-i18n="tasks.title">Scheduled tasks</h3>
+        <p class="hs-hint" data-i18n="tasks.help">What the companion does by itself at a set time, with your tools. Ask for one in the conversation.</p>
+        <p class="hs-hint" id="tasks-none" data-i18n="tasks.none">No tasks.</p>
+        <ul id="task-list"></ul>
+      </div>
       <div class="hs-group" id="agent" hidden>
         <h3 data-i18n="hermes.home_title">Agent</h3>
         <p class="hs-hint" id="agent-state" role="status" aria-live="polite"></p>

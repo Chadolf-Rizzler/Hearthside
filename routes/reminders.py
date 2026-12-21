@@ -23,6 +23,10 @@ class PostponeIn(Strict):
     due: datetime
 
 
+class PauseIn(Strict):
+    paused: bool
+
+
 class PageIn(Strict):
     visible: bool
 
@@ -56,6 +60,10 @@ def routes(chat: Chat) -> APIRouter:
     @api.patch("/api/reminders/{rid}")
     async def postpone_reminder(rid: int, p: PostponeIn):
         return {"postponed": _saved(reminders.store.postpone, rid, p.due)}
+
+    @api.post("/api/reminders/{rid}/pause")
+    async def pause_task(rid: int, p: PauseIn):
+        return {"done": _saved(reminders.store.pause, rid, p.paused)}
 
     @api.delete("/api/reminders/{rid}")
     async def cancel_reminder(rid: int):

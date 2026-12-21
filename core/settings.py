@@ -46,6 +46,8 @@ class Collection(Strict):
     name: str = Field(min_length=1, max_length=100)
     folders: list[Annotated[str, StringConstraints(min_length=1, max_length=4096)]] = Field([], max_length=50)
     enabled: bool = True
+    # Glob patterns left out: a name ("*.log", "drafts") or a path inside a folder ("old/*").
+    exclude: list[Annotated[str, StringConstraints(min_length=1, max_length=200)]] = Field([], max_length=50)
 
 
 Arg = Annotated[str, StringConstraints(min_length=1, max_length=4096)]
@@ -111,6 +113,7 @@ class Settings(Strict):
     stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
     avatar: str = "default"  # user-content/avatars/<id>.json, the one on the scene
     collections: list[Collection] = Field([], max_length=100)  # reference documents
+    rerank: bool = False  # documents: reorder by a cross-encoder (embeddings extra, 0.57 GB on first use)
     muse_frequency: Literal["normal", "rare", "off"] = "normal"  # private thoughts after a silence (muse.py)
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)  # changed through /api/telegram only

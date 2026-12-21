@@ -30,7 +30,7 @@ from pydantic import Field, TypeAdapter
 
 from core.atomic import atomic_write, load_json
 from content.schemas import Strict
-from actions.reminders import Fired, zone
+from actions.reminders import Fired, zone, label as reminders_label
 from conversation.expression import TERMINAL
 
 log = logging.getLogger(__name__)
@@ -304,7 +304,7 @@ class Telegram:
         return self.ready() and bool(self.conf.allowed) and self.error != "auth"
 
     async def offer(self, item: Fired, kind: str) -> bool:
-        label = {"due": "reminders.now", "late": "reminders.late", "missed": "reminders.missed"}[kind]
+        label = reminders_label(item, kind)
         if not await self.send_all(f"{self.text(label)} {item.text} ({item.due:%Y-%m-%d %H:%M})"):
             return False
         self.chat.reminders.delivered([item.id], speak=False)  # the message here is the whole delivery

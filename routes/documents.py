@@ -18,6 +18,8 @@ class CollectionIn(Strict):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     folders: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4096)]] = \
         Field(min_length=1, max_length=50)
+    exclude: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]] = \
+        Field([], max_length=50)
     enabled: bool = True
 
 
@@ -38,7 +40,8 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
         folders = [str(Path(f).expanduser()) for f in c.folders]
         bad = [{"loc": ("folders", i), "msg": "not an existing folder (give its full path)"}
                for i, f in enumerate(folders) if not Path(f).is_absolute() or not Path(f).is_dir()]
-        return invalid(bad) if bad else Collection(id=cid, name=c.name, folders=folders, enabled=c.enabled)
+        return invalid(bad) if bad else Collection(id=cid, name=c.name, folders=folders, exclude=c.exclude,
+                                                          enabled=c.enabled)
 
     @api.get("/api/documents")
     async def documents_status():  # async: the index is used from the event loop only

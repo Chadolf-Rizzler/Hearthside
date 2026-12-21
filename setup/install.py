@@ -1,6 +1,6 @@
 """Guided installer, started by ./setup/install.sh (which brings uv):
 
-  ./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push,embeddings] [--yes]
+  ./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push,embeddings,documents] [--yes]
                      [--whisper small|medium|large-v3-turbo] [--tts-engine fish-speech|gpt-sovits]
 
   --check       verify only: what is there, missing, partial or corrupt; writes nothing (exit 1 if incomplete)
@@ -15,7 +15,8 @@ none, all on the processor (small). With --yes or no terminal it takes the recom
 
 Components: core (the app's environment), voice (speech recognition: faster-whisper and its model),
 tts (the speech server: fish-speech 1.5 or GPT-SoVITS v2, and its weights), push (phone notifications),
-embeddings (fastembed, search by meaning without a server; its model is downloaded on first use).
+embeddings (fastembed, search by meaning without a server, and reranking; models downloaded on first use),
+documents (pypdfium2 and RapidOCR: PDFs and scanned pages without poppler or tesseract).
 
 Safe to run again: each step looks at what is there first and only does what is missing. Model files
 are pinned (revision and sha256 below), downloaded to `<file>.part` (resumed after a cut with an HTTP
@@ -108,7 +109,7 @@ WHISPERS = {  # what the person is asked to choose from
     "whisper-large-v3-turbo": "the most accurate, 1.6 GB: wants a graphics card with 8 GB or more",
 }
 ENGINES = {
-    "fish-speech": "fish-speech 1.5: many languages, French included; 1.5 GB of weights",
+    "fish-speech": "fish-speech 1.5: en, zh, ja, ko, fr, de, ar, es (not ru or pt); 1.5 GB of weights",
     "gpt-sovits": "GPT-SoVITS v2: Chinese, English, Japanese, Korean and Cantonese only (no French); 1.1 GB; "
                   "needs ffmpeg, cmake and a C++ compiler",
 }
@@ -121,8 +122,9 @@ SERVERS = {
                    "torch": ["torch==2.5.1", "torchaudio==2.5.1"], "cuda": "cu124", "python": "3.11",  # its README's pair
                    "port": 9880, "health": "/docs", "modules": "torch, fastapi, transformers, g2p_en"},  # no health route
 }
-COMPONENTS = ("core", "voice", "tts", "push", "embeddings")
-EXTRAS = (("voice", "faster_whisper"), ("push", "pywebpush"), ("embeddings", "fastembed"))  # component, module
+COMPONENTS = ("core", "voice", "tts", "push", "embeddings", "documents")
+EXTRAS = (("voice", "faster_whisper"), ("push", "pywebpush"), ("embeddings", "fastembed"),
+          ("documents", "rapidocr_onnxruntime"))  # component, module
 CHUNK = 1 << 20
 MAC = sys.platform == "darwin"
 INSTALL, LAUNCH = (r"setup\install.bat", "hearthside.bat") if os.name == "nt" else ("./setup/install.sh", "./hearthside.sh")
@@ -363,8 +365,8 @@ class Installer:
         if "tts" in self.components:
             self.out(f"  ok speech server: {self.engine}")
         lacking = []
-        tools = [("git", "needed for the speech server"), ("pdftotext", "optional: PDF documents"),
-                 ("pdftoppm", "optional: scanned PDF pages"), ("tesseract", "optional: scanned documents")]
+        tools = [("git", "needed for the speech server"), ("pdftotext", "optional: PDF documents, or the documents component"),
+                 ("pdftoppm", "optional: scanned PDF pages"), ("tesseract", "optional: scanned documents, or the documents component")]
         if self.engine == "gpt-sovits" and "tts" in self.components:
             tools[1:1] = [("ffmpeg", "needed by GPT-SoVITS"), ("cmake", "needed to build GPT-SoVITS's packages")]
         for tool, what in tools:
@@ -534,6 +536,11 @@ class Installer:
         if self.check:
             self.note(has_module("fastembed"), "fastembed")
 
+    def documents(self) -> None:
+        self.out("[7] Documents without poppler or tesseract (pypdfium2, RapidOCR)")
+        if self.check:
+            self.note(has_module("pypdfium2") and has_module("rapidocr_onnxruntime"), "pypdfium2, rapidocr_onnxruntime")
+
     # --- what the app reads ---
     def settings(self, patch: dict, only_if_default: bool) -> None:
         from core.settings import Settings, SettingsStore
@@ -561,7 +568,8 @@ class Installer:
 
     def go(self) -> bool:
         self.system()
-        steps = {"core": self.core, "voice": self.voice, "tts": self.tts, "push": self.push, "embeddings": self.embeddings}
+        steps = {"core": self.core, "voice": self.voice, "tts": self.tts, "push": self.push, "embeddings": self.embeddings,
+                 "documents": self.documents}
         for name in COMPONENTS:
             if name in self.components:
                 try:

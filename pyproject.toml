@@ -13,7 +13,9 @@ dependencies = [
 
 [project.optional-dependencies]
 voice = ["faster-whisper>=1.1"]  # speech recognition; without it the page hides the microphone
-embeddings = ["fastembed>=0.7"]  # local embeddings (settings: embeddings role "local"); without it, keywords only
+embeddings = ["fastembed>=0.7"]  # local embeddings (settings: embeddings role "local") and reranking; without it, keywords only
+# PDFs without poppler (pypdfium2) and scanned pages without tesseract (RapidOCR, models in the wheel)
+documents = ["pypdfium2>=4", "rapidocr_onnxruntime>=1.4"]
 push = [
     "pywebpush>=2",
 ]

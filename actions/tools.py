@@ -406,15 +406,24 @@ class Tools:
         if not tools:
             return FAILED
         said = recent_said(history, emotions, STEWARD_MESSAGES)
+        calls = await self.plan(said, turn_words(said), tools)
+        for c in calls or []:
+            self._spawn(self._run(c, *tools[c.tool], self.chat.via))
+        return "" if calls else FAILED
+
+    async def plan(self, said: list[tuple[str, str]], words: list[str], tools: dict, facts: dict | None = None
+                   ) -> list[Call] | None:
+        """The calls the steward picks, each quoting `words` exactly, at most MAX_CALLS; None if it failed."""
         listed = []
         for key, (_, t) in tools.items():
             schema = json.dumps(t.get("inputSchema") or {}, ensure_ascii=False)
             listed.append({"tool": key, "description": json.loads(self._description(t)),
                            "input_schema": json.loads(schema) if len(schema) <= MAX_SCHEMA else "(too long)"})
-        raw = await ask_steward(self.http, self.settings.value.roles.fast, STEWARD, said, {"tools": listed}, "tool")
+        raw = await ask_steward(self.http, self.settings.value.roles.fast, STEWARD, said,
+                                {**(facts or {}), "tools": listed}, "tool")
         if raw is None:
-            return FAILED
-        words, calls = turn_words(said), {}
+            return None
+        calls = {}
         for item in raw:
             try:
                 c = Call.model_validate(item)
@@ -423,9 +432,21 @@ class Tools:
             args = json.dumps(c.arguments, sort_keys=True)
             if c.tool in tools and quoted(c.quote, words) and len(args) <= MAX_ARGS and len(calls) < MAX_CALLS:
                 calls.setdefault((c.tool, args), c)  # the same call twice runs once
-        for c in calls.values():
-            self._spawn(self._run(c, *tools[c.tool], self.chat.via))
-        return "" if calls else FAILED
+        return list(calls.values())
+
+    def for_tasks(self) -> dict[str, tuple[ToolServer, dict]]:
+        """What a scheduled task may call: the servers' tools. Not the agent (it answers later, and asks
+        questions) nor the tool maker (it needs the person's approval)."""
+        return {k: v for k, v in self.available().items() if v[0] is not None}
+
+    async def result(self, c: Call, server: ToolServer, tool: dict) -> dict:
+        """One call, awaited: {"tool", "quote", "text"} or {"tool", "quote", "failed": True}."""
+        item = {"tool": c.tool, "quote": c.quote}
+        try:
+            item["text"] = await self.call(server, tool["name"], c.arguments)
+        except ToolError:
+            item["failed"] = True
+        return item
 
     async def _run(self, c: Call, server: ToolServer | None, tool: dict, via: str = "page") -> None:
         item = {"tool": c.tool, "quote": c.quote, "via": via}

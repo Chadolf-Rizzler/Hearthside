@@ -57,8 +57,7 @@ async function showReminders() {
 function showNotice(ev) {
   const li = document.createElement("li");
   li.className = ev.kind;
-  const label = { due: "reminders.now", late: "reminders.late", missed: "reminders.missed" }[ev.kind];
-  li.append(`${t(label)} `, ev.text, ` (${dueText(ev.due)}) `, actionButton(t("reminders.dismiss"), () => li.remove())); // append(string): text, never HTML
+  li.append(`${t(ev.label)} `, ev.text, ` (${dueText(ev.due)}) `, actionButton(t("reminders.dismiss"), () => li.remove())); // append(string): text, never HTML
   $("reminder-notices").append(li);
 }
 
@@ -151,11 +150,10 @@ const workerReady = () => ("serviceWorker" in navigator ? navigator.serviceWorke
 // A reminder reached this page while nobody looks at it: a system notification too.
 async function systemNotice(ev) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const label = { due: "reminders.now", late: "reminders.late", missed: "reminders.missed" }[ev.kind];
   const options = { body: notifyHide ? t("notify.hidden") : ev.text, tag: `reminder-${ev.id}`, icon: "/static/icons/icon-192.png" };
   const reg = await workerReady().catch(() => null);
-  if (reg) reg.showNotification(t(label), options);
-  else new Notification(t(label), options);
+  if (reg) reg.showNotification(t(ev.label), options);
+  else new Notification(t(ev.label), options);
 }
 
 async function setupApp() {

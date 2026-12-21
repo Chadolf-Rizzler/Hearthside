@@ -13,6 +13,7 @@ from content.loader import Content
 from content.schemas import Strict
 from conversation.llm import LLMError, Role, list_models
 from actions.reminders import valid_zone
+from channels.voice import TTS_LANGUAGES
 from core.settings import SettingsStore
 
 from routes import invalid
@@ -38,6 +39,7 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
             **settings.public(), "first_launch": settings.first_launch, "busy": chat.busy,
             **{c: names(c) for c in ("personalities", "languages", "voices", "avatars")},
             "stt_models": {n: str(folder(n)) if folder(n).is_dir() else n for n in STT_MODELS},
+            "tts_languages": {engine: sorted(langs) for engine, langs in TTS_LANGUAGES.items()},
         }
 
     @api.put("/api/settings")

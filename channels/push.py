@@ -20,7 +20,7 @@ from pydantic import Field, StringConstraints, TypeAdapter, field_validator
 
 from core.atomic import atomic_write, load_json
 from content.schemas import Strict
-from actions.reminders import Fired
+from actions.reminders import Fired, label as reminders_label
 
 log = logging.getLogger(__name__)
 TTL = 12 * 3600  # seconds a push service keeps a notification for a device that is off
@@ -137,7 +137,7 @@ class Push:
     async def offer(self, item: Fired, kind: str) -> bool:
         s = self.settings.value
         ui = self.chat.content.get("languages", s.speech_language).ui
-        label = {"due": "reminders.now", "late": "reminders.late", "missed": "reminders.missed"}[kind]
+        label = reminders_label(item, kind)
         body = ui.get("notify.hidden", "") if s.notify_hide_text else f"{item.text} ({item.due:%H:%M})"
         if not await self.notify(ui.get(label, label), body, f"reminder-{item.id}"):
             return False

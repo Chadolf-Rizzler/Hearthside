@@ -5,6 +5,7 @@ import array
 import contextlib
 import logging
 import math
+import re
 import sqlite3
 from pathlib import Path
 
@@ -20,6 +21,29 @@ log = logging.getLogger(__name__)
 
 class Corrupt(Exception):
     pass
+
+
+# FTS5's unicode61 keeps a run of Chinese, Japanese or Korean without spaces as one token: a word inside
+# a sentence is never found. Such runs are indexed and searched as overlapping pairs of characters, plus
+# each Han character alone (one-character words: 猫, 卵). Measured on 24 ja/zh/ko/en/fr/ru questions
+# worded unlike the text: 24/24 found first, against 7 before and 8 with FTS5's trigram tokenizer.
+HAN = "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+CJK = f"\u3040-\u30ff\u3130-\u318f\uac00-\ud7af\u1100-\u11ff{HAN}"
+_RUN, _HAN = re.compile(f"[{CJK}]+"), re.compile(f"[{HAN}]")
+
+
+def fts_text(text: str) -> str:
+    """Text as the keyword index stores it: CJK runs as pairs and single Han characters, the rest as is."""
+    def pieces(m):
+        run = m[0]
+        return " " + " ".join([c for c in run if _HAN.match(c)] + [run[i:i + 2] for i in range(len(run) - 1)] or [run]) + " "
+    return _RUN.sub(pieces, text)
+
+
+def fts_terms(text: str, limit: int = 64) -> list[str]:
+    """The words to search for: CJK pieces, and other words of 3 characters or more, lower case, once each."""
+    words = (w.lower() for w in re.findall(r"[^\W_]+", fts_text(text)) if len(w) >= 3 or _RUN.fullmatch(w))
+    return list(dict.fromkeys(words))[:limit]
 
 
 def cosine(vector: list[float], rows) -> list[tuple[float, int]]:
