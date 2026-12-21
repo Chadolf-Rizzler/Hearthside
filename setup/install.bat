@@ -1,6 +1,7 @@
 @echo off
 rem Hearthside installer for Windows. Safe to run again. Options are passed on:
 rem   setup\install.bat [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+rem       [--whisper small|medium|large-v3-turbo] [--tts-engine fish-speech|gpt-sovits]
 rem A .bat, not a .ps1: a double-click works without changing PowerShell's execution policy.
 setlocal
 chcp 65001 >nul

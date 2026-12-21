@@ -15,7 +15,7 @@ Un contenu invalide ou absent est remplacé par celui de `setup/defaults/`, sans
 - **Mémoire fondée sur des preuves** (SQLite + FTS5) : chaque souvenir cite des passages exacts de la conversation. Les corrections gardent leur historique.
 - **Muse** : un penseur d'arrière-plan qui tient un journal et peut parler en premier après un silence.
 - **Rappels** : livrés sur la page, par Telegram ou par notification push.
-- **Voix** : synthèse via un serveur fish-speech, reconnaissance via faster-whisper, détection de parole Silero VAD dans le navigateur.
+- **Voix** : synthèse via un serveur fish-speech ou GPT-SoVITS, reconnaissance via faster-whisper, détection de parole Silero VAD dans le navigateur.
 - **Documents de référence** : vos dossiers indexés sur place (texte, code, HTML, PDF, OCR des pages scannées).
 - **Outils MCP** : un « steward » qui ne lance un outil que sur une citation vérifiée de vos propres mots, et un nombre d'appels limité par tour.
 - **Agent Hermes** : un agent externe pour les tâches longues. Limite acceptée : les permissions qu'il demande sont accordées sans vous demander ; ne le branchez qu'à un agent auquel vous confiez votre machine.
@@ -31,9 +31,16 @@ Hearthside marche sous Linux, macOS et Windows, avec la même expérience : un s
 | Windows | `setup\install.bat` (double-clic ou terminal) | `hearthside.bat` |
 
 ```sh
-./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]
-setup\install.bat  [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes] [--whisper …] [--tts-engine …]
+setup\install.bat  [--check] [--cpu] [--only core,voice,tts,push] [--yes] [--whisper …] [--tts-engine …]
 ```
+
+Il demande deux choix, en recommandant une réponse (Entrée la garde) :
+
+- **le modèle de reconnaissance vocale** : `small` (le plus rapide, 0,5 Go, plus d'erreurs), `medium` (plus juste, 1,5 Go, pour une carte de 4 à 6 Go) ou `large-v3-turbo` (le plus juste, 1,6 Go, pour une carte de 8 Go ou plus). La recommandation suit la mémoire de la carte (tableau plus bas) ;
+- **le serveur de voix** : fish-speech 1.5 (recommandé : beaucoup de langues, dont le français) ou GPT-SoVITS v2 (chinois, anglais, japonais, coréen et cantonais seulement, pas de français ; il lui faut `ffmpeg`, `cmake` et un compilateur C++).
+
+`--whisper small|medium|large-v3-turbo` et `--tts-engine fish-speech|gpt-sovits` répondent sans demander ; avec `--yes`, ou sans terminal, les recommandations sont prises. Relancer l'installateur avec l'autre serveur de voix le remplace dans les réglages.
 
 L'installateur installe uv s'il manque (après confirmation), puis l'environnement Python, les modèles (téléchargements vérifiés et reprenables) et le serveur de voix. On peut le relancer sans risque : il ne fait que ce qui manque.
 
@@ -41,13 +48,13 @@ L'installateur installe uv s'il manque (après confirmation), puis l'environneme
 - `--cpu` pour une machine sans carte graphique (automatique si aucune carte NVIDIA n'est trouvée) ;
 - `--only` n'installe que certains composants : `core` (l'application), `voice` (reconnaissance vocale), `tts` (serveur de voix), `push` (notifications sur le téléphone). Par exemple `./setup/install.sh --only voice` ;
 - `--yes` ne demande pas avant les gros téléchargements ;
-- `--fish-dir` change le dossier du serveur de voix (par défaut : `~/.local/share/fish-speech` sous Linux, `~/Library/Application Support/Hearthside/fish-speech` sous macOS, `%LOCALAPPDATA%\Hearthside\fish-speech` sous Windows).
+- `--fish-dir` et `--sovits-dir` changent le dossier du serveur de voix (par défaut : `~/.local/share/fish-speech` sous Linux, `~/Library/Application Support/Hearthside/fish-speech` sous macOS, `%LOCALAPPDATA%\Hearthside\fish-speech` sous Windows ; `gpt-sovits` au lieu de `fish-speech` pour l'autre).
 
-Serveur de voix (fish-speech 1.5) selon le système :
+Serveur de voix (fish-speech 1.5 ou GPT-SoVITS v2) selon le système :
 
 - **Linux, Windows (x64)** : sur la carte NVIDIA si elle est trouvée, sinon sur le processeur ;
 
-L'installateur s'adapte à la mémoire de la carte NVIDIA :
+Les recommandations suivent la mémoire de la carte NVIDIA :
 
 | Mémoire graphique | Serveur de voix | Reconnaissance vocale |
 |---|---|---|
@@ -55,8 +62,8 @@ L'installateur s'adapte à la mémoire de la carte NVIDIA :
 | 4 à 7 Go | carte | faster-whisper medium sur le processeur (int8) |
 | moins de 4 Go, aucune carte, `--cpu` | processeur | faster-whisper small sur le processeur |
 
-- **macOS (Apple Silicon)** : sur la puce graphique (`mps`) si elle est disponible, sinon sur le processeur. Il faut d'abord `brew install portaudio` ;
-- **Mac Intel, Windows ARM** : non disponible (torch 2.4.1 n'existe pas pour ces machines). Le reste de Hearthside marche.
+- **macOS (Apple Silicon)** : sur la puce graphique (`mps`) si elle est disponible, sinon sur le processeur. Pour fish-speech, il faut d'abord `brew install portaudio` ;
+- **Mac Intel, Windows ARM** : non disponible (le torch de ces serveurs n'existe pas pour ces machines). Le reste de Hearthside marche.
 
 ### Outils système
 

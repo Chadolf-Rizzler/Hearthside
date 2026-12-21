@@ -1,6 +1,7 @@
 #!/bin/sh
 # Hearthside installer. Safe to run again. Options are passed on:
 #   ./setup/install.sh [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+#       [--whisper small|medium|large-v3-turbo] [--tts-engine fish-speech|gpt-sovits]
 set -eu
 cd "$(dirname "$0")/.."
 if ! command -v uv >/dev/null 2>&1; then

@@ -140,6 +140,28 @@ class Rules(unittest.TestCase):
             self.assertEqual(client.request(method, path, json={}, headers={"host": REMOTE}).status_code, 403, path)
         self.assertEqual(client.post("/api/tools", json={}).status_code, 422)  # local: reaches the route
 
+    def test_installer_choices_and_engine_switch(self):
+        from setup.install import Installer
+        asked = []
+
+        def make(**kw):
+            return Installer(self.tmp, self.tmp / "data", self.tmp / "fish-speech", ["voice", "tts"], False, False, True,
+                             out=lambda line: None, pick=lambda q, options, default: asked.append(q) or default, **kw)
+        i = make()
+        i.choices("whisper-medium")  # nothing given: asked, the recommendation kept
+        self.assertEqual((i.whisper, i.engine, len(asked)), ("whisper-medium", "fish-speech", 2))
+        i = make(whisper="whisper-small", engine="gpt-sovits")
+        i.choices("whisper-medium")  # the flags: not asked
+        self.assertEqual((i.whisper, i.engine, len(asked)), ("whisper-small", "gpt-sovits", 2))
+        i.settings({"tts": {"url": "http://127.0.0.1:8080"}, "tts_engine": "fish-speech"}, only_if_default=True)
+        i.settings({"tts": {"url": "http://127.0.0.1:9880"}, "tts_engine": "gpt-sovits"}, only_if_default=True)
+        saved = SettingsStore(self.tmp / "data" / "settings.json").value  # the installer's own server is replaced
+        self.assertEqual((saved.tts.url, saved.tts_engine), ("http://127.0.0.1:9880", "gpt-sovits"))
+        SettingsStore(self.tmp / "data" / "settings.json").update({"tts": {"url": "http://box:1234"}})
+        i.settings({"tts": {"url": "http://127.0.0.1:8080"}, "tts_engine": "fish-speech"}, only_if_default=True)
+        saved = SettingsStore(self.tmp / "data" / "settings.json").value  # one the person chose is kept
+        self.assertEqual((saved.tts.url, saved.tts_engine), ("http://box:1234", "gpt-sovits"))
+
 
 if __name__ == "__main__":
     unittest.main()
