@@ -219,12 +219,25 @@ async function showAgent(data) {
     li.append(dialogue);
     if (task.result || task.error) {
       const out = document.createElement("p");
-      out.textContent = task.result || task.error;
+      out.textContent = task.result || (ui[`hermes.error.${task.error}`] ?? task.error); // a code of ours, or the agent's words
       li.append(out);
+    }
+    if (task.approval) {
+      const { id, text } = task.approval; // the click answers this request only, whatever came since
+      const wants = document.createElement("p");
+      wants.className = "agent-wants";
+      wants.textContent = `${t("hermes.kind.approval")}\n${text}`;
+      const reply = (label, allow) => {
+        const b = button(label, () => agentDo("POST", `/api/hermes/tasks/${job}/approval`, { id, allow }));
+        b.setAttribute("aria-label", `${t(label)}: ${task.task}`);
+        return b;
+      };
+      li.append(wants, reply("hermes.allow", true), " ", reply("hermes.deny", false));
     }
     if (task.question) {
       const form = document.createElement("form");
       const asks = document.createElement("p");
+      asks.className = "agent-wants";
       asks.textContent = `${t("hermes.asks")} ${task.question.text}`;
       const input = Object.assign(document.createElement("input"), { required: true, maxLength: 1000 });
       input.setAttribute("aria-label", `${t("hermes.answer")}: ${task.question.text}`);

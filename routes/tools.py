@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-from pydantic import Field, StringConstraints, ValidationError
+from pydantic import Field, StrictBool, StringConstraints, ValidationError
 
 from conversation.chat import Chat
 from content.schemas import Strict
@@ -33,6 +33,11 @@ class HermesIn(Strict):
 
 class AnswerIn(Strict):
     text: str = Field(min_length=1, max_length=1000)
+
+
+class ApprovalIn(Strict):
+    id: str = Field(min_length=1)  # the request the person saw: never another one that came since
+    allow: StrictBool
 
 
 def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
@@ -126,6 +131,10 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
     @api.post("/api/hermes/tasks/{job}/answer")
     async def hermes_answer(job: str, a: AnswerIn):
         return await _hermes_do(chat.hermes.answer(job, a.text))
+
+    @api.post("/api/hermes/tasks/{job}/approval")
+    async def hermes_approval(job: str, a: ApprovalIn):
+        return await _hermes_do(chat.hermes.approve(job, a.id, a.allow))
 
     @api.post("/api/hermes/tasks/{job}/stop")
     async def hermes_stop(job: str):

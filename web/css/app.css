@@ -303,6 +303,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 #collections form, #tool-servers form { display: grid; gap: 8px; }
 #collections p, #tool-servers p, #muse-journal p, #agent-tasks p { margin: 0 0 6px; }
 #tool-servers ul, #agent-tasks ol { margin: 4px 0; padding-left: 20px; }
+#agent-tasks .agent-wants { white-space: pre-wrap; }
 .errors { margin: 6px 0; padding: 0; list-style: none; }
 .errors li, #pack-errors li { color: var(--hs-err); font-size: 15px; }
 .warning { color: var(--hs-warn); }

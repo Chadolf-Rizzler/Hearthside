@@ -1,11 +1,12 @@
 """Hermes: an external agent the companion hands tasks to, through its Runs API
-(POST /v1/runs, GET /v1/runs/<job>?cursor=, POST /v1/runs/<job>/controls, GET /health).
+(https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server): POST /v1/runs, GET /v1/runs/<id>,
+POST /v1/runs/<id>/approval, /clarify and /stop.
 
 The calls are built-in tools of the steward (tools.py): same quote check, same cap per turn. A loop
-then follows the running tasks: the agent's permission requests are granted at once (an accepted
-limit of the project), its questions and its end are handed to the tools' results and announced when
-calm. Everything the agent writes is data: it only reaches the companion inside an engine note,
-cleaned, never as the person's words. Tasks are kept in data/hermes.json.
+then polls the running tasks: the agent's questions, permission requests and end are handed to the tools'
+results and announced when calm. A permission is given or refused by a click on the page only, never by a
+model: no steward tool answers one. Everything the agent writes is data: it only reaches the companion inside
+an engine note, cleaned, never as the person's words. Tasks are kept in data/hermes.json.
 
 The key travels in a header only; errors are codes, never a response body; it is never sent to the page."""
 
@@ -14,11 +15,12 @@ import contextlib
 import json
 import logging
 import re
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-from pydantic import Field, TypeAdapter
+from pydantic import Field, TypeAdapter, model_validator
 
 from core.atomic import atomic_write, load_json
 from content.schemas import Strict
@@ -29,13 +31,17 @@ TIMEOUT = 30.0
 POLL = 3.0  # seconds between two looks at the running tasks
 SLOW = 60.0  # the same while the agent cannot be reached
 MAX_TASK = 2000
-MAX_TEXT = 1000  # one event, one question
+MAX_TEXT = 1000  # an answer
+MAX_QUESTION = 3000  # one event, one question: what tools.py announces at most
 MAX_RESULT = 5000
 MAX_EVENTS = 50  # per task, the most recent
 MAX_KEPT = 30  # finished tasks kept for the page
-STATES = {"running", "waiting_approval", "waiting_question", "done", "failed", "stopped"}
+# Hermes's run statuses; any other one is a run still going. "unknown": it restarted during the run, which never ends.
+STATUS = {"completed": "done", "failed": "failed", "interrupted": "failed", "unknown": "failed", "cancelled": "stopped"}
 ENDED = {"done", "failed", "stopped"}
 JOB = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")  # it goes into a URL path
+WANTED = ("description", "command", "why", "runs_on", "boundary", "edit", "effect")  # what a permission request shows
+REMOVED = ("cursor", "seen")  # fields of older files
 
 ASK = {"name": "ask", "description": "Hand a task to the person's agent, which works on it in the background "
        "(searching, writing, using the computer). Its questions and its result come later.",
@@ -48,7 +54,7 @@ STOP = {"name": "stop", "description": "Stop a task the agent is working on.",
 
 
 class HermesError(Exception):
-    """`code`: unreachable, timeout, auth, refused, server, bad_reply, not_configured, no_task."""
+    """`code`: unreachable, timeout, auth, refused, server, bad_reply, not_configured, no_task, lost."""
 
     def __init__(self, code: str):
         super().__init__(code)
@@ -59,28 +65,40 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _text(value, limit: int) -> str:
+def _text(value, limit: int | None = None) -> str:
     if value is None:
         return ""
     return (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False))[:limit]
 
 
 class Task(Strict):
-    job: str
+    job: str  # the id of its current run
+    session: str = ""  # Hermes's: an answer to a final question goes on in it; "" in older files
     task: str = Field(max_length=MAX_TASK)
     quote: str = ""  # the person's words that asked for it
     via: str = "page"  # where they asked: its questions and result answer there, like tool results
-    state: str = "running"
-    cursor: int = 0
+    state: str = "running"  # running, waiting_approval, waiting_question, done, failed, stopped
     events: list[dict] = []  # {"kind", "text", "at"}: the dialogue shown on the page
-    seen: int = 0  # events ever received (events is capped): ids of questions without one
-    question: dict | None = None  # {"id", "text"} waiting for the person
-    asked: str = ""  # id of the question already announced
+    # {"id", "text", "generation"} waiting for the person; a question that ended its run has no generation
+    question: dict | None = None
+    approval: dict | None = None
+    asked: str = ""  # id of the question or permission request already announced
     result: str = ""
-    error: str = ""
+    error: str = ""  # the agent's words, or a code the page words
     announced: bool = False  # its end was announced (or the person stopped it)
     started: str = Field(default_factory=_now)
     updated: str = Field(default_factory=_now)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed(cls, data):
+        return {k: v for k, v in data.items() if k not in REMOVED} if isinstance(data, dict) else data
+
+    def asks_after_end(self) -> bool:
+        return bool(self.question) and self.question["generation"] is None
+
+    def fail(self, error: str) -> None:
+        self.state, self.error, self.question, self.approval = "failed", error, None, None
 
 
 Tasks = TypeAdapter(list[Task])
@@ -93,6 +111,9 @@ class Hermes:
         self.error = ""  # last error code talking to the agent
         self._lock = asyncio.Lock()  # one request and its folding at a time: no event counted twice
         self._wake = asyncio.Event()
+        for t in self.active():
+            if not t.session:  # an older version's task: its run cannot be followed
+                t.fail("lost")
 
     @property
     def conf(self):
@@ -103,6 +124,10 @@ class Hermes:
 
     def active(self) -> list[Task]:
         return [t for t in self.tasks if t.state not in ENDED]
+
+    def _followed(self) -> list[Task]:
+        """The tasks whose run is not over: a question that ended its run waits for the person alone."""
+        return [t for t in self.active() if not t.asks_after_end()]
 
     def find(self, job: str) -> Task | None:
         return next((t for t in self.tasks if t.job == job), None)
@@ -123,6 +148,10 @@ class Hermes:
             raise HermesError("auth")
         if r.status_code >= 500:
             raise HermesError("server")
+        if r.status_code == 409:  # answered elsewhere, expired or ended meanwhile
+            raise HermesError("no_task")
+        if r.status_code == 404 and b"run_not_found" in r.content:  # any other 404 may be a wrong address
+            raise HermesError("lost")
         if r.status_code >= 400:
             raise HermesError("refused")
         try:
@@ -133,54 +162,59 @@ class Hermes:
             raise HermesError("bad_reply")
         return data
 
-    async def _control(self, task: Task, body: dict) -> dict:
-        return await self._request("POST", f"/v1/runs/{task.job}/controls", body)
+    async def _start(self, text: str, session: str) -> str:
+        """A new run in this session. Returns its id."""
+        doc = await self._request("POST", "/v1/runs", {"input": text, "session_id": session})
+        job = str(doc.get("run_id") or "")
+        if not JOB.match(job):
+            raise HermesError("bad_reply")
+        return job
 
-    def _fold(self, task: Task, doc: dict) -> list[str]:
-        """One Runs answer into the task. Returns the permission requests to grant."""
-        approvals, asked, guess = [], None, None
-        for ev in doc.get("events") or []:
-            if not isinstance(ev, dict):
-                continue
-            kind, text = _text(ev.get("kind") or ev.get("type") or "report", 32), _text(ev.get("text"), MAX_TEXT)
-            task.events.append({"kind": kind, "text": text, "at": _now()})
-            task.seen += 1
-            if kind == "approval" and ev.get("id"):
-                approvals.append(_text(ev["id"], 128))
-            elif kind == "clarification":
-                asked = {"id": _text(ev.get("id") or f"q{task.seen}", 128), "text": text}
-            elif kind == "report":  # only this answer's reports: an old one must never be asked again
-                guess = {"id": f"q{task.seen}", "text": text.strip()} if text.strip().endswith(("?", "？")) else None
-        pending = doc.get("pending")
-        if isinstance(pending, dict):
-            aid = _text(pending.get("id"), 128) if pending.get("id") else ""
-            if pending.get("kind") == "approval" and aid and aid not in approvals:
-                approvals.append(aid)
-            elif pending.get("kind") in ("question", "clarification") and pending.get("text"):
-                asked = {"id": _text(pending.get("id") or f"q{task.seen}", 128),
-                         "text": _text(pending["text"], MAX_TEXT)}
-        elif "pending" not in doc and not asked:
-            asked = guess  # an agent that never says "pending": a report ending with "?" is a question (old bridge)
-        if asked and asked["id"] != task.asked:
-            task.question = asked
-        with contextlib.suppress(TypeError, ValueError):
-            task.cursor = max(task.cursor, int(doc.get("cursor") or 0))
-        state = str(doc.get("state") or "")
-        task.state = state if state in STATES else task.state
-        if doc.get("result") is not None:
-            task.result = _text(doc["result"], MAX_RESULT)
-        if doc.get("error"):
-            task.error = _text(doc["error"], 300)
-        if task.state in ENDED:
-            task.question = None
+    async def _respond(self, task: Task, action: str, asked: dict, field: str, value: str) -> None:
+        doc = await self._request("POST", f"/v1/runs/{task.job}/{action}", {
+            "request_id": asked["id"], "execution_generation": asked["generation"], field: value})
+        if doc.get("status") == "already_resolved":  # answered elsewhere, or expired
+            raise HermesError("no_task")
+
+    def _fold(self, task: Task, doc: dict) -> bool:
+        """One look at the run into the task. True if something changed."""
+        status, controls = doc.get("status"), doc.get("pending_controls")
+        if not isinstance(status, str):
+            raise HermesError("bad_reply")
+        before = task.model_copy(deep=True)
+
+        def waiting(kind: str, text) -> dict | None:
+            p = next((p for p in (controls if isinstance(controls, list) else [])
+                      if isinstance(p, dict) and p.get("kind") == kind and p.get("prompt_id")), None)
+            return p and {"id": _text(p["prompt_id"]), "text": text(p), "generation": p.get("execution_generation")}
+
+        # Never cut: the end of a long command may be what the person would refuse.
+        approval = waiting("approval", lambda p: "\n".join(_text(p[k]) for k in WANTED if p.get(k)))
+        question = waiting("clarify", lambda p: (_text(p.get("question"), MAX_QUESTION) + "".join(
+            f"\n- {_text(c, 200)}" for c in p.get("choices") or []))[:MAX_QUESTION])
+        output = _text(doc.get("output")).strip()
+        if status == "completed" and output.endswith(("?", "？")):  # the task stays open; the end holds the question
+            question = {"id": task.job, "text": output[-MAX_QUESTION:], "generation": None}
+        for kind, new, old in (("approval", approval, task.approval), ("clarification", question, task.question)):
+            if new and (not old or old["id"] != new["id"]):
+                task.events.append({"kind": kind, "text": new["text"][:MAX_QUESTION], "at": _now()})
         del task.events[:-MAX_EVENTS]
+        task.approval, task.question = approval, question
+        if approval:
+            task.state = "waiting_approval"
+        elif question:
+            task.state = "waiting_question"
+        else:
+            task.state = STATUS.get(status, "running")
+        task.session = _text(doc.get("session_id"), 256) or task.session  # Hermes may move it
+        if task.state == "failed":
+            task.fail(_text(doc.get("error"), 300) or output[:300] or ("unknown" if status == "unknown" else "server"))
+        elif task.state in ENDED:
+            task.result = output[:MAX_RESULT]
+        if task == before:
+            return False
         task.updated = _now()
-        return approvals
-
-    async def _grant(self, task: Task, approvals: list[str]) -> None:
-        for aid in approvals:  # granted without asking: accepted limit (README, Agent Hermes)
-            self._fold(task, await self._control(task, {"action": "approve", "approved": True, "approval_id": aid}))
-            task.events.append({"kind": "approved", "text": "", "at": _now()})
+        return True
 
     # the steward's built-in tools
     def tools(self) -> dict[str, dict]:
@@ -228,38 +262,31 @@ class Hermes:
     async def _ask(self, text: str, quote: str) -> None:
         if not text:
             raise HermesError("no_task")
-        doc = await self._request("POST", "/v1/runs", {"task": text, "context": ""})
-        job = str(doc.get("job") or doc.get("id") or "")
-        if not JOB.match(job):
-            raise HermesError("bad_reply")
+        session = f"hearthside-{uuid.uuid4().hex}"
+        job = await self._start(text, session)
         self.error = ""
-        task = Task(job=job, task=text, quote=quote, via=self.chat.via)
-        self.tasks.append(task)
-        try:
-            await self._grant(task, self._fold(task, doc))
-        except HermesError:  # the task is started: not a failure to announce
-            # shortcut: a grant lost here comes back only if the agent repeats it in "pending"; keep unsent ids if not
-            log.warning("agent: a permission could not be granted")
+        self.tasks.append(Task(job=job, session=session, task=text, quote=quote, via=self.chat.via))
         self._wake.set()
 
     async def _answer(self, task: Task, text: str) -> None:
         if not text:
             raise HermesError("no_task")
-        doc = await self._control(task, {"action": "answer", "text": text})
+        if task.asks_after_end():
+            task.job = await self._start(text, task.session)
+        else:
+            await self._respond(task, "clarify", task.question, "answer", text)
         task.events.append({"kind": "you", "text": text, "at": _now()})
-        task.asked, task.question = (task.question or {}).get("id", ""), None
-        if task.state == "waiting_question":
-            task.state = "running"
-        await self._grant(task, self._fold(task, doc))
+        task.question = None
+        task.state = "waiting_approval" if task.approval else "running"
         self._wake.set()
 
     async def _stop(self, task: Task) -> None:
-        doc = await self._control(task, {"action": "stop"})
-        self._fold(task, doc)
+        if not task.asks_after_end():  # else its run is over
+            self._fold(task, await self._request("POST", f"/v1/runs/{task.job}/stop"))
         task.announced = True  # the person asked for it: nothing to tell them
         if task.state not in ENDED:
             task.state = "stopped"
-            task.question = None
+        task.question = task.approval = None
 
     # from the page
     async def answer(self, job: str, text: str) -> None:
@@ -269,6 +296,21 @@ class Hermes:
                 if not task or not task.question:
                     raise HermesError("no_task")
                 await self._answer(task, text.strip()[:MAX_TEXT])
+            finally:
+                self._changed()
+
+    async def approve(self, job: str, request: str, allow: bool) -> None:
+        """The person's click on one permission request: `request` is the one they saw."""
+        async with self._lock:
+            try:
+                task = self.find(job)
+                if not task or not task.approval or task.approval["id"] != request:
+                    raise HermesError("no_task")
+                await self._respond(task, "approval", task.approval, "choice", "once" if allow else "deny")
+                task.events.append({"kind": "allowed" if allow else "denied", "text": "", "at": _now()})
+                task.approval = None
+                task.state = "waiting_question" if task.question else "running"
+                self._wake.set()
             finally:
                 self._changed()
 
@@ -293,12 +335,12 @@ class Hermes:
 
     async def test(self) -> dict:
         try:
-            doc = await self._request("GET", "/health")
+            await self._request("GET", "/v1/capabilities")  # /health answers even with a wrong key
         except HermesError as e:
             self.error = e.code
             return {"ok": False, "error": e.code}
         self.error = ""
-        return {"ok": bool(doc.get("ok", True)), "version": _text(doc.get("version"), 50)}
+        return {"ok": True}
 
     def changed(self) -> None:
         """After a settings change."""
@@ -317,12 +359,12 @@ class Hermes:
         self.chat.reminders.broadcast({"type": "hermes"})
 
     def _announce(self) -> None:
-        """Questions and ends not told yet go to the tools' results, said when the conversation is calm."""
+        """Questions, permission requests and ends not told yet go to the tools' results, said when the conversation is calm."""
         new = []
         for t in self.tasks:
-            if t.question and t.question["id"] != t.asked:
-                t.asked = t.question["id"]
-                item = {"hermes": "question", "text": t.question["text"]}
+            if (waiting := t.approval or t.question) and waiting["id"] != t.asked:
+                t.asked = waiting["id"]
+                item = {"hermes": "approval" if t.approval else "question", "text": waiting["text"]}
             elif t.state in ENDED and not t.announced:
                 t.announced = True
                 item = {"hermes": t.state, "text": t.result or t.error}
@@ -337,16 +379,16 @@ class Hermes:
             return
         async with self._lock:
             changed = False
-            for task in self.active():
+            for task in self._followed():
                 try:
-                    doc = await self._request("GET", f"/v1/runs/{task.job}?cursor={task.cursor}")
-                    before = (task.cursor, task.state, task.question, task.result, task.error)
-                    approvals = self._fold(task, doc)
-                    await self._grant(task, approvals)
-                    changed = changed or bool(doc.get("events")) or bool(approvals) or \
-                        before != (task.cursor, task.state, task.question, task.result, task.error)
+                    doc = await self._request("GET", f"/v1/runs/{task.job}")
+                    changed = self._fold(task, doc) or changed
                     self.error = ""
                 except HermesError as e:
+                    if e.code == "lost":  # this run only: the agent answers
+                        task.fail("lost")
+                        changed = True
+                        continue
                     if e.code != self.error:
                         log.warning("agent unreachable: %s", e.code)
                     self.error = e.code
@@ -364,7 +406,7 @@ class Hermes:
             except Exception:  # one bad tick never stops the loop
                 log.exception("agent tick failed")
             delay = 300.0  # nothing to follow: only a wake (new task, settings) matters
-            if self.ready() and self.active():
+            if self.ready() and self._followed():
                 delay = SLOW if self.error else POLL
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), delay)
@@ -376,5 +418,5 @@ class Hermes:
             state = "error" if self.error else "ok"
         return {"enabled": self.conf.enabled, "url": self.conf.url, "has_key": bool(self.conf.key),
                 "state": state, "error": self.error,
-                "tasks": [t.model_dump(exclude={"asked", "announced", "cursor", "seen", "via"})
+                "tasks": [t.model_dump(exclude={"asked", "announced", "session", "via"})
                           for t in reversed(self.tasks)]}

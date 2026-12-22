@@ -190,7 +190,9 @@ Then write the proxy's host name (e.g. `mypc.your-tailnet.ts.net`) in Settings �
 
 ### Hermes agent
 
-Settings › Tools and agent. Point it at a Hermes Runs API (URL and key). The companion can hand it tasks, answer its questions and stop it. See the limit under [Privacy and security](#privacy-and-security).
+Settings › Tools and agent. Point it at the [API server](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server) of a recent Hermes Agent: its address without `/v1` (by default `http://127.0.0.1:8642`) and its `API_SERVER_KEY`. The companion can hand it tasks, answer its questions and stop it.
+
+When the agent asks for a permission, the companion says so and the request appears in Settings › Tools and agent, with **Allow** (this once) and **Refuse**, on the phone too. Nothing is granted without your click. Hermes itself gives up on a request after a while (`approvals.timeout`, 5 minutes by default) and on a question (`agent.clarify_timeout`, 90 seconds): raise them in its configuration if you need longer.
 
 ## Engine and content
 
@@ -226,7 +228,6 @@ Changes are picked up live. Settings › Persona edits personas and emotions. Se
 
 **Accepted limits:**
 
-- **Hermes:** the agent's permission requests are granted automatically, without asking you. Connect it only to an agent you trust with your computer.
 - An MCP server's isolation hides your environment variables. It is not a sandbox: the server runs with your user's rights.
 - An approved made tool stays in its sandbox, but with network access: it can send out whatever you or the model give it. The static check is a filter, not a boundary. Read the code before you approve it.
 - Tool calls and tasks need a quote of your words. That stops a document or a tool result from triggering a call by itself. It does not stop a model from misreading what you meant.

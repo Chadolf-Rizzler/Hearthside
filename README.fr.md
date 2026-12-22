@@ -190,7 +190,9 @@ Utilisez le port affiché par le lanceur. S'il change, relancez cette commande a
 
 ### Agent Hermes
 
-Réglages › Outils et agent. Donnez-lui l'adresse d'une API Runs de Hermes et sa clé. Le compagnon peut lui confier des tâches, répondre à ses questions et l'arrêter. Voir la limite dans [Vie privée et sécurité](#vie-privée-et-sécurité).
+Réglages › Outils et agent. Indiquez le [serveur d'API](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server) d'un Hermes Agent récent : son adresse sans `/v1` (par défaut `http://127.0.0.1:8642`) et sa clé `API_SERVER_KEY`. Le compagnon peut lui confier des tâches, répondre à ses questions et l'arrêter.
+
+Quand l'agent demande une autorisation, le compagnon le dit et la demande apparaît dans Réglages › Outils et agent, avec **Autoriser** (cette fois seulement) et **Refuser**, sur le téléphone aussi. Rien n'est accordé sans votre clic. Hermes abandonne de lui-même une demande après un délai (`approvals.timeout`, 5 minutes par défaut), et une question aussi (`agent.clarify_timeout`, 90 secondes) : augmentez-les dans sa configuration s'il vous faut plus de temps.
 
 ## Moteur et contenu
 
@@ -226,7 +228,6 @@ Les changements sont pris en compte à chaud. Réglages › Persona modifie les 
 
 **Limites assumées :**
 
-- **Hermes :** les demandes de permission de l'agent sont accordées automatiquement, sans vous demander. Ne le branchez qu'à un agent auquel vous confiez votre ordinateur.
 - L'isolation d'un serveur MCP cache vos variables d'environnement. Ce n'est pas un bac à sable : le serveur tourne avec les droits de votre utilisateur.
 - Un outil écrit et approuvé reste dans son bac à sable, mais avec accès au réseau : il peut envoyer dehors ce que vous ou le modèle lui donnez. La vérification statique est un filtre, pas une barrière. Lisez le code avant de l'approuver.
 - Les appels d'outils et les tâches exigent une citation de vos mots. Cela empêche un document ou un résultat d'outil de déclencher un appel tout seul. Cela n'empêche pas un modèle de mal comprendre ce que vous vouliez.

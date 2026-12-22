@@ -88,6 +88,8 @@ ANNOUNCE = ("(Engine note, not from the person.) Tools you used for the person h
 AGENT_SAYS = {
     "question": "asks: {}. Ask the person, in your own words. When they answer, write [tool] so the engine passes "
                 "their answer on.",
+    "approval": "waits for a permission to do this: {}. Tell the person what it wants to do, and that only they can "
+                "allow or refuse it, with the buttons in Settings › Tools and agent. You cannot answer for them.",
     "done": "has finished. Its result: {}",
     "failed": "has failed. Its error: {}. Say so briefly.",
     "stopped": "has stopped the task (its last words: {}). Say so briefly.",
