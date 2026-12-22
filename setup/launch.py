@@ -24,6 +24,11 @@ a Ctrl-C in the console reaches the launcher only, which stops them in order. Ou
 data/logs/<name>.log.
 """
 
+from setup.messages import INSTALL, LAUNCH, Check, Messages, language, require_python
+
+require_python(INSTALL)
+
+# ruff: noqa: E402  the imports come after the check: an old Python stops above, with the fix
 import argparse
 import contextlib
 import json
@@ -47,12 +52,16 @@ try:
 
     from core import processes
 except ImportError:  # an install from before psutil: ./hearthside.sh never syncs
-    sys.exit("psutil manque : relancez " + ("setup\\install.bat" if os.name == "nt" else "./setup/install.sh"))
+    _say = Messages()
+    _say.show(Check("error", _say("old_install"), INSTALL, LAUNCH))
+    sys.exit(1)
 
 from core.atomic import atomic_write
 from core.paths import CONTENT_DIR, DATA_DIR, PORT, PROJECT
+from core.ports import LAST_PORT, find_port, is_hearthside, save_port
+from core.settings import Settings
 from content.schemas import Strict
-from setup.install import INSTALL, LAUNCH, install_hint
+from setup.install import components
 
 Arg = Annotated[str, StringConstraints(min_length=1, max_length=4096)]
 MAX_RESTARTS, RESTART_WINDOW = 5, 600.0
@@ -158,104 +167,97 @@ def http_ok(url: str, timeout: float = 2.0) -> bool:
         return False
 
 
-def port_free(port: int) -> bool:
-    import socket
-    with socket.socket() as s:
-        try:
-            s.bind(("127.0.0.1", port))
-        except OSError:
-            return False
-    return True
-
-
 # --- the review before starting ------------------------------------------------------------------
 
-Check = tuple[str, str, str]  # level (ok, warn, error), what, how to fix
+def log_command(path: Path) -> str:
+    return f'type "{path}"' if os.name == "nt" else f'tail -n 50 "{path}"'
 
 
-def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: int, running: bool = False) -> list[Check]:
+def who_listens() -> str:
+    """The command listing the programs that hold ports here."""
+    if os.name == "nt":
+        return "netstat -ano"
+    return "lsof -nP -iTCP -sTCP:LISTEN" if sys.platform == "darwin" else "ss -ltnp"
+
+
+def read_settings(data_dir: Path) -> Settings:
+    """Read only, for the checks: SettingsStore would set an unreadable file aside. Raises ValueError, OSError."""
+    path = Path(data_dir) / "settings.json"
+    return Settings.model_validate_json(path.read_bytes()) if path.exists() else Settings()
+
+
+def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: int, running: bool = False,
+              say: Messages | None = None, saved_port: int = PORT) -> list[Check]:
+    """`port`: the one Hearthside will take (find_port), 0 if none is free; `saved_port`: the one it would have."""
     from content.loader import Content
-    from core.settings import Settings
-    out: list[Check] = [("ok", f"Python {sys.version.split()[0]}", "")]
+    say = say or Messages(language(data_dir))
+    out = [Check("ok", f"Python {sys.version.split()[0]}"), *components(say, Path(data_dir))]
     try:
         order(services)
     except ValueError as e:
-        out.append(("error", f"data/launcher.json: {e}", "fix the services' needs"))
+        out.append(Check("error", say("config_bad", detail=e), again=LAUNCH))
     for s in services:
         exe = s.command[0]
         found = shutil.which(exe, path=os.environ.get("PATH")) or (Path(s.cwd or ".") / exe).is_file()
-        level = "warn" if s.optional else "error"
-        if not found:
-            out.append((level, f"service {s.name}: program not found: {exe}", "install it, or fix data/launcher.json"))
-        elif s.cwd and not Path(s.cwd).is_dir():
-            out.append((level, f"service {s.name}: folder not found: {s.cwd}", "fix its cwd in data/launcher.json"))
+        lacks = exe if not found else s.cwd if s.cwd and not Path(s.cwd).is_dir() else ""
+        if lacks:
+            out.append(Check("warn" if s.optional else "error", say("service_program", name=s.name, what=lacks),
+                             f"{INSTALL} --only tts" if s.name == "tts" else "", LAUNCH))
         else:
-            out.append(("ok", f"service {s.name}", ""))
-    if not running and not port_free(port):
-        out.append(("error", f"port {port} is already in use", "stop the other program using it"))
+            out.append(Check("ok", say("service_ok", name=s.name)))
+    if running:
+        pass
+    elif not port:
+        out.append(Check("error", say("ports_taken", first=PORT, last=LAST_PORT), who_listens(), LAUNCH))
+    elif is_hearthside(port):
+        out.append(Check("error", say("already_running", url=f"http://127.0.0.1:{port}"), f"{LAUNCH} stop", LAUNCH))
+    elif port != saved_port:
+        out.append(Check("ok", say("port_taken", port=saved_port, new=port)))
+    folder = Path(data_dir).absolute()
     try:
-        Path(data_dir).mkdir(parents=True, exist_ok=True)
-        probe = Path(data_dir) / ".write-test"
+        folder.mkdir(parents=True, exist_ok=True)
+        probe = folder / ".write-test"
         probe.write_text("", encoding="utf-8")
         probe.unlink()
-        out.append(("ok", f"data folder {data_dir}", ""))
+        out.append(Check("ok", say("data_ok", folder=folder)))
     except OSError:
-        out.append(("error", f"data folder {data_dir} is not writable", "check its permissions"))
+        fix = f'icacls "{folder}" /grant "%USERNAME%":F /T' if os.name == "nt" else f'sudo chown -R "$USER" "{folder}"'
+        out.append(Check("error", say("data_locked", folder=folder), fix, LAUNCH))
     settings = Settings()
-    path = Path(data_dir) / "settings.json"
-    if path.exists():
-        try:
-            settings = Settings.model_validate_json(path.read_bytes())
-        except (ValueError, OSError):
-            out.append(("warn", "data/settings.json is unreadable", "it will be set aside and the defaults used"))
+    try:
+        settings = read_settings(data_dir)
+    except (ValueError, OSError):
+        out.append(Check("warn", say("settings_bad")))
     content = Content(Path(content_dir))
-    errors = [i for i in content.issues if i.level == "error"]
-    warnings = len(content.issues) - len(errors)
-    out.append(("warn" if content.issues else "ok", f"customization: {len(errors)} errors, {warnings} warnings",
-                "see the Customization problems page" if content.issues else ""))
+    errors = sum(i.level == "error" for i in content.issues)
+    out.append(Check("warn", say("content_bad", errors=errors, warnings=len(content.issues) - errors)) if content.issues
+               else Check("ok", say("content_ok")))
     served = {urlsplit(s.health).netloc for s in services if s.health}  # started by the launcher: not up yet
-    roles = settings.roles
     for name in ("fast", "considered", "muse", "memory", "embeddings"):
-        role = getattr(roles, name)
-        if getattr(role, "local", False):  # fastembed: its line is in the optional ones below
+        role = getattr(settings.roles, name)
+        if getattr(role, "local", False):  # fastembed: the embeddings component's line
             continue
         if not role.url:
             if name == "fast":
-                out.append(("warn", "no model server for replies", "set it in the settings page"))
-            continue
-        if urlsplit(role.url).netloc in served:
-            out.append(("ok", f"model role {name}: started by the launcher", ""))
-        elif http_ok(f"{role.url}/models"):
-            out.append(("ok", f"model role {name} answers", ""))
+                out.append(Check("warn", say("model_none")))
+        elif urlsplit(role.url).netloc in served or http_ok(f"{role.url}/models"):
+            out.append(Check("ok", say("model_ok", role=name)))
         else:
-            out.append(("warn", f"model role {name}: {role.url} does not answer", "start that server, or fix the address"))
+            out.append(Check("warn", say("model_silent", role=name, url=role.url)))
     if settings.tts.url and urlsplit(settings.tts.url).netloc not in served:
         ok = http_ok(f"{settings.tts.url}{'/docs' if settings.tts_engine == 'gpt-sovits' else '/v1/health'}")  # api_v2 has no health route
-        out.append(("ok" if ok else "warn", f"speech server {settings.tts.url}" + ("" if ok else " does not answer"),
-                    "" if ok else "start it, or add it to data/launcher.json"))
-    optional = [("faster_whisper", "speech recognition", f"run {INSTALL} --only voice"),
-                ("pywebpush", "phone notifications", f"run {INSTALL} --only push"),
-                ("fastembed", "local embeddings", f"run {INSTALL} --only embeddings")]
-    for module, what, fix in optional:
-        try:
-            __import__(module)
-            out.append(("ok", what, ""))
-        except ImportError:
-            out.append(("warn", f"{what}: not installed (optional)", fix))
-    for tool, what in (("pdftotext", "PDF documents"), ("tesseract", "scanned documents")):
-        if not shutil.which(tool):
-            out.append(("warn", f"{what}: {tool} not found (optional)", install_hint([tool])))
+        out.append(Check("ok" if ok else "warn", say("voice_ok" if ok else "voice_silent", url=settings.tts.url)))
     if settings.telegram.enabled and not settings.telegram.token:
-        out.append(("warn", "messaging is on but has no token", "set it in the settings page"))
+        out.append(Check("warn", say("telegram_no_token")))
     return out
 
 
-def report(checks: list[Check], out: Callable[[str], None] = print) -> bool:
-    marks = {"ok": "ok  ", "warn": "!   ", "error": "FAIL"}
-    for level, what, fix in checks:
-        out(f"{marks[level]} {what}" + (f"  ->  {fix}" if fix else ""))
-    errors = sum(level == "error" for level, _, _ in checks)
-    out(f"{errors} blocking problem(s)." if errors else "Ready to start.")
+def report(checks: list[Check], out: Callable[[str], None] = print, say: Messages | None = None) -> bool:
+    say = say or Messages()
+    for check in checks:
+        say.show(check, out)
+    errors = sum(c.level == "error" for c in checks)
+    out(say("blocked", n=errors) if errors else say("ready"))
     return not errors
 
 
@@ -272,7 +274,8 @@ class Running:
 
 class Launcher:
     def __init__(self, services: list[Service], data_dir: Path, out: Callable[[str], None] = print,
-                 backoff: float = 2.0, poll: float = 2.0, health_every: float = 10.0):
+                 backoff: float = 2.0, poll: float = 2.0, health_every: float = 10.0, say: Messages | None = None):
+        self.say = say or Messages(language(data_dir))
         self.services, self.out = order(services), out
         self.run_dir, self.logs = Path(data_dir) / "run", Path(data_dir) / "logs"
         self.data_dir = Path(data_dir)
@@ -296,7 +299,7 @@ class Launcher:
                 continue
             if f.stem == "launcher":
                 if pid != os.getpid() and ours(pid, command):
-                    raise RuntimeError(f"a launcher is already running (pid {pid}): stop it first")
+                    raise RuntimeError("a launcher is already running")
             elif ours(pid, command):
                 self.out(f"stopping {f.stem} left from a previous launch (pid {pid})")
                 stop_pid(pid)
@@ -335,24 +338,28 @@ class Launcher:
         try:
             proc = self.spawn(s)
         except OSError as e:
-            self.out(f"{s.name}: cannot start ({e.strerror})")
+            self.say.show(Check("warn", f"{self.say('service_failed', name=s.name)} ({e.strerror})"), self.out)
             return False
         r = self.running[s.name] = self.running.get(s.name) or Running(s, proc)
         r.proc, r.missed = proc, 0
         end = time.monotonic() + (s.start_timeout if s.health else 1.0)
         while time.monotonic() < end and not self.stopping:
             if proc.poll() is not None:
-                self.out(f"{s.name}: exited at once (code {proc.returncode}), see {self.logs / (s.name + '.log')}")
+                self.trouble("service_failed", s)
                 return False
             if s.health and http_ok(s.health, timeout=1.0):
                 self.out(f"{s.name}: ready")
                 return True
             time.sleep(0.2)
         if s.health or proc.poll() is not None:
-            self.out(f"{s.name}: not ready after {s.start_timeout:g} s, see {self.logs / (s.name + '.log')}")
+            self.trouble("service_slow", s, n=f"{s.start_timeout:g}")
             return False
         self.out(f"{s.name}: started")
         return True
+
+    def trouble(self, key: str, s: Service, **values) -> None:
+        self.say.show(Check("warn" if s.optional else "error", self.say(key, name=s.name, **values),
+                            log_command(self.logs / f"{s.name}.log"), LAUNCH), self.out)
 
     def stop(self, name: str) -> None:
         r = self.running.pop(name, None)
@@ -370,7 +377,7 @@ class Launcher:
                 return False
             if not self.start(s):
                 if s.optional:
-                    self.out(f"{s.name} is optional: going on without it")
+                    self.out(f"      {self.say('going_on', name=s.name)}")
                     self.stop(s.name)
                     continue
                 self.out("stopping everything")
@@ -400,7 +407,7 @@ class Launcher:
             while r.restarts and now - r.restarts[0] > RESTART_WINDOW:
                 r.restarts.popleft()
             if len(r.restarts) >= MAX_RESTARTS:
-                self.out(f"{name}: failed {MAX_RESTARTS} times in {RESTART_WINDOW / 60:g} minutes, giving up")
+                self.trouble("gave_up", r.service, n=MAX_RESTARTS)
                 r.given_up = True
                 continue
             self.out(f"{name}: " + ("stopped answering" if alive else f"exited (code {r.proc.returncode})") + ", restarting")
@@ -465,13 +472,19 @@ def stop(data_dir: Path, out: Callable[[str], None] = print) -> bool:
     return True
 
 
+def banner(*lines: str) -> str:
+    rule = "=" * max(map(len, lines))
+    return "\n".join(["", rule, *lines, rule, ""])
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog=LAUNCH, description="Start, watch and stop Hearthside.")
     p.add_argument("action", choices=["check", "start", "stop", "status", "update"])
     p.add_argument("--check", action="store_true", help="update: only say whether there is one (exit 2: yes)")
     p.add_argument("--yes", action="store_true", help="update: do not ask")
     a = p.parse_args(argv)
-    port, data_dir, content_dir = PORT, DATA_DIR, CONTENT_DIR
+    data_dir, content_dir = DATA_DIR, CONTENT_DIR
+    say = Messages(language(data_dir))
     if a.action == "update":
         from setup.update import update
         return update(PROJECT, data_dir, content_dir, check=a.check, yes=a.yes)
@@ -481,21 +494,30 @@ def main(argv: list[str] | None = None) -> int:
     if a.action == "stop":
         return 0 if stop(data_dir) else 1
     try:
-        services = [*load_config(data_dir).services, app_service(port)]
+        mine = load_config(data_dir).services
     except ConfigError as e:
-        print(f"FAIL {e}")
+        say.show(Check("error", say("config_bad", detail=e), again=LAUNCH))
         return 1
+    try:
+        saved_port = read_settings(data_dir).port
+    except (ValueError, OSError):  # said by the review
+        saved_port = PORT
     if a.action == "start":
         try:
             Launcher([], data_dir).cleanup(content_dir)  # first: a leftover would hold the port
-        except RuntimeError as e:
-            print(f"FAIL {e}")
+        except RuntimeError:
+            say.show(Check("error", say("already_running", url=f"http://127.0.0.1:{saved_port}"), f"{LAUNCH} stop", LAUNCH))
             return 1
-    if not report(preflight(services, data_dir, content_dir, port, running=bool(launcher_running(data_dir)))):
+    running = bool(launcher_running(data_dir))
+    port = saved_port if running else find_port(saved_port)
+    services = [*mine, app_service(port)]
+    if not report(preflight(services, data_dir, content_dir, port, running, say, saved_port), say=say):
         return 1
     if a.action == "check":
         return 0
-    launcher = Launcher(services, data_dir)
+    if port != saved_port:
+        save_port(data_dir, port)  # before the app starts: it reads it there
+    launcher = Launcher(services, data_dir, say=say)
 
     def on_signal(_sig, _frame):
         launcher.stopping = True
@@ -506,7 +528,8 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(signal.SIGBREAK, on_signal)
     if not launcher.start_all():
         return 1
-    print(f"Hearthside: http://127.0.0.1:{port}  (Ctrl-C to stop)")
+    moved = [say("port_taken", port=saved_port, new=port)] if port != saved_port else []
+    print(banner(f"Hearthside: http://127.0.0.1:{port}", *moved, say("ctrl_c")))
     webbrowser.open(f"http://127.0.0.1:{port}/")  # no browser (a server, a service): returns False, nothing else
     launcher.watch()
     launcher.stop_all()

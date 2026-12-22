@@ -66,7 +66,9 @@ class Rules(unittest.TestCase):
     def test_welcome_survives_the_installer(self):
         client = self.app()  # writes settings.json first, as the installer does
         self.assertEqual(client.get("/", follow_redirects=False).headers.get("location"), "/welcome")
-        self.assertEqual(client.put("/api/settings", json={}).status_code, 200)  # the welcome's Start or Skip
+        self.assertEqual(client.put("/api/settings", json={"welcomed": False, "user_name": "A"}).status_code, 200)  # one of its steps
+        self.assertEqual(client.get("/", follow_redirects=False).headers.get("location"), "/welcome")
+        self.assertEqual(client.put("/api/settings", json={}).status_code, 200)  # any other save
         self.assertNotIn("location", client.get("/", follow_redirects=False).headers)
 
     def test_old_role_fields_load_and_city_saves(self):

@@ -18,15 +18,19 @@ A task is a reminder that acts: when it falls due the companion carries it out w
 tools, outside the conversation (it never makes the conversation wait, and the person's messages
 go first: its model steps wait, and one interrupted by a message is redone). The run is persisted
 until it ends, so a run missed while the app was down starts at the next start, told it is late.
-Its tool calls must quote the person's words recorded when the task was created, at most MAX_CALLS;
-nothing a run produces is read by the reminder steward, so a tool result never creates or changes a
-task. Its result goes through the outbox like a reminder. MAX_FAILURES failed runs in a row pause it
-and tell the person.
+It goes in steps (list, then read): the tool steward sees the earlier results, as data, and picks the
+next calls, at most MAX_STEPS times and MAX_CALLS (tools.py) calls in the whole run; a task that still
+wants a call after that has failed. Every call of every step must quote the person's words recorded when
+the task was created, never a result. Nothing is kept between steps: a run cut short starts over. Nothing
+a run produces is read by the reminder steward, so a tool result never creates or changes a task. Its
+result goes through the outbox like a reminder. MAX_FAILURES failed runs in a row pause it and tell the
+person.
 """
 
 import asyncio
 import contextlib
 import functools
+import json
 import logging
 import os
 from calendar import monthrange
@@ -37,10 +41,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, StringConstraints, TypeAdapter, ValidationError, field_validator, model_validator
 
+from actions.tools import MAX_CALLS, MAX_RESULT
 from core.atomic import atomic_write, load_json
 from content.schemas import Strict
 from conversation.expression import TERMINAL, spoken, strip_reasoning
 from conversation.llm import stream_chat
+from knowledge.documents import clean
 from knowledge.quotes import MIN_QUOTE, ask_steward, data, quoted, recent_said, turn_words
 
 log = logging.getLogger(__name__)
@@ -54,6 +60,7 @@ MAX_SLEEP = 30.0  # seconds; asyncio's clock stops during suspend, so the wall c
 MAX_LISTED = 20  # reminders shown to the model each turn
 STEWARD_MESSAGES = 4  # recent messages the steward reads
 MAX_OPS = 5
+MAX_STEPS = 3  # rounds of tool calls in one task run
 MAX_FAILURES = 3  # failed task runs in a row before it pauses
 MAX_LAST = 2000  # characters of a task's last result kept with it
 YIELD = 0.5  # seconds between checks that the conversation is free, during a task run
@@ -505,13 +512,28 @@ class Reminders:
         if not (role.url and role.model):
             raise RuntimeError("no model")
         tools = self.chat.tools
-        usable = tools.for_tasks()
-        # The task's own quote is the person's words: a call must quote it, never anything a run produced.
-        calls = await self._free(lambda: tools.plan([("user", run.quote)], [run.quote], usable,
-                                                     {"task": run.text})) if usable else []
-        if calls is None:
-            raise RuntimeError("tool steward failed")
-        results = [await tools.result(c, *usable[c.tool]) for c in calls]
+        made, results = [], []
+        for step in range(MAX_STEPS + 1):  # the last round only asks whether the task is complete
+            if not (usable := tools.for_tasks()):  # again at each step: a server that failed is set aside
+                break
+            facts = {"task": run.text}
+            if made:  # results are data: cleaned and cut like the ones the companion reads
+                facts["earlier_results"] = [
+                    {"tool": c.tool, "arguments": c.arguments,
+                     "result": "(failed)" if r.get("failed") else json.loads(clean(r["text"][:MAX_RESULT]))}
+                    for c, r in zip(made, results)]
+            # The task's own quote is the person's words: a call must quote it, never anything a run produced.
+            calls = await self._free(lambda: tools.plan([("user", run.quote)], [run.quote], usable, facts, made))
+            if calls is None:
+                raise RuntimeError("tool steward failed")
+            if not calls:
+                break
+            left = MAX_CALLS - len(made) if step < MAX_STEPS else 0
+            if not left:
+                raise RuntimeError(f"still incomplete after {step} steps and {len(made)} calls")
+            for c in calls[:left]:  # not in _free: a call cut and made again could act twice
+                results.append(await tools.result(c, *usable[c.tool]))
+                made.append(c)
         if results and all(r.get("failed") for r in results):
             raise RuntimeError("every tool call failed")
         reply = await self._free(lambda: self._compose(run, results, tools))

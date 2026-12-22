@@ -2,7 +2,7 @@
 singleTab();
 const translated = translate();
 translated.then(() => Promise.allSettled([
-  setupUi(), applyBackground(), showStatus(), showIssues(), setupChat(), setupClear(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupPersona(), setupEmotions(), setupDocuments(), setupTools(), showMuse(), showTasks(), setupTelegram(), setupHermes(), showAgent(), setupApp(), setupNotifications(),
+  setupUi(), applyBackground(), showStatus(), showIssues(), setupChat(), setupClear(), setupVoice(), setupReminders(), setupSettings(), showTimings(), setupPacks(), setupPersona(), setupEmotions(), setupDocuments(), setupTools(), showMuse(), showTasks(), setupTelegram(), setupHermes(), showAgent(), setupApp(), setupNotifications(), window.setupWelcome?.(),
 ])).then((results) => {
   // One part failing (the server went away mid-load) must not stop the others nor go unreported.
   for (const r of results) if (r.status === "rejected") console.warn(r.reason);

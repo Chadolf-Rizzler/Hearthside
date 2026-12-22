@@ -24,57 +24,76 @@
 <script src="/static/js/reminders.js" defer></script>
 <script src="/static/js/settings.js" defer></script>
 <script src="/static/js/connections.js" defer></script>
+<script src="/static/js/welcome.js" defer></script>
 <script src="/static/js/app.js" defer></script>
 </head>
 <body class="hs-page">
 <p id="update" class="hs-update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
   <button type="button" class="hs-btn" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
 <main class="hs-doc hs-welcome">
-  <form id="settings-form" data-roles="fast considered muse memory embeddings" data-done="/" novalidate>
-    <h1 data-i18n="welcome.title">Welcome</h1>
-    <p class="hs-lead" data-i18n="welcome.intro">Let us set up the basics. Everything can be changed later in the settings.</p>
-    <div class="hs-group">
-      <label class="hs-field"><span data-i18n="settings.user_name">Your name</span>
-        <input type="text" id="user_name" name="user_name" maxlength="100" autocomplete="given-name"></label>
-      <label class="hs-field"><span data-i18n="settings.user_gender">Your gender</span>
-        <select id="user_gender" name="user_gender">
-            <option value="" data-i18n="gender.none">Not specified</option>
-            <option value="female" data-i18n="gender.female">Woman</option>
-            <option value="male" data-i18n="gender.male">Man</option>
-            <option value="neutral" data-i18n="gender.neutral">Non-binary</option>
-        </select></label>
-      <label class="hs-field"><span data-i18n="settings.city">City</span>
-        <input type="text" id="city" name="city" maxlength="100" placeholder="Paris"></label>
-      <label class="hs-field"><span data-i18n="settings.timezone">Time zone</span>
-        <input type="text" id="timezone" name="timezone" maxlength="64" placeholder="Europe/Paris"></label>
-      <label class="hs-field"><span data-i18n="settings.language">Language</span>
-        <select id="speech_language" name="speech_language"></select></label>
-    </div>
-    <div class="hs-group" id="roles"></div>
-    <details class="hs-fold" id="roles-more"><summary data-i18n="welcome.more_models">Other models (optional)</summary></details>
-    <div class="hs-welcome-foot">
-      <button type="button" class="hs-btn" id="skip" data-i18n="welcome.skip">Skip for now</button>
-      <button type="submit" class="hs-btn hs-primary" data-i18n="welcome.start">Start</button>
-    </div>
-    <p class="hs-hint" id="settings-status" role="status" aria-live="polite"></p>
-  </form>
-    <template id="role-template">
-      <div class="hs-role">
-        <p class="hs-role-name" data-role-legend></p>
-        <p class="hs-hint" data-role-note hidden></p>
-        <label class="hs-check" data-same hidden><input type="checkbox" data-field="same_as_fast"> <span data-i18n="settings.same_as_fast">Same address and key as Fast reply</span></label>
-        <div data-own-server>
-          <label class="hs-field"><span data-i18n="settings.url">Server address (with /v1)</span>
-            <input data-field="url" type="url" placeholder="http://127.0.0.1:11434/v1"></label>
-          <label class="hs-field"><span data-i18n="settings.key">Key</span>
-            <input data-field="key" type="password" autocomplete="off"></label>
-          <label class="hs-check" data-key-remove hidden><input type="checkbox" data-field="remove_key"> <span data-i18n="settings.key_remove">Remove the saved key</span></label>
-        </div>
-        <label class="hs-field"><span data-i18n="settings.model">Model</span>
-          <span class="hs-row"><input data-field="model" type="text">
-            <button type="button" class="hs-btn" data-detect data-i18n="settings.detect">Detect models</button></span></label>
+  <h1 data-i18n="welcome.title">Welcome</h1>
+  <p class="hs-lead" data-i18n="welcome.intro">Let us set up the basics. Everything can be changed later in the settings.</p>
+  <label class="hs-field"><span data-i18n="settings.language">Language</span>
+    <select id="welcome-language"></select></label>
+  <div class="hs-progress">
+    <span id="welcome-count" aria-live="polite">Step 1 of 5</span>
+    <progress id="welcome-bar" max="5" value="1" aria-labelledby="welcome-count"></progress>
+  </div>
+  <form id="welcome-form" class="hs-group" novalidate>
+    <section data-step="1" aria-labelledby="step-server">
+      <h2 id="step-server" tabindex="-1" data-i18n="welcome.server.title">Choose your model server</h2>
+      <p class="hs-hint" data-i18n="welcome.server.text">The companion thinks with a language model. It runs on this computer (Ollama, LM Studio) or online (OpenRouter).</p>
+      <div class="hs-row" role="group" aria-labelledby="step-server">
+        <button type="button" class="hs-btn" data-server="openrouter" aria-pressed="false">OpenRouter</button>
+        <button type="button" class="hs-btn" data-server="ollama" aria-pressed="false">Ollama</button>
+        <button type="button" class="hs-btn" data-server="lmstudio" aria-pressed="false">LM Studio</button>
+        <button type="button" class="hs-btn" data-server="other" aria-pressed="false" data-i18n="welcome.server.other">Other</button>
       </div>
-    </template>
+      <p class="hs-hint" id="server-hint" role="status" hidden><span></span> <a target="_blank" rel="noopener noreferrer"></a></p>
+      <label class="hs-field"><span data-i18n="settings.url">Server address (with /v1)</span>
+        <input type="url" id="server-url" placeholder="http://127.0.0.1:11434/v1" autocomplete="off"></label>
+      <label class="hs-field"><span data-i18n="settings.key">Key</span>
+        <input type="password" id="server-key" autocomplete="off"></label>
+    </section>
+    <section data-step="2" aria-labelledby="step-test" hidden>
+      <h2 id="step-test" tabindex="-1" data-i18n="welcome.test.title">Test the connection</h2>
+      <p class="hs-hint"><span data-i18n="welcome.test.text">Hearthside asks this server for its list of models:</span> <span id="test-url" class="mono"></span></p>
+      <button type="button" class="hs-btn" id="test-button" data-i18n="welcome.test.title">Test the connection</button>
+    </section>
+    <section data-step="3" aria-labelledby="step-model" hidden>
+      <h2 id="step-model" tabindex="-1" data-i18n="welcome.model.title">Choose the model</h2>
+      <p class="hs-hint" data-i18n="welcome.model.text">It writes the companion's replies. A smaller model answers faster.</p>
+      <label class="hs-field" id="model-list-field"><span data-i18n="settings.model">Model</span>
+        <select id="model-list"></select></label>
+      <label class="hs-field" id="model-name-field"><span data-i18n="settings.model">Model</span>
+        <input type="text" id="model-name" autocomplete="off"></label>
+    </section>
+    <section data-step="4" aria-labelledby="step-voice" hidden>
+      <h2 id="step-voice" tabindex="-1" data-i18n="welcome.voice.title">Choose the voice</h2>
+      <p id="voice-note"></p>
+      <div role="radiogroup" aria-labelledby="step-voice" id="voice-choices"></div>
+      <div id="voice-install" role="status" hidden>
+        <p class="hs-hint" data-i18n="welcome.voice.install">If this speech server is not installed yet, stop Hearthside, run this command, then start it again:</p>
+        <p class="mono" id="voice-command"></p>
+      </div>
+      <p class="hs-hint" id="voice-clip" data-i18n="voice.error.no_voice" hidden></p>
+    </section>
+    <section data-step="5" aria-labelledby="step-hello" hidden>
+      <h2 id="step-hello" tabindex="-1" data-i18n="welcome.hello.title">Say hello</h2>
+      <p class="hs-hint" id="hello-text" data-i18n="welcome.hello.text">Send your first message. The conversation opens after the reply.</p>
+      <label class="hs-field"><span data-i18n="settings.user_name">Your name</span>
+        <input type="text" id="hello-name" maxlength="100" autocomplete="given-name"></label>
+      <label class="hs-field"><span data-i18n="chat.label">Your message</span>
+        <input type="text" id="hello-message" autocomplete="off"></label>
+      <p id="hello-reply" aria-live="polite"></p>
+    </section>
+    <p id="welcome-status" class="hs-welcome-status" role="status" aria-live="polite"></p>
+    <div class="hs-welcome-foot">
+      <button type="button" class="hs-btn" id="welcome-back" data-i18n="welcome.back">Back</button>
+      <button type="button" class="hs-btn" id="welcome-skip" data-i18n="welcome.skip">Skip this step</button>
+      <button type="submit" class="hs-btn hs-primary" id="welcome-next" data-i18n="welcome.next">Continue</button>
+    </div>
+  </form>
 </main>
 </body>
 </html>

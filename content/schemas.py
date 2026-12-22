@@ -39,6 +39,7 @@ class Language(Strict):
     name: NonEmpty
     ui: dict[str, str]
     speech: Speech
+    setup: dict[str, str] = {}  # the installer's and the launcher's messages (setup/messages.py)
 
 
 # Lowercase so the model's tag `[joy]` matches it; see expression.py.

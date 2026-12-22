@@ -20,6 +20,9 @@ push = [
     "pywebpush>=2",
 ]
 
+[dependency-groups]
+test = ["pillow>=10.1"]  # draws the scanned page; not named "dev", which uv would install for everyone
+
 # An app run from its folder (`python -m core.hearthside`), not an installed package.
 [tool.uv]
 package = false

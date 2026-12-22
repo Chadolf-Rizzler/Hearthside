@@ -1,6 +1,6 @@
 @echo off
 rem Hearthside installer for Windows. Safe to run again. Options are passed on:
-rem   setup\install.bat [--check] [--cpu] [--only core,voice,tts,push] [--yes]
+rem   setup\install.bat [--check] [--cpu] [--only core,voice,tts,push,embeddings,documents] [--yes]
 rem       [--whisper small|medium|large-v3-turbo] [--tts-engine fish-speech|gpt-sovits]
 rem A .bat, not a .ps1: a double-click works without changing PowerShell's execution policy.
 setlocal
@@ -9,27 +9,36 @@ set "PYTHONUTF8=1"
 cd /d "%~dp0.."
 set "CHECK="
 for %%a in (%*) do if "%%~a"=="--check" set "CHECK=1"
-where uv >nul 2>nul && goto have_uv
-if defined CHECK goto no_uv
-echo Hearthside needs uv (https://docs.astral.sh/uv/) to manage its Python environments.
-set "answer=y"
-set /p "answer=Install it now with its official installer (https://astral.sh/uv/install.ps1)? [Y/n] "
-if /i "%answer:~0,1%"=="n" goto refused
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+rem where uv's installer puts uv, maybe not on PATH yet
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
+set "SAY=powershell -NoProfile -ExecutionPolicy Bypass -File setup\say.ps1"
+set "GET_UV=winget install -e --id astral-sh.uv"
+where uv >nul 2>nul && goto have_uv
+%SAY% uv_missing "%GET_UV%" "setup\install.bat"
+if defined CHECK goto failed
+%SAY% uv_ask
+set "answer=y"
+set /p "answer=(https://astral.sh/uv/install.ps1) [Y/n] "
+if /i "%answer:~0,1%"=="n" goto failed
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+where uv >nul 2>nul && goto have_uv
+%SAY% uv_missing "%GET_UV%" "setup\install.bat"
+goto failed
 :have_uv
 if defined CHECK goto run
+uv python find ">=3.12" >nul 2>nul && goto sync
+uv python install 3.12 && goto sync
+%SAY% python_none "uv python install 3.12" "setup\install.bat"
+goto failed
+:sync
 rem --inexact: never removes what an earlier, fuller install added.
-uv sync --inexact || goto end
+uv sync --inexact && goto run
+%SAY% sync_failed "uv sync --inexact" "setup\install.bat"
+goto failed
 :run
 uv run --inexact python -m setup.install %*
 goto end
-:no_uv
-echo -- uv is not installed (https://docs.astral.sh/uv/)
-cmd /c exit 1
-goto end
-:refused
-echo Install uv, then run setup\install.bat again.
+:failed
 cmd /c exit 1
 :end
 set "code=%errorlevel%"

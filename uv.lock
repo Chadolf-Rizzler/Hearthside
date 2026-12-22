@@ -810,6 +810,11 @@ voice = [
     { name = "faster-whisper" },
 ]
 
+[package.dev-dependencies]
+test = [
+    { name = "pillow" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
@@ -824,6 +829,9 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.32" },
 ]
 provides-extras = ["voice", "embeddings", "documents", "push"]
+
+[package.metadata.requires-dev]
+test = [{ name = "pillow", specifier = ">=10.1" }]
 
 [[package]]
 name = "hf-xet"

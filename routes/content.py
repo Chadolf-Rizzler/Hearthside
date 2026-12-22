@@ -52,7 +52,8 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
     @api.get("/health")
     def health():
         levels = [i.level for i in content.issues]
-        return {"status": "ok", "content": {"errors": levels.count("error"), "warnings": levels.count("warning")}}
+        return {"status": "ok", "app": "hearthside",
+                "content": {"errors": levels.count("error"), "warnings": levels.count("warning")}}
 
     @api.get("/api/content/issues")
     def issues():

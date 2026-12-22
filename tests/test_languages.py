@@ -22,6 +22,7 @@ PLACEHOLDER = re.compile(r"\{\w+\}")
 def strings(lang: dict) -> dict[str, str]:
     """Every translatable string, keyed by where it is."""
     return {**{f"ui.{k}": v for k, v in lang["ui"].items()},
+            **{f"setup.{k}": v for k, v in lang["setup"].items()},
             **{f"speech.phrases.{k}": v for k, v in lang["speech"]["phrases"].items()},
             "speech.instructions": lang["speech"]["instructions"], "speech.style": lang["speech"]["style"]}
 
@@ -30,13 +31,17 @@ class Languages(unittest.TestCase):
     def setUp(self):
         self.reference = strings(json.loads((DIR / f"{REFERENCE_LANGUAGE}.json").read_text(encoding="utf-8")))
 
+    def no_twice(self, pairs: list) -> dict:
+        self.assertEqual(len(dict(pairs)), len(pairs), "a key is there twice")  # setup/say.ps1 cannot read it
+        return dict(pairs)
+
     def test_shipped(self):
         self.assertEqual({p.stem for p in DIR.glob("*.json")}, {"en", "fr", "ru", "es", "ja", "ko", "pt", "zh"})
 
     def test_same_keys_and_placeholders(self):
         for path in sorted(DIR.glob("*.json")):
             with self.subTest(language=path.stem):
-                raw = json.loads(path.read_text(encoding="utf-8"))
+                raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=self.no_twice)
                 Language.model_validate(raw)
                 got = strings(raw)
                 self.assertEqual(sorted(got.keys() - self.reference.keys()), [], "keys en.json does not have")

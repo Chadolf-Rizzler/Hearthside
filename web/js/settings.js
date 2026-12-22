@@ -1,4 +1,4 @@
-// --- settings and welcome ------------------------------------------------
+// --- settings ------------------------------------------------
 // Where each speech server listens out of the box: the installer's fish-speech, GPT-SoVITS's api_v2.py.
 const TTS_DEFAULTS = { "fish-speech": "http://127.0.0.1:8080", "gpt-sovits": "http://127.0.0.1:9880" };
 // A form is changed when it holds something else than what was last loaded or saved: a value put back is no change.
@@ -46,7 +46,6 @@ async function setupSettings() {
     document.querySelector(`[data-detect="${role}"]`).hidden = local(role);
   };
   $("roles").replaceChildren(...roles.map(roleFieldset));
-  $("roles-more")?.append(...[...$("roles").children].slice(1)); // the welcome: the fast reply first, the others folded
   const personality = form.elements.personality;
 
   let language, settings;
@@ -146,7 +145,6 @@ async function setupSettings() {
     let res = await sendJSON("PUT", "/api/settings", patch);
     if (res.status === 409 && confirm(t("settings.busy"))) res = await sendJSON("PUT", "/api/settings?force=1", patch);
     if (res.ok) {
-      if (form.dataset.done) { location.assign(form.dataset.done); return; }
       if ("speech_language" in patch && patch.speech_language !== language) { markClean(form); location.reload(); return; } // texts in the new language
       show(res.data);
     }
@@ -214,7 +212,6 @@ async function setupSettings() {
     $("leave-discard").addEventListener("click", go);
     $("leave-save").addEventListener("click", async () => { leave.close(); await saveEverything(); if (!unsaved()) go(); });
   }
-  $("skip")?.addEventListener("click", () => save({})); // saving once marks the first launch as done
 }
 
 async function showTimings() {

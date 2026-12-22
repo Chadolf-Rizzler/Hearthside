@@ -21,9 +21,14 @@ documents (pypdfium2 and RapidOCR: PDFs and scanned pages without poppler or tes
 Safe to run again: each step looks at what is there first and only does what is missing. Model files
 are pinned (revision and sha256 below), downloaded to `<file>.part` (resumed after a cut with an HTTP
 Range request), checked, then renamed: a file under its final name is always complete and verified.
+
+What went wrong is said in the person's language, with the command that fixes it (messages.py). It ends with
+one line per component, computed from what is on the disk (components()): ./hearthside.sh check shows the same.
 """
 
 import argparse
+import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -34,10 +39,14 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-import httpx
+from setup.messages import INSTALL, LAUNCH, Check, Messages, language, require_python
 
-from core.atomic import atomic_write
-from core.paths import DATA_DIR, PROJECT
+require_python(INSTALL)
+
+import httpx  # noqa: E402  after the check: an old Python stops above, with the fix
+
+from core.atomic import atomic_write  # noqa: E402
+from core.paths import DATA_DIR, PROJECT  # noqa: E402
 
 HF = "https://huggingface.co/{repo}/resolve/{revision}/{name}"
 # Pinned: a file is accepted only if its sha256 matches.
@@ -127,7 +136,8 @@ EXTRAS = (("voice", "faster_whisper"), ("push", "pywebpush"), ("embeddings", "fa
           ("documents", "rapidocr_onnxruntime"))  # component, module
 CHUNK = 1 << 20
 MAC = sys.platform == "darwin"
-INSTALL, LAUNCH = (r"setup\install.bat", "hearthside.bat") if os.name == "nt" else ("./setup/install.sh", "./hearthside.sh")
+PACKAGES_ROOM = 1_000_000_000  # disk the app's packages take, all extras, and the speech server's (torch) below
+TORCH_ROOM = {"processor": 2_500_000_000, "graphics card": 7_000_000_000}
 
 
 def venv_python(venv: Path) -> Path:
@@ -143,14 +153,10 @@ def default_fish_dir(name: str = "fish-speech") -> Path:
     return Path.home() / ".local" / "share" / name
 
 
-def tts_unsupported() -> str:
-    """Why the speech server cannot be installed here, or "" (torch 2.4.1 and 2.5.1 have wheels for these only)."""
+def tts_unsupported() -> bool:
+    """The speech server cannot be installed here: torch 2.4.1 and 2.5.1 have no build for this processor."""
     machine = platform.machine().lower()
-    if MAC and machine != "arm64":
-        return "its torch has no build for Intel Macs"
-    if os.name == "nt" and machine not in ("amd64", "x86_64"):
-        return "its torch has no build for this processor"
-    return ""
+    return (MAC and machine != "arm64") or (os.name == "nt" and machine not in ("amd64", "x86_64"))
 
 
 # The packages giving each tool, per system (winget ids checked against winget-pkgs).
@@ -172,10 +178,7 @@ def install_hint(tools: list[str]) -> str:
     def names(key):
         return " ".join(dict.fromkeys(PACKAGES[t][key] for t in tools))
     if os.name == "nt":
-        cmd = " then ".join(f"winget install -e --id {n}" for n in names("winget").split())
-        if "tesseract" in tools:  # unverified whether its installer adds itself to PATH
-            cmd += r" (if tesseract is still not found, add C:\Program Files\Tesseract-OCR to PATH)"
-        return cmd + " (then open a new terminal)"
+        return " && ".join(f"winget install -e --id {n}" for n in names("winget").split())
     if MAC:
         return f"brew install {names('brew')}"
     for manager, cmd in (("apt-get", "apt install"), ("dnf", "dnf install"), ("pacman", "pacman -S")):
@@ -184,8 +187,27 @@ def install_hint(tools: list[str]) -> str:
     return f"sudo apt install {names('apt')}"
 
 
+def driver_hint() -> str:
+    """The command installing NVIDIA's driver on this system."""
+    if os.name == "nt":
+        return "start https://www.nvidia.com/drivers"
+    for program, cmd in (("ubuntu-drivers", "ubuntu-drivers install"), ("apt-get", "apt install nvidia-driver"),
+                         ("dnf", "dnf install akmod-nvidia"), ("pacman", "pacman -S nvidia-open")):
+        if shutil.which(program):
+            return f"sudo {cmd}"
+    return "https://www.nvidia.com/drivers"
+
+
 class InstallError(Exception):
-    pass
+    """`what` happened, the command that fixes it if there is one, and what to run after it."""
+
+    def __init__(self, what: str, fix: str = "", again: str = INSTALL):
+        super().__init__(what)
+        self.check = Check("warn", what, fix, again)
+
+
+def tool_missing(say: Messages, tool: str, why: str, again: str) -> Check:
+    return Check("warn", say("tool_missing", tool=tool, why=say(f"why.{why}")), install_hint([tool]), again)
 
 
 def choose(question: str, options: dict[str, str], default: str) -> str:
@@ -220,10 +242,11 @@ def file_state(path: Path, size: int, digest: str) -> str:
 
 
 def download(http: httpx.Client, url: str, dest: Path, size: int, digest: str,
-             progress: Callable[[int, int], None] = lambda done, total: None) -> None:
+             progress: Callable[[int, int], None] = lambda done, total: None, say: Messages | None = None) -> None:
     """Resumes `dest.part` when the server honours Range; checks size and sha256 before the rename."""
     if dest.is_file() and dest.stat().st_size == size and sha256(dest) == digest:
         return
+    say = say or Messages()
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     have = part.stat().st_size if part.is_file() else 0
@@ -248,13 +271,31 @@ def download(http: httpx.Client, url: str, dest: Path, size: int, digest: str,
                         f.flush()
                         os.fsync(f.fileno())
         except httpx.HTTPStatusError as e:
-            raise InstallError(f"{dest.name}: the server answered {e.response.status_code}") from None
-        except httpx.HTTPError as e:  # the .part stays: the next run resumes it
-            raise InstallError(f"{dest.name}: download cut ({type(e).__name__}); run the installer again to resume") from None
+            raise InstallError(say("download_refused", name=dest.name, code=e.response.status_code)) from None
+        except httpx.HTTPError:  # the .part stays: the next run resumes it
+            raise InstallError(say("download_cut", name=dest.name)) from None
+        except OSError as e:  # filled meanwhile by something else; the .part stays too
+            if e.errno != errno.ENOSPC:
+                raise
+            raise disk_full(say, dest.parent, size - (part.stat().st_size if part.is_file() else 0)) from None
+    if part.stat().st_size < size:  # the server closed early without an error
+        raise InstallError(say("download_cut", name=dest.name))
     if part.stat().st_size != size or sha256(part) != digest:
         part.unlink()
-        raise InstallError(f"{dest.name}: the downloaded file does not match its checksum; it was deleted, run again")
+        raise InstallError(say("download_damaged", name=dest.name))
     os.replace(part, dest)
+
+
+def free_space(folder: Path) -> int:
+    while not folder.exists():
+        folder = folder.parent
+    return shutil.disk_usage(folder).free
+
+
+def disk_full(say: Messages, folder: Path, need: int) -> InstallError:
+    # Rounded up and down: "2 GB needed, 2 GB free" would explain nothing.
+    return InstallError(say("disk_full", folder=folder, need=f"{need / 1e9 + 0.05:.1f}",
+                            free=f"{int(free_space(folder) / 1e8) / 10:.1f}"), "uv cache clean")
 
 
 # --- the installer ---------------------------------------------------------------------------
@@ -270,6 +311,18 @@ def capture(cmd: list[str]) -> subprocess.CompletedProcess:
 
 def has_module(name: str, python: str = sys.executable) -> bool:
     return run([python, "-c", f"import {name}"], capture_output=True).returncode == 0
+
+
+def nvidia_card() -> bool:
+    """An NVIDIA card is plugged in, whatever its driver."""
+    if os.name == "nt":
+        r = capture(["powershell", "-NoProfile", "-c", "(Get-CimInstance Win32_VideoController).Name"])
+        return "nvidia" in r.stdout.lower()
+    for device in Path("/sys/bus/pci/devices").glob("*"):  # absent on a Mac: none
+        with contextlib.suppress(OSError):
+            if (device / "vendor").read_text().strip() == "0x10de" and (device / "class").read_text().startswith("0x03"):
+                return True
+    return False
 
 
 def gpu() -> tuple[str, int]:
@@ -297,11 +350,93 @@ def plan(vram: int) -> tuple[str, str, bool]:
     return "whisper-large-v3-turbo", "cuda", False  # room for both, turbo ~2 GB (nvidia-smi says 7800-8192 for an 8 GB card)
 
 
+def models_folder(key: str, data_dir: Path, fish_dir: Path, sovits_dir: Path) -> Path:
+    if key == "sovits":
+        return sovits_dir / "GPT_SoVITS" / "pretrained_models"
+    if key.startswith("whisper"):
+        return data_dir / "models" / f"faster-{key}"
+    return fish_dir / "checkpoints" / "fish-speech-1.5"
+
+
+def left(key: str, folder: Path) -> int:
+    """Bytes of this model still to download (sizes only: reading the files to check them takes long)."""
+    total = 0
+    for name, (size, _) in MODELS[key]["files"].items():
+        path = folder / name
+        if not path.is_file() or path.stat().st_size != size:
+            part = path.with_name(path.name + ".part")
+            total += max(0, size - (part.stat().st_size if part.is_file() else 0))
+    return total
+
+
+def components(say: Messages, data_dir: Path, only: list[str] | tuple[str, ...] = COMPONENTS, fish_dir: Path | None = None,
+               sovits_dir: Path | None = None) -> list[Check]:
+    """One line per component, from what is on the disk: the end of the installer and ./hearthside.sh check."""
+    from core.settings import Settings
+    try:
+        settings = Settings.model_validate_json((data_dir / "settings.json").read_bytes())
+    except (OSError, ValueError):
+        settings = Settings()
+    try:
+        services = json.loads((data_dir / "launcher.json").read_text(encoding="utf-8"))["services"]
+        service = next((s for s in services if s["name"] == "tts"), None)
+    except (OSError, ValueError, KeyError, TypeError):
+        service = None
+    dirs = [fish_dir or default_fish_dir(), sovits_dir or default_fish_dir("gpt-sovits")]
+
+    def line(name: str, state: str, ok: bool = False, **values) -> Check:
+        what = say("line", name=say(f"c.{name}"), state=say(f"s.{state}", **values))
+        if ok:
+            return Check("ok", what)
+        return Check("error" if name == "core" else "warn", what, INSTALL if name == "core" else f"{INSTALL} --only {name}", LAUNCH)
+
+    def model(name: str, key: str, folder: Path) -> Check:
+        if not (size := left(key, folder)):
+            return line(name, "installed", True)
+        partial = any(folder.rglob("*.part")) if folder.is_dir() else False
+        return line(name, "partial" if partial else "model_missing", size=f"{size / 1e9 + 0.05:.1f}")
+
+    def voice() -> Check:
+        if not has_module("faster_whisper"):
+            return line("voice", "missing")
+        folders = {k: models_folder(k, data_dir, *dirs) for k in WHISPERS}
+        chosen = settings.stt_model
+        key = next((k for k in WHISPERS if chosen in (str(folders[k]), k.removeprefix("whisper-"))), "")
+        if not key:  # one the person set up
+            return line("voice", "installed", True)
+        if chosen != str(folders[key]):  # not set yet: the installer writes it once complete
+            key = next((k for k in WHISPERS if folders[k].is_dir()), key)
+        return model("voice", key, folders[key])
+
+    def tts() -> Check:
+        if tts_unsupported():
+            return line("tts", "unsupported", True)
+        if service and service.get("cwd"):
+            server, folder = SERVERS[settings.tts_engine], Path(service["cwd"])
+            if not Path(service["command"][0]).is_file():
+                return line("tts", "missing")
+            return model("tts", server["model"], models_folder(server["model"], data_dir, folder, folder))
+        if settings.tts.url:
+            return line("tts", "yours", True, url=settings.tts.url)
+        started = (dirs[0] / "checkpoints", models_folder("sovits", data_dir, *dirs))
+        return line("tts", "partial" if any(d.is_dir() and any(d.rglob("*.part")) for d in started) else "missing")
+
+    def modules(name: str, *names: str) -> Check:
+        ok = all(map(has_module, names))
+        return line(name, "installed" if ok else "missing", ok)
+
+    checks = {"core": lambda: modules("core", "fastapi, uvicorn, psutil"), "voice": voice, "tts": tts,
+              "push": lambda: modules("push", "pywebpush"), "embeddings": lambda: modules("embeddings", "fastembed"),
+              "documents": lambda: modules("documents", "pypdfium2", "rapidocr_onnxruntime")}
+    return [checks[c]() for c in COMPONENTS if c in only]
+
+
 class Installer:
     def __init__(self, project: Path, data_dir: Path, fish_dir: Path, components: list[str], check: bool, cpu: bool,
                  yes: bool, http: httpx.Client | None = None, out: Callable[[str], None] = print,
                  ask: Callable[[str], bool] | None = None, sovits_dir: Path | None = None,
-                 whisper: str = "", engine: str = "", pick: Callable[[str, dict, str], str] | None = None):
+                 whisper: str = "", engine: str = "", pick: Callable[[str, dict, str], str] | None = None,
+                 say: Messages | None = None):
         self.project, self.data_dir, self.fish_dir = project, data_dir, fish_dir
         self.sovits_dir = sovits_dir or fish_dir.with_name("gpt-sovits")
         self.components, self.check, self.cpu, self.out = components, check, cpu, out
@@ -311,14 +446,11 @@ class Installer:
         self.pick = pick or (choose if interactive else lambda q, options, default: default)
         self.whisper, self.engine = whisper, engine  # "": asked in system()
         self.stt_device = "cpu"  # system() sets it from the graphics card
-        self.missing: list[str] = []
-        self.unavailable: list[str] = []  # not for this system: reported, never a failure
+        self.say = say or Messages(language(data_dir))
+        self.failed = False
 
     def models_dir(self, key: str) -> Path:
-        if key == "sovits":
-            return self.sovits_dir / "GPT_SoVITS" / "pretrained_models"
-        return self.data_dir / "models" / f"faster-{key}" if key.startswith("whisper") else \
-            self.fish_dir / "checkpoints" / "fish-speech-1.5"
+        return models_folder(key, self.data_dir, self.fish_dir, self.sovits_dir)
 
     def server_dir(self) -> Path:
         return self.sovits_dir if self.engine == "gpt-sovits" else self.fish_dir
@@ -337,83 +469,94 @@ class Installer:
             self.engine = self.pick("Speech server", ENGINES, "fish-speech")
         self.whisper, self.engine = self.whisper or recommended, self.engine or "fish-speech"
 
-    def note(self, ok: bool, what: str) -> bool:
-        self.out(f"  {'ok' if ok else '--'} {what}")
-        if not ok:
-            self.missing.append(what)
+    def note(self, state: str, name: str, **values) -> bool:
+        """One thing looked at: `state` is a key of the texts (s.installed, s.missing...)."""
+        ok = state == "installed"
+        self.show(Check("ok" if ok else "warn", self.say("line", name=name, state=self.say(f"s.{state}", **values))))
         return ok
 
+    def show(self, check: Check) -> None:
+        self.failed |= check.level != "ok"
+        self.say.show(check, self.out)
+
+    def tool(self, name: str, why: str) -> None:
+        """A system tool, and the command installing it here when it is missing: never a failure by itself."""
+        if shutil.which(name):
+            self.say.show(Check("ok", name), self.out)
+        else:
+            self.say.show(tool_missing(self.say, name, why, INSTALL), self.out)
+
+    def room(self, folder: Path, need: int) -> None:
+        """Before a large download. Raises InstallError."""
+        if free_space(folder) < need * 1.05:
+            raise disk_full(self.say, folder, need)
+
     def system(self) -> None:
-        self.out("[1] This computer")
-        self.out(f"  ok Python {sys.version.split()[0]}")
+        self.out(f"[1] {self.say('c.system')}")
+        self.out(f"  {self.say('ok')}  Python {sys.version.split()[0]}")
         if MAC:
-            self.out("  ok Mac: torch from PyPI, on the Apple graphics (mps) when it is available")
+            self.out(f"  {self.say('ok')}  Mac")
             recommended = "whisper-small"  # faster-whisper has no Apple graphics support: the processor's model
         else:
             card, vram = gpu()
-            self.out(f"  ok graphics card: {card} ({vram / 1024:.0f} GB)" if card else "  -- graphics card: none found (use --cpu)")
+            if card:
+                self.out(f"  {self.say('ok')}  {card} ({vram / 1024:.0f} GB)")
+            elif not self.cpu and nvidia_card():
+                self.say.show(Check("warn", self.say("driver_missing"), driver_hint(), INSTALL), self.out)
+                if not self.check and not self.ask(f"  {self.say('driver_ask')}"):
+                    sys.exit(1)
             recommended, self.stt_device, slow = plan(0 if self.cpu else vram)
-            if slow and not self.cpu and "tts" in self.components:
-                self.out(f"     {'no NVIDIA card' if not card else 'under 4 GB'}: the speech server will run on the processor "
-                         "(as with --cpu)")
-                self.cpu = True
+            self.cpu = self.cpu or slow  # no card, or under 4 GB: the speech server goes on the processor too
         self.choices(recommended)
         if "voice" in self.components:
-            self.out(f"  ok speech recognition: faster-{self.whisper} on the "
-                     f"{'graphics card' if self.stt_device == 'cuda' else 'processor'}"
-                     + ("" if self.whisper == recommended else f" (recommended here: faster-{recommended})"))
+            self.out(f"  {self.say('ok')}  {self.say('c.voice')}: faster-{self.whisper} "
+                     f"({'CUDA' if self.stt_device == 'cuda' else 'CPU'})")
         if "tts" in self.components:
-            self.out(f"  ok speech server: {self.engine}")
-        lacking = []
-        tools = [("git", "needed for the speech server"), ("pdftotext", "optional: PDF documents, or the documents component"),
-                 ("pdftoppm", "optional: scanned PDF pages"), ("tesseract", "optional: scanned documents, or the documents component")]
-        if self.engine == "gpt-sovits" and "tts" in self.components:
-            tools[1:1] = [("ffmpeg", "needed by GPT-SoVITS"), ("cmake", "needed to build GPT-SoVITS's packages")]
-        for tool, what in tools:
-            found = shutil.which(tool)
-            self.out(f"  {'ok' if found else '--'} {tool} ({what})")
-            if not found:
-                lacking.append(tool)
-        if lacking:
-            self.out(f"     to install them: {install_hint(lacking)}")
-        need = sum(self._left(k) for k, c in ((self.whisper, "voice"), (SERVERS[self.engine]["model"], "tts"))
+            self.out(f"  {self.say('ok')}  {self.say('c.tts')}: {self.engine}")
+            self.tool("git", "tts")
+            if self.engine == "gpt-sovits":
+                self.tool("ffmpeg", "sovits")
+                self.tool("cmake", "sovits")
+        if "documents" not in self.components:  # that component replaces them
+            self.tool("pdftotext", "pdf")
+            self.tool("tesseract", "ocr")
+        need = sum(left(k, self.models_dir(k)) for k, c in ((self.whisper, "voice"), (SERVERS[self.engine]["model"], "tts"))
                    if c in self.components)
-        free = shutil.disk_usage(self.data_dir if self.data_dir.exists() else self.project).free
-        self.out(f"  {'ok' if free > need * 1.2 else '--'} disk: {free / 1e9:.1f} GB free, about {need / 1e9:.1f} GB to download")
-
-    def _left(self, key: str) -> int:
-        d = self.models_dir(key)
-        return sum(size for name, (size, digest) in MODELS[key]["files"].items()
-                   if not (d / name).is_file() or (d / name).stat().st_size != size)
+        self.out(f"  {self.say('ok')}  " + self.say("disk_ok", free=f"{free_space(self.data_dir) / 1e9:.1f}", need=f"{need / 1e9:.1f}"))
 
     def core(self) -> None:
-        self.out("[2] The app's environment")
+        self.out(f"[2] {self.say('c.core')}")
         extras = [e for e, _ in EXTRAS if e in self.components]
         extras += [e for e, m in EXTRAS if e not in extras and has_module(m)]
         if self.check:
             for e, m in EXTRAS:
                 if e in self.components:
-                    self.note(has_module(m), f"{e} extra ({m})")
+                    self.note("installed" if has_module(m) else "missing", f"{e} ({m})")
             return
         # --inexact: a partial install never removes what an earlier one added
         cmd = ["uv", "sync", "--inexact", *[a for e in extras for a in ("--extra", e)]]
+        if not all(has_module(m) for e, m in EXTRAS if e in extras):
+            self.room(self.project, PACKAGES_ROOM)
         self.out(f"  {' '.join(cmd)}")
         if run(cmd, cwd=self.project).returncode != 0:
-            raise InstallError("uv sync failed (see above)")
+            raise InstallError(self.say("sync_failed"), " ".join(cmd))
 
     def fetch(self, key: str) -> bool:
         m, d = MODELS[key], self.models_dir(key)
         complete = True
+        if not self.check:
+            self.room(d, left(key, d))
         for name, (size, digest) in m["files"].items():
             path = d / name
             if self.check:
+                states = {"ok": "installed", "corrupt": "damaged"}
                 state = file_state(path, size, digest)
-                complete &= self.note(state == "ok", f"{key} model {name}: {state}")
+                complete &= self.note(states.get(state, state), name, size=f"{size / 1e9:.1f}")
                 continue
             if file_state(path, size, digest) == "ok":
                 continue
             if size > 100_000_000 and not self.ask(f"  Download {name} ({size / 1e6:.0f} MB)?"):
-                complete &= self.note(False, f"{key} model {name}: skipped")
+                complete &= self.note("skipped", name)
                 continue
             self.out(f"  downloading {name} ({size / 1e6:.0f} MB)")
             shown = [-1]
@@ -425,47 +568,46 @@ class Installer:
                     self.out(f"    {pct}%")
 
             url = HF.format(repo=m["repo"], revision=m["revision"], name=name)
-            download(self.http, url, path, size, digest, progress)
-        if not self.check and complete:
-            self.out(f"  ok {key} model verified")
+            download(self.http, url, path, size, digest, progress, self.say)
         return complete
 
     def voice(self) -> None:
-        self.out(f"[3] Speech recognition (faster-{self.whisper})")
+        self.out(f"[3] {self.say('c.voice')} (faster-{self.whisper})")
         if self.fetch(self.whisper) and not self.check:
             self.settings({"stt_model": str(self.models_dir(self.whisper)), "stt_device": self.stt_device}, only_if_default=True)
 
     def tts(self) -> None:
         server = SERVERS[self.engine]
-        self.out(f"[4] Speech server ({self.engine} {server['tag']})")
+        self.out(f"[4] {self.say('c.tts')} ({self.engine} {server['tag']})")
         d = self.server_dir()
         python = venv_python(d / ".venv")
         flag = "--sovits-dir" if self.engine == "gpt-sovits" else "--fish-dir"
-        if why := tts_unsupported():
-            self.out(f"  -- not available on this system ({why})")
-            self.unavailable.append(f"tts ({why})")
+        if tts_unsupported():  # said by the summary: not a failure
             return
         if self.check:
-            tag = capture(["git", "-C", str(d), "describe", "--tags", "--exact-match"])
-            self.note(tag.returncode == 0 and tag.stdout.strip() == server["tag"], f"{self.engine} {server['tag']} in {d}")
-            self.note(python.is_file() and self.has_server_modules(python), "its environment (torch)")
+            tag = shutil.which("git") and capture(["git", "-C", str(d), "describe", "--tags", "--exact-match"]).stdout.strip()
+            self.note("installed" if tag == server["tag"] else "missing", f"{self.engine} {server['tag']} ({d})")
+            self.note("installed" if python.is_file() and self.has_server_modules(python) else "missing", "torch")
             self.fetch(server["model"])
             return
+        for tool in ("git", "ffmpeg", "cmake") if self.engine == "gpt-sovits" else ("git",):
+            if not shutil.which(tool):
+                raise InstallError(*tool_missing(self.say, tool, "tts" if tool == "git" else "sovits", INSTALL)[1:])
         if not (d / ".git").is_dir():
             if d.exists() and any(d.iterdir()):
-                raise InstallError(f"{d} exists and is not a {self.engine} copy: move it, or choose another {flag}")
-            if run(["git", "clone", "--depth", "1", "--branch", server["tag"], server["git"], str(d)]).returncode != 0:
-                raise InstallError("git clone failed")
+                raise InstallError(self.say("folder_taken", folder=d, engine=self.engine, flag=flag),
+                                   f'{"move" if os.name == "nt" else "mv"} "{d}" "{d}.old"')
+            self.step(["git", "clone", "--depth", "1", "--branch", server["tag"], server["git"], str(d)])
         tag = capture(["git", "-C", str(d), "describe", "--tags", "--exact-match"]).stdout.strip()
         if tag != server["tag"]:
-            raise InstallError(f"{d} is not at {server['tag']} ({tag or 'unknown version'}): left untouched")
-        if not python.is_file() and run(["uv", "venv", "--python", server["python"], str(d / ".venv")], cwd=d).returncode != 0:
-            raise InstallError("cannot create the speech server's environment")
+            raise InstallError(self.say("wrong_version", folder=d, tag=server["tag"]),
+                               f'git -C "{d}" fetch --depth 1 origin tag {server["tag"]} && git -C "{d}" checkout {server["tag"]}')
+        if not python.is_file():
+            self.step(["uv", "venv", "--python", server["python"], str(d / ".venv")], cwd=d)
         if not self.has_server_modules(python):
             if MAC and self.engine == "fish-speech" and \
                     not any(Path(p, "include", "portaudio.h").is_file() for p in ("/opt/homebrew", "/usr/local")):
-                self.note(False, "speech server: pyaudio needs portaudio first: brew install portaudio")
-                return
+                raise InstallError(self.say("tool_missing", tool="portaudio", why=self.say("why.tts")), "brew install portaudio")
             if MAC:  # PyPI's torch is the one with Apple graphics support; there is no CUDA there.
                 index, what = [], "Mac"
             elif self.cpu:
@@ -473,16 +615,16 @@ class Installer:
             else:
                 index, what = ["--index-url", f"https://download.pytorch.org/whl/{server['cuda']}"], "graphics card"
             if not self.ask(f"  Install torch for the {what} (about {3 if what == 'graphics card' else 1} GB)?"):
-                self.note(False, "speech server environment: skipped")
+                self.note("skipped", "torch")
                 return
+            self.room(d, TORCH_ROOM["graphics card" if what == "graphics card" else "processor"])
             pip = ["uv", "pip", "install", "--python", str(python)]
             if self.engine == "fish-speech":
                 rest = [["-e", str(d)]]
             else:  # the torch line stays in the second install: uv would otherwise swap it for PyPI's build
                 rest = [["-r", str(d / "extra-req.txt"), "--no-deps"], ["-r", str(d / "requirements.txt"), *server["torch"]]]
             for cmd in ([*pip, *server["torch"], *index], *([*pip, *args] for args in rest)):
-                if run(cmd, cwd=d).returncode != 0:
-                    raise InstallError(f"failed: {' '.join(cmd)}")
+                self.step(cmd, cwd=d)
         if not self.fetch(server["model"]):
             return
         port = server["port"]
@@ -497,7 +639,11 @@ class Installer:
         self.service({"name": "tts", "command": command, "cwd": str(d), "health": f"http://127.0.0.1:{port}{server['health']}",
                       "start_timeout": 600, "restart": True, "optional": True})
         self.settings({"tts": {"url": f"http://127.0.0.1:{port}"}, "tts_engine": self.engine}, only_if_default=True)
-        self.out(f"  ok {LAUNCH} starts it")
+
+    def step(self, cmd: list[str], **kw) -> None:
+        """A command that must work: its own output, above, says why it did not."""
+        if run(cmd, **kw).returncode != 0:
+            raise InstallError(self.say("step_failed"), " ".join(f'"{a}"' if " " in a else a for a in cmd))
 
     def has_server_modules(self, python: Path) -> bool:
         return run([str(python), "-c", f"import {SERVERS[self.engine]['modules']}"], capture_output=True,
@@ -526,21 +672,6 @@ class Installer:
             return ["--device", "mps" if mps else "cpu"]
         return ["--device", "cpu"] if self.cpu else ["--half"]
 
-    def push(self) -> None:
-        self.out("[5] Phone notifications")
-        if self.check:
-            self.note(has_module("pywebpush"), "pywebpush")
-
-    def embeddings(self) -> None:
-        self.out("[6] Local embeddings (the model is downloaded on first use)")
-        if self.check:
-            self.note(has_module("fastembed"), "fastembed")
-
-    def documents(self) -> None:
-        self.out("[7] Documents without poppler or tesseract (pypdfium2, RapidOCR)")
-        if self.check:
-            self.note(has_module("pypdfium2") and has_module("rapidocr_onnxruntime"), "pypdfium2, rapidocr_onnxruntime")
-
     # --- what the app reads ---
     def settings(self, patch: dict, only_if_default: bool) -> None:
         from core.settings import Settings, SettingsStore
@@ -568,25 +699,20 @@ class Installer:
 
     def go(self) -> bool:
         self.system()
-        steps = {"core": self.core, "voice": self.voice, "tts": self.tts, "push": self.push, "embeddings": self.embeddings,
-                 "documents": self.documents}
-        for name in COMPONENTS:
-            if name in self.components:
+        steps = {"core": self.core, "voice": self.voice, "tts": self.tts}  # the others are packages: core() adds them
+        for name in steps:
+            if name in self.components or (name == "core" and set(self.components) & {e for e, _ in EXTRAS}):
                 try:
                     steps[name]()
                 except InstallError as e:
                     if name == "core":
                         raise
-                    self.note(False, f"{name}: {e}")  # optional features are isolated: the others go on
-        for what in self.unavailable:
-            self.out(f"Not available on this system: {what}")
-        if self.check:
-            self.out("Complete." if not self.missing else f"{len(self.missing)} thing(s) to install: run without --check.")
-        elif self.missing:
-            self.out(f"Done, except: {', '.join(self.missing)}. Run again to finish.")
-        else:
-            self.out(f"Done. Start it with: {LAUNCH}")
-        return not self.missing
+                    self.show(e.check)  # optional features are isolated: the others go on
+        self.out("")
+        for check in components(self.say, self.data_dir, self.components, self.fish_dir, self.sovits_dir):
+            self.show(check)
+        self.out(f"\n{self.say('next')} {LAUNCH}")
+        return not self.failed
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -610,10 +736,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         ok = installer.go()
     except InstallError as e:
-        print(f"FAIL {e}")
+        installer.say.show(e.check._replace(level="error"))
         return 1
     except KeyboardInterrupt:
-        print("\nStopped. Run again to continue where it stopped.")
+        print(f"\n{installer.say('stopped')} {INSTALL}")
         return 1
     return 0 if ok else 1
 

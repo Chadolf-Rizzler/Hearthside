@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, TypeAdapter, model_validator
 
 from core.atomic import atomic_write, load_json
+from core.paths import PORT
 from content.schemas import Gender, Strict
 from conversation.llm import Role
 
@@ -121,7 +122,9 @@ class Settings(Strict):
     notify_hide_text: bool = False  # notifications say "a reminder", without its text (push.py, the page)
     # The phone: host names of a private-network HTTPS proxy (`tailscale serve`), "name" or "name:port"; read at start.
     remote: list[RemoteHost] = Field([], max_length=5)
-    # Set by the page's first save. Not "the file exists": the installer writes it too (speech models).
+    port: int = Field(PORT, ge=1, le=65535)  # moved to the next free one at start (core/ports.py)
+    # Set by the page's first save (the welcome page's steps leave it for the last one). Not "the file exists": the
+    # installer writes it too (speech models).
     welcomed: bool = False
 
     @model_validator(mode="before")

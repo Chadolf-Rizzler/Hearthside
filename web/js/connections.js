@@ -22,6 +22,7 @@ function toolServerItem(s) {
   name.setAttribute("aria-label", t("tools.name"));
   command.setAttribute("aria-label", `${t("tools.command")}: ${s.name}`);
   env.setAttribute("aria-label", `${t("tools.env")}: ${s.name}`);
+  command.disabled = isolated.disabled = s.made; // a tool the companion wrote always starts in its sandbox
   const state = document.createElement("p");
   state.textContent = t(`tools.state.${s.state}`) + (s.error ? ` (${t(`tools.error.${s.error}`)})` : "");
   const tools = document.createElement("ul");
@@ -61,22 +62,28 @@ function toolServerItem(s) {
 // A tool the companion wrote: its code is shown before the person approves it (text only, never HTML).
 function madeItem(m) {
   const li = document.createElement("li");
-  const fold = (title, text) => {
-    const d = Object.assign(document.createElement("details"), { className: "hs-fold" });
+  const pending = m.status === "pending"; // to approve: everything to read is open
+  const line = (text, className = "") => li.append(Object.assign(document.createElement("p"), { className, textContent: text }));
+  const fold = (title, text, open = false) => {
+    const d = Object.assign(document.createElement("details"), { className: "hs-fold", open });
     d.append(Object.assign(document.createElement("summary"), { textContent: title }),
       Object.assign(document.createElement("pre"), { textContent: text }));
     return d;
   };
   li.append(Object.assign(document.createElement("p"), { textContent: `${m.name} — ${t(`tools.made.state.${m.status}`)} · ${m.fingerprint}` }),
     Object.assign(document.createElement("p"), { className: "hs-hint", textContent: m.description }));
-  if (m.report) li.append(fold(t("tools.made.report"), m.report));
-  for (const file of ["server.py", "test_server.py"]) if (m[file] !== undefined) li.append(fold(file, m[file]));
+  if (pending) {
+    line(t("tools.made.warning"), "hs-hint warning");
+    line(`${t("tools.made.hosts")} ${m.hosts.join(", ") || t("tools.made.no_hosts")}`);
+    for (const file of ["server.py", "test_server.py"]) li.append(fold(file, m[file], true));
+  }
+  if (m.report) li.append(fold(t(pending ? "tools.made.passed" : "tools.made.report"), m.report, pending));
   const button = (label, action) => {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "hs-btn", textContent: label });
     b.addEventListener("click", action);
     li.append(b, " ");
   };
-  if (m.status === "pending") button(t("tools.made.approve"), async () => {
+  if (pending) button(t("tools.made.approve"), async () => {
     if (!confirm(t("tools.made.approve_confirm"))) return;
     const res = await sendJSON("POST", `/api/tools/${m.id}/approve`);
     if (!res.ok) toast(t(`tools.made.error.${res.data.error}`), true);

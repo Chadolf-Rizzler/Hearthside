@@ -26,7 +26,9 @@ setup\install.bat
 hearthside.bat
 ```
 
-The installer offers to install [uv](https://docs.astral.sh/uv/) if it is missing. The launcher opens http://127.0.0.1:4228 in your browser. Then set your model server in Settings › Models. Ctrl-C stops everything.
+The installer offers to install [uv](https://docs.astral.sh/uv/) if it is missing. The launcher opens http://127.0.0.1:4228 in your browser, or the next free port up to 4237 when another program holds that one: the address is shown in the terminal and kept in `data/settings.json`. Ctrl-C stops everything.
+
+On the first visit, a welcome page takes you through five steps, each of which can be skipped: choose the model server (OpenRouter, Ollama, LM Studio or another), test the connection, choose the model, choose the voice, say hello. Reloading the page comes back to the same step. Everything can be changed later in the Settings page.
 
 ## Requirements
 
@@ -82,6 +84,8 @@ The installer does not install these. It checks for them and prints the command 
 - `--only`: install some components. `core` (the app), `voice` (faster-whisper and its model), `tts` (the speech server and its weights), `push` (phone notifications), `embeddings` (fastembed: search by meaning without a server, and reranking), `documents` (pypdfium2 and RapidOCR). Default: all.
 - `--yes`: do not ask before large downloads.
 - `--fish-dir`, `--sovits-dir`: where the speech server goes. Default: `~/.local/share/<server>` on Linux, `~/Library/Application Support/Hearthside/<server>` on macOS, `%LOCALAPPDATA%\Hearthside\<server>` on Windows.
+
+It ends with one line per component, `OK` or `TO DO` with the reason and the command; `./hearthside.sh check` shows the same lines. It checks the free disk space before large downloads.
 
 You can run it again safely: it only does what is missing. Model files are pinned by revision and SHA-256. A cut download resumes on the next run. Running it again with the other speech server replaces the first one in the settings.
 
@@ -151,10 +155,10 @@ These settings can only be changed from this computer, not through the phone pro
 Ask for something no tool can do and the companion can write an MCP server for it (`server.py` and a test, standard library only):
 
 1. A model (considered role, else fast) writes it in `data/tools/<id>/`.
-2. A static check refuses `subprocess`, `eval`, `exec`, `ctypes`, `importlib`, `pickle`, `shutil` and the like.
+2. A static check refuses `subprocess`, `eval`, `exec`, `ctypes`, `importlib`, `pickle`, `shutil`, `getattr`, `globals`, `__dict__` and the like. It is a first filter, not a boundary: the sandbox is.
 3. The test runs in a sandbox: `bwrap` on Linux, else Docker (`python:3.12-slim`). Network is open; only its own folder is visible.
-4. It waits for you. Settings › Tools and agent › Tools the companion wrote shows its code and the test report. Nothing runs before you click "Approve and enable".
-5. Once approved, it runs as an isolated tool server, not in the sandbox, with network access. If its files change after approval, it is disabled and must be written again.
+4. It waits for you. Settings › Tools and agent › Tools the companion wrote shows its full code, the test report and the Internet addresses seen in the code. Nothing runs before you click "Approve and enable".
+5. Once approved, it always runs in the same sandbox: network open, only its own folder visible, read-only. Without a working sandbox it does not start, and its state in Settings says why. If its files change after approval, it is disabled and must be written again.
 
 Without `bwrap` or Docker, or without a model, the companion does not offer this.
 
@@ -162,7 +166,7 @@ Without `bwrap` or Docker, or without a model, the companion does not offer this
 
 Ask in the conversation. Reminders are one-off or repeat daily, weekly, monthly or yearly, in your time zone (Settings › General). Delivery goes to the open page, else a push notification, else Telegram, else a background tab, else it waits for the next connection. An unconfirmed reminder is never lost on restart.
 
-A task is a reminder that acts: at the set time the companion runs it with your tools, outside the conversation. Its tool calls must quote what you said when you created it. 3 failed runs in a row pause it and tell you. Tasks are listed in Settings › Tools and agent › Scheduled tasks.
+A task is a reminder that acts: at the set time the companion runs it with your tools, outside the conversation. It can work in up to 3 steps, each using the results of the ones before, with at most 3 tool calls in all. Every call must quote what you said when you created it; a tool's result never counts as a quote. A task that is not complete after its last step counts as failed. 3 failed runs in a row pause it and tell you. Tasks are listed in Settings › Tools and agent › Scheduled tasks.
 
 ### Telegram, PWA and push
 
@@ -179,6 +183,8 @@ Hearthside only listens on 127.0.0.1. To open it from your phone, put an HTTPS p
 ```sh
 tailscale serve --bg http://127.0.0.1:4228
 ```
+
+Use the port the launcher shows. If it changes, run this command again with the new one.
 
 Then write the proxy's host name (e.g. `mypc.your-tailnet.ts.net`) in Settings › General › Open it on the phone, and restart Hearthside. Host names are read at start. Other names are refused (DNS-rebinding protection). From the phone you cannot change tools, the agent or Telegram.
 
@@ -214,7 +220,7 @@ Changes are picked up live. Settings › Persona edits personas and emotions. Se
 - Push notifications, through the browser maker's push service (Google, Mozilla, Apple), encrypted end to end. With "Hide the text in notifications", the reminder's text is not sent.
 - Whatever an MCP server or an approved made tool does with its network access.
 - Tasks you hand to Hermes, to its URL.
-- Downloads: models from Hugging Face (installer, and fastembed on first use), torch from download.pytorch.org, packages from PyPI, the speech server from GitHub, the Docker image for tests of made tools. `update` runs `git fetch`.
+- Downloads: models from Hugging Face (installer, and fastembed on first use), torch from download.pytorch.org, packages from PyPI, the speech server from GitHub, the Docker image that made tools are tested and run in. `update` runs `git fetch`.
 
 **Network exposure.** The app listens on 127.0.0.1 and ::1 only, never on a public address. It checks the Host and Origin headers against a fixed allowlist, refuses cross-site writes, and refuses changes to tools, Hermes and Telegram unless the request comes from this computer.
 
@@ -222,7 +228,7 @@ Changes are picked up live. Settings › Persona edits personas and emotions. Se
 
 - **Hermes:** the agent's permission requests are granted automatically, without asking you. Connect it only to an agent you trust with your computer.
 - An MCP server's isolation hides your environment variables. It is not a sandbox: the server runs with your user's rights.
-- An approved made tool runs outside the sandbox, with network access. The static check is a filter, not a boundary. Read the code before you approve it.
+- An approved made tool stays in its sandbox, but with network access: it can send out whatever you or the model give it. The static check is a filter, not a boundary. Read the code before you approve it.
 - Tool calls and tasks need a quote of your words. That stops a document or a tool result from triggering a call by itself. It does not stop a model from misreading what you meant.
 
 ## Updating
@@ -247,26 +253,28 @@ If a step fails, it goes back to the previous commit, restores the backup and sa
 
 ## Troubleshooting
 
-Run `./hearthside.sh check` (`hearthside.bat check`) first. It lists each problem with the fix. `./setup/install.sh --check` does the same for the install. Service logs are in `data/logs/<name>.log`.
+Run `./hearthside.sh check` (`hearthside.bat check`) first. It lists each problem with the fix. `./setup/install.sh --check` does the same for the install. Service logs are in `data/logs/<name>.log`. The installer and the launcher speak the language chosen in the page, or your system's before that; `update` speaks English. The messages below are the English ones.
 
 | Problem | Fix |
 |---|---|
-| "Hearthside n'est pas installé" when you start it | Run `./setup/install.sh` first (the message is in French). |
-| `psutil manque` | An old install: run `./setup/install.sh` again. |
-| `port 4228 is already in use` | Another program uses it, or Hearthside is already running: `./hearthside.sh status`, `./hearthside.sh stop`. |
-| `model role fast: … does not answer` | Start your model server, or fix the URL. It must include `/v1`. |
-| `speech server … does not answer` / `tts: not ready after 600 s` | See `data/logs/tts.log`. The first start is slow. |
-| `download cut … run the installer again to resume` | Run it again: it resumes. |
-| `does not match its checksum` | The file was deleted. Run again. |
-| macOS: `pyaudio needs portaudio first` | `brew install portaudio`, then run the installer again. |
-| `tts: not available on this system` | Intel Mac or Windows on ARM: no speech server. The rest works. |
+| `Hearthside is not installed yet` | Run `./setup/install.sh` first. |
+| `This install is out of date: a package is missing` | Run `./setup/install.sh` again. |
+| `Hearthside is already running` | Open the address shown, or `./hearthside.sh stop`. |
+| `Ports 4228 to 4237 are all in use` | Close one of the programs that hold them: the command shown lists them. |
+| `Not enough disk space` | Free the space it names, then run the installer again. |
+| `The model server (fast) does not answer` | Start your model server, or fix the URL. It must include `/v1`. |
+| `The speech server does not answer` / `tts is still not ready after 600 seconds` | See `data/logs/tts.log`. The first start is slow. |
+| `The download of … was cut` | Run it again: it resumes. |
+| `… arrived damaged and was deleted` | Run the installer again. |
+| macOS: `portaudio is missing` | `brew install portaudio`, then run the installer again. |
+| `Speech server: not available for this kind of computer` | Intel Mac or Windows on ARM: no speech server. The rest works. |
 | No microphone button | The `voice` component is missing: `./setup/install.sh --only voice`. |
 | The companion writes but does not speak | The voice has no reference clip. Add one in Settings › Voice. |
 | Notifications cannot be turned on from the phone | Push needs HTTPS: see [Phone access](#phone-access-with-tailscale-serve). |
 | The phone gets an "Invalid host header" error | Add the proxy's host name in Settings › General and restart. |
 | Telegram: "another program is reading this bot's messages, or a webhook is set on it" | Stop the other program, or delete the webhook. |
 | Telegram: "an allowed account has not started the bot" | Send `/start` to the bot from that account. |
-| `customization: N errors` | Open the Customization problems page: it names the file and the field. |
+| `Customization: N errors` | Open the Customization problems page: it names the file and the field. |
 | `update`: `local changes to tracked files` | `git stash`, update, then `git stash pop`. |
 | `update`: `cannot be updated by a fast-forward` | Your copy has its own commits. Rebase or reset it by hand. |
 | `update` fails on Windows during `uv sync` | Known limit: uv cannot replace a package the update itself has loaded. It rolls back. Copy `data/` and `user-content/` somewhere safe, then run `git pull --ff-only` and `setup\install.bat`. |
@@ -278,10 +286,10 @@ Run `./hearthside.sh check` (`hearthside.bat check`) first. It lists each proble
 uv run --no-sync python -m unittest discover tests
 ```
 
-The tests use `unittest` from the standard library. pytest is not a dependency.
+The tests use `unittest` from the standard library. pytest is not a dependency. A test whose optional package is missing is skipped. The scanned-page tests need Pillow, in the `test` dependency group: `uv sync --inexact --group test` (`--inexact` keeps the components you installed).
 
 ## License
 
-No license file yet. Until one is added, the default copyright rules apply: nobody may reuse or redistribute this code.
+[MIT](LICENSE).
 
-Bundled third-party files keep their own licenses. The Live2D Cubism Core in `web/vendor/live2d/` is redistributed under Live2D's license.
+It covers Hearthside's own code only. The third-party files in `web/vendor/` keep their own licenses. The Live2D Cubism Core (`web/vendor/live2d/live2dcubismcore-*.min.js`) is proprietary: it falls under the [Live2D Proprietary Software License](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html), not MIT. Read it before you redistribute Hearthside or use it commercially.

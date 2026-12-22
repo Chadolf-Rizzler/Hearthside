@@ -83,7 +83,7 @@ async function showStatus() {
     const [s, v] = await Promise.all([getJSON("/api/settings"), getJSON("/api/voice")]);
     const fast = s.roles.fast;
     problem("model", fast.url && fast.model ? null : t("chat.error.not_configured"), "/settings#modeles");
-    const voice = !v.configured ? "tts_not_configured" : !v.voice ? "no_voice" : null;
+    const voice = !prefs.speak ? null : !v.configured ? "tts_not_configured" : !v.voice ? "no_voice" : null;
     problem("voice", voice && t(`voice.error.${voice}`), "/settings#voix");
   } catch { /* the server went away between the two calls: the next load says so */ }
 }

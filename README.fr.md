@@ -26,7 +26,9 @@ setup\install.bat
 hearthside.bat
 ```
 
-L'installateur propose d'installer [uv](https://docs.astral.sh/uv/) s'il manque. Le lanceur ouvre http://127.0.0.1:4228 dans votre navigateur. Réglez ensuite votre serveur de modèles dans Réglages › Modèles. Ctrl-C arrête tout.
+L'installateur propose d'installer [uv](https://docs.astral.sh/uv/) s'il manque. Le lanceur ouvre http://127.0.0.1:4228 dans votre navigateur, ou le port libre suivant jusqu'à 4237 quand un autre programme occupe celui-là : l'adresse est affichée dans le terminal et gardée dans `data/settings.json`. Ctrl-C arrête tout.
+
+À la première visite, une page d'accueil vous guide en cinq étapes, qu'on peut toutes passer : choisir le serveur de modèles (OpenRouter, Ollama, LM Studio ou un autre), tester la connexion, choisir le modèle, choisir la voix, dire bonjour. Recharger la page revient à la même étape. Tout peut être changé plus tard dans la page des réglages.
 
 ## Prérequis
 
@@ -82,6 +84,8 @@ L'installateur ne les installe pas. Il vérifie leur présence et donne la comma
 - `--only` : installe certains composants. `core` (l'application), `voice` (faster-whisper et son modèle), `tts` (le serveur de voix et ses poids), `push` (notifications sur le téléphone), `embeddings` (fastembed : recherche par le sens sans serveur, et reclassement), `documents` (pypdfium2 et RapidOCR). Par défaut : tous.
 - `--yes` : ne demande pas avant les gros téléchargements.
 - `--fish-dir`, `--sovits-dir` : où va le serveur de voix. Par défaut : `~/.local/share/<serveur>` sous Linux, `~/Library/Application Support/Hearthside/<serveur>` sous macOS, `%LOCALAPPDATA%\Hearthside\<serveur>` sous Windows.
+
+Il finit par une ligne par composant, `OK` ou `À FAIRE` avec la raison et la commande ; `./hearthside.sh check` affiche les mêmes lignes. Il vérifie la place libre sur le disque avant les gros téléchargements.
 
 On peut le relancer sans risque : il ne fait que ce qui manque. Les fichiers de modèles sont fixés par révision et SHA-256. Un téléchargement coupé reprend au lancement suivant. Le relancer avec l'autre serveur de voix remplace le premier dans les réglages.
 
@@ -151,10 +155,10 @@ Ces réglages ne se changent que depuis cet ordinateur, pas à travers le proxy 
 Demandez quelque chose qu'aucun outil ne sait faire, et le compagnon peut écrire un serveur MCP pour ça (`server.py` et un test, bibliothèque standard seulement) :
 
 1. Un modèle (rôle réfléchi, sinon rapide) l'écrit dans `data/tools/<id>/`.
-2. Une vérification statique refuse `subprocess`, `eval`, `exec`, `ctypes`, `importlib`, `pickle`, `shutil` et leurs semblables.
+2. Une vérification statique refuse `subprocess`, `eval`, `exec`, `ctypes`, `importlib`, `pickle`, `shutil`, `getattr`, `globals`, `__dict__` et leurs semblables. C'est un premier filtre, pas une barrière : la barrière est le bac à sable.
 3. Le test tourne dans un bac à sable : `bwrap` sous Linux, sinon Docker (`python:3.12-slim`). Le réseau est ouvert ; seul son propre dossier est visible.
-4. Il attend votre accord. Réglages › Outils et agent › Outils écrits par le compagnon montre son code et le rapport du test. Rien ne tourne avant que vous cliquiez sur « Approuver et activer ».
-5. Une fois approuvé, il tourne comme un serveur d'outils isolé, hors du bac à sable, avec accès au réseau. Si ses fichiers changent après l'approbation, il est désactivé et doit être réécrit.
+4. Il attend votre accord. Réglages › Outils et agent › Outils écrits par le compagnon montre son code complet, le rapport du test et les adresses Internet vues dans le code. Rien ne tourne avant que vous cliquiez sur « Approuver et activer ».
+5. Une fois approuvé, il tourne toujours dans le même bac à sable : réseau ouvert, seul son propre dossier visible, en lecture seule. Sans bac à sable utilisable il ne démarre pas, et son état dans les réglages dit pourquoi. Si ses fichiers changent après l'approbation, il est désactivé et doit être réécrit.
 
 Sans `bwrap` ni Docker, ou sans modèle, le compagnon ne le propose pas.
 
@@ -162,7 +166,7 @@ Sans `bwrap` ni Docker, ou sans modèle, le compagnon ne le propose pas.
 
 Demandez-les dans la conversation. Un rappel est ponctuel ou se répète chaque jour, semaine, mois ou année, dans votre fuseau horaire (Réglages › Général). Il est livré à la page ouverte, sinon par notification push, sinon par Telegram, sinon à un onglet en arrière-plan, sinon il attend la prochaine connexion. Un rappel non confirmé n'est jamais perdu au redémarrage.
 
-Une tâche est un rappel qui agit : à l'heure prévue, le compagnon l'exécute avec vos outils, hors de la conversation. Ses appels d'outils doivent citer ce que vous avez dit en la créant. 3 échecs de suite la mettent en pause et vous préviennent. Les tâches sont listées dans Réglages › Outils et agent › Tâches programmées.
+Une tâche est un rappel qui agit : à l'heure prévue, le compagnon l'exécute avec vos outils, hors de la conversation. Elle peut travailler en 3 étapes au plus, chacune utilisant les résultats des précédentes, avec 3 appels d'outils au plus en tout. Chaque appel doit citer ce que vous avez dit en la créant ; le résultat d'un outil ne sert jamais de citation. Une tâche incomplète après sa dernière étape compte comme un échec. 3 échecs de suite la mettent en pause et vous préviennent. Les tâches sont listées dans Réglages › Outils et agent › Tâches programmées.
 
 ### Telegram, PWA et push
 
@@ -179,6 +183,8 @@ Hearthside n'écoute que sur 127.0.0.1. Pour l'ouvrir depuis le téléphone, pla
 ```sh
 tailscale serve --bg http://127.0.0.1:4228
 ```
+
+Utilisez le port affiché par le lanceur. S'il change, relancez cette commande avec le nouveau.
 
 Écrivez ensuite le nom d'hôte du proxy (par exemple `monpc.votre-tailnet.ts.net`) dans Réglages › Général › L'ouvrir sur le téléphone, puis redémarrez Hearthside. Les noms sont lus au démarrage. Les autres noms sont refusés (protection contre le DNS rebinding). Depuis le téléphone, on ne peut pas modifier les outils, l'agent ni Telegram.
 
@@ -214,7 +220,7 @@ Les changements sont pris en compte à chaud. Réglages › Persona modifie les 
 - Les notifications push, par le service push de l'éditeur du navigateur (Google, Mozilla, Apple), chiffrées de bout en bout. Avec « Masquer le texte des notifications », le texte du rappel n'est pas envoyé.
 - Ce qu'un serveur MCP ou un outil écrit et approuvé fait avec son accès au réseau.
 - Les tâches confiées à Hermes, vers son adresse.
-- Les téléchargements : modèles depuis Hugging Face (installateur, et fastembed au premier usage), torch depuis download.pytorch.org, paquets depuis PyPI, le serveur de voix depuis GitHub, l'image Docker pour tester les outils écrits. `update` lance `git fetch`.
+- Les téléchargements : modèles depuis Hugging Face (installateur, et fastembed au premier usage), torch depuis download.pytorch.org, paquets depuis PyPI, le serveur de voix depuis GitHub, l'image Docker où les outils écrits sont testés et tournent. `update` lance `git fetch`.
 
 **Exposition au réseau.** L'application n'écoute que sur 127.0.0.1 et ::1, jamais sur une adresse publique. Elle vérifie les en-têtes Host et Origin avec une liste fixe, refuse les écritures venues d'un autre site, et refuse les changements d'outils, de Hermes et de Telegram sauf depuis cet ordinateur.
 
@@ -222,7 +228,7 @@ Les changements sont pris en compte à chaud. Réglages › Persona modifie les 
 
 - **Hermes :** les demandes de permission de l'agent sont accordées automatiquement, sans vous demander. Ne le branchez qu'à un agent auquel vous confiez votre ordinateur.
 - L'isolation d'un serveur MCP cache vos variables d'environnement. Ce n'est pas un bac à sable : le serveur tourne avec les droits de votre utilisateur.
-- Un outil écrit et approuvé tourne hors du bac à sable, avec accès au réseau. La vérification statique est un filtre, pas une barrière. Lisez le code avant de l'approuver.
+- Un outil écrit et approuvé reste dans son bac à sable, mais avec accès au réseau : il peut envoyer dehors ce que vous ou le modèle lui donnez. La vérification statique est un filtre, pas une barrière. Lisez le code avant de l'approuver.
 - Les appels d'outils et les tâches exigent une citation de vos mots. Cela empêche un document ou un résultat d'outil de déclencher un appel tout seul. Cela n'empêche pas un modèle de mal comprendre ce que vous vouliez.
 
 ## Mise à jour
@@ -247,26 +253,28 @@ Si une étape échoue, elle revient au commit précédent, restaure la sauvegard
 
 ## Dépannage
 
-Lancez d'abord `./hearthside.sh check` (`hearthside.bat check`). Il liste chaque problème avec sa solution. `./setup/install.sh --check` fait de même pour l'installation. Les journaux des services sont dans `data/logs/<nom>.log`. Les messages de ces commandes sont en anglais : ils sont cités tels quels ci-dessous.
+Lancez d'abord `./hearthside.sh check` (`hearthside.bat check`). Il liste chaque problème avec sa solution. `./setup/install.sh --check` fait de même pour l'installation. Les journaux des services sont dans `data/logs/<nom>.log`. L'installateur et le lanceur parlent la langue choisie dans la page, ou celle du système avant ce choix ; `update` parle anglais.
 
 | Problème | Solution |
 |---|---|
-| « Hearthside n'est pas installé » au lancement | Lancez d'abord `./setup/install.sh`. |
-| `psutil manque` | Une ancienne installation : relancez `./setup/install.sh`. |
-| `port 4228 is already in use` | Un autre programme l'utilise, ou Hearthside tourne déjà : `./hearthside.sh status`, `./hearthside.sh stop`. |
-| `model role fast: … does not answer` | Démarrez votre serveur de modèles, ou corrigez l'URL. Elle doit contenir `/v1`. |
-| `speech server … does not answer` / `tts: not ready after 600 s` | Voir `data/logs/tts.log`. Le premier démarrage est lent. |
-| `download cut … run the installer again to resume` | Relancez-le : il reprend. |
-| `does not match its checksum` | Le fichier a été supprimé. Relancez. |
-| macOS : `pyaudio needs portaudio first` | `brew install portaudio`, puis relancez l'installateur. |
-| `tts: not available on this system` | Mac Intel ou Windows ARM : pas de serveur de voix. Le reste marche. |
+| « Hearthside n'est pas encore installé » | Lancez d'abord `./setup/install.sh`. |
+| « Cette installation n'est plus à jour : un paquet manque » | Relancez `./setup/install.sh`. |
+| « Hearthside tourne déjà » | Ouvrez l'adresse affichée, ou `./hearthside.sh stop`. |
+| « Les ports 4228 à 4237 sont tous occupés » | Fermez un des programmes qui les utilisent : la commande affichée les liste. |
+| « Pas assez de place sur le disque » | Libérez la place indiquée, puis relancez l'installateur. |
+| « Le serveur de modèles (fast) ne répond pas » | Démarrez votre serveur de modèles, ou corrigez l'URL. Elle doit contenir `/v1`. |
+| « Le serveur de voix ne répond pas » / « tts n'est toujours pas prêt après 600 secondes » | Voir `data/logs/tts.log`. Le premier démarrage est lent. |
+| « Le téléchargement de … a été coupé » | Relancez-le : il reprend. |
+| « … est arrivé abîmé et a été supprimé » | Relancez l'installateur. |
+| macOS : « portaudio est absent » | `brew install portaudio`, puis relancez l'installateur. |
+| « Serveur de voix : non disponible pour ce type d'ordinateur » | Mac Intel ou Windows ARM : pas de serveur de voix. Le reste marche. |
 | Pas de bouton micro | Le composant `voice` manque : `./setup/install.sh --only voice`. |
 | Le compagnon écrit mais ne parle pas | La voix n'a pas d'extrait de référence. Ajoutez-en un dans Réglages › Voix. |
 | Impossible d'activer les notifications sur le téléphone | Le push demande HTTPS : voir [Accès depuis le téléphone](#accès-depuis-le-téléphone-avec-tailscale-serve). |
 | Le téléphone reçoit « Invalid host header » | Ajoutez le nom d'hôte du proxy dans Réglages › Général et redémarrez. |
 | Telegram : « un autre programme lit les messages de ce bot, ou un webhook est réglé dessus » | Arrêtez l'autre programme, ou supprimez le webhook. |
 | Telegram : « un compte autorisé n'a pas démarré le bot » | Envoyez `/start` au bot depuis ce compte. |
-| `customization: N errors` | Ouvrez la page des problèmes de personnalisation : elle nomme le fichier et le champ. |
+| « Personnalisation : N erreurs » | Ouvrez la page des problèmes de personnalisation : elle nomme le fichier et le champ. |
 | `update` : `local changes to tracked files` | `git stash`, mettez à jour, puis `git stash pop`. |
 | `update` : `cannot be updated by a fast-forward` | Votre copie a ses propres commits. Rebasez ou réinitialisez-la à la main. |
 | `update` échoue sous Windows pendant `uv sync` | Limite connue : uv ne peut pas remplacer un paquet que la mise à jour a elle-même chargé. Elle revient en arrière. Copiez `data/` et `user-content/` en lieu sûr, puis lancez `git pull --ff-only` et `setup\install.bat`. |
@@ -278,10 +286,10 @@ Lancez d'abord `./hearthside.sh check` (`hearthside.bat check`). Il liste chaque
 uv run --no-sync python -m unittest discover tests
 ```
 
-Les tests utilisent `unittest`, de la bibliothèque standard. pytest n'est pas une dépendance.
+Les tests utilisent `unittest`, de la bibliothèque standard. pytest n'est pas une dépendance. Un test dont le paquet optionnel manque est sauté. Les tests des pages scannées demandent Pillow, dans le groupe de dépendances `test` : `uv sync --inexact --group test` (`--inexact` garde les composants installés).
 
 ## Licence
 
-Pas encore de fichier de licence. Tant qu'il n'y en a pas, le droit d'auteur par défaut s'applique : personne ne peut réutiliser ni redistribuer ce code.
+[MIT](LICENSE).
 
-Les fichiers tiers fournis gardent leur propre licence. Le Cubism Core de Live2D, dans `web/vendor/live2d/`, est redistribué selon la licence de Live2D.
+Elle ne couvre que le code propre à Hearthside. Les fichiers tiers de `web/vendor/` gardent leur propre licence. Le Cubism Core de Live2D (`web/vendor/live2d/live2dcubismcore-*.min.js`) est propriétaire : il relève de la [licence propriétaire de Live2D](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html), pas de MIT. Lisez-la avant de redistribuer Hearthside ou d'en faire un usage commercial.

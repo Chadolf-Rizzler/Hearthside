@@ -10,8 +10,10 @@ Docker: network open, only its own folder) -> fingerprint (SHA-256 of the three 
 "disabled" before it starts again, and must be written anew; a failed check or test is "refused".
 Index in data/tools/made.json.
 
-The static check is a first filter, not a boundary: the sandbox and the person's approval are. Once
-approved, the server runs as an isolated tool server (tools.py), not in the sandbox.
+The static check is a first filter, not a boundary (code can always be written around it): the sandbox and
+the person's approval are. Once approved, the server runs in the same sandbox as its test, for as long as it
+runs: network open, only its own folder, and that read-only (it cannot rewrite its code, nor keep files).
+Without a sandbox program it does not start (tools.py shows why), never outside one.
 Without a sandbox program or a model, the tool is not offered: the rest works as before."""
 
 import ast
@@ -19,12 +21,15 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import secrets
 import shutil
 import sys
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
@@ -49,9 +54,15 @@ DOCKER_IMAGE = "python:3.12-slim"
 # Ways out of the sandbox or into arbitrary execution. Network is allowed: a tool must reach its API.
 FORBIDDEN_IMPORTS = frozenset({"cffi", "ctypes", "importlib", "marshal", "multiprocessing", "pickle", "pty",
                                "shelve", "shutil", "subprocess"})
-FORBIDDEN_CALLS = frozenset({"eval", "exec", "compile", "__import__", "breakpoint"})
+FORBIDDEN_NAMES = frozenset({"eval", "exec", "compile", "__import__", "breakpoint", "getattr", "setattr", "globals",
+                             "vars", "__builtins__"})  # under any use: `run = eval` is a call later
+FORBIDDEN_ATTRIBUTES = frozenset({"__builtins__", "__dict__", "__getattribute__", "__globals__", "__self__",
+                                  "__subclasses__"})
 FORBIDDEN_OS = frozenset({"execl", "execle", "execlp", "execv", "execve", "execvp", "fork", "forkpty", "kill",
                           "killpg", "popen", "spawnl", "spawnv", "spawnve", "system"})
+PLAIN = ("os", "sys")  # only written as os.name: never renamed, passed on, or reached through another module
+FILE_NAME = re.compile(r"\.(css|csv|db|html|ini|json|log|md|py|toml|txt|xml|ya?ml)$")
+HOST = re.compile(r"([a-z0-9-]+\.)+[a-z]{2,}", re.I)
 
 CREATE = {"name": "create", "description": "Write a new tool the person asked for, when none of the listed tools "
           "can do it. It is checked and tested, then waits for the person's approval before it can be used.",
@@ -61,7 +72,8 @@ CREATE = {"name": "create", "description": "Write a new tool the person asked fo
 
 WRITE = """You write a small tool server in Python for a person's companion. Standard library only \
 (urllib, json, datetime, math, re...); network is allowed, subprocess, eval, exec, ctypes, importlib, \
-pickle and shutil are refused. The engine gives you mcp_runtime.py:
+pickle, shutil, getattr, setattr, globals, vars, __dict__ and sys.modules are refused. It runs in a sandbox \
+where its folder is read-only: it cannot keep files. The engine gives you mcp_runtime.py:
 
 from mcp_runtime import tool, serve
 
@@ -130,19 +142,29 @@ def static_check(server: str, test: str) -> list[str]:
         except SyntaxError as e:
             problems.append(f"{label}: syntax error line {e.lineno} ({e.msg})")
             continue
-        modules = set()
+        modules, refused = set(), set()
+        dotted = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 modules |= {a.name.split(".")[0] for a in node.names}
+                refused |= {f"{a.name} under another name" for a in node.names if a.name in PLAIN and a.asname}
             elif isinstance(node, ast.ImportFrom) and node.module:
                 modules.add(node.module.split(".")[0])
-            elif isinstance(node, ast.Call):
-                f = node.func
-                if isinstance(f, ast.Name) and f.id in FORBIDDEN_CALLS:
-                    problems.append(f"{label}: {f.id}() is refused")
-                elif (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "os"
-                      and f.attr in FORBIDDEN_OS):
-                    problems.append(f"{label}: os.{f.attr}() is refused")
+                names = {a.name for a in node.names}
+                bad = {"os": FORBIDDEN_OS | {"*"}, "sys": {"modules", "*"}}.get(node.module, set())
+                refused |= {f"from {node.module} import {n}" for n in names & {*bad, *PLAIN}}
+            elif isinstance(node, ast.Name):
+                if node.id in FORBIDDEN_NAMES:
+                    refused.add(node.id)
+                elif node.id in PLAIN and id(node) not in dotted:
+                    refused.add(f"{node.id} used other than as {node.id}.name")
+            elif isinstance(node, ast.Attribute):
+                owner = node.value.id if isinstance(node.value, ast.Name) else ""
+                if node.attr in FORBIDDEN_ATTRIBUTES or node.attr in PLAIN:
+                    refused.add(f".{node.attr}")
+                elif (owner == "os" and node.attr in FORBIDDEN_OS) or (owner, node.attr) == ("sys", "modules"):
+                    refused.add(f"{owner}.{node.attr}")
+        problems += [f"{label}: {r} is refused" for r in sorted(refused)]
         problems += [f"{label}: module {m} is refused" for m in sorted(modules & FORBIDDEN_IMPORTS)]
         if label == "server.py":
             server_modules = modules
@@ -151,10 +173,35 @@ def static_check(server: str, test: str) -> list[str]:
     return problems
 
 
-def bwrap_argv(folder: Path) -> list[str]:
-    """Network open, only the tool's folder writable, /usr and the Python read-only."""
+def hosts(*sources: str) -> list[str]:
+    """The network names written in the code, for the person who approves it. A help to read it, not a limit:
+    a name built while it runs is not seen."""
+    found = set()
+    for source in sources:
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                continue
+            for url in re.findall(r"(?:https?|wss?|ftp)://[^\s\"'<>\\]+", node.value):
+                try:
+                    found.add(urlsplit(url).hostname or "")
+                except ValueError:  # not an address after all
+                    continue
+            if HOST.fullmatch(node.value) and not FILE_NAME.search(node.value):  # HTTPSConnection("api.example.com")
+                found.add(node.value.lower())
+    return sorted(found - {""})
+
+
+def bwrap_argv(folder: Path, server: bool = False) -> list[str]:
+    """Network open, only the tool's folder visible, /usr and the Python read-only. The test may write in the
+    folder; the approved server may not, and gets the few variables tools.py starts it with (its own
+    secrets among them: not written here, a command line is public)."""
     argv = ["bwrap", "--die-with-parent", "--new-session", "--unshare-all", "--share-net", "--cap-drop", "ALL",
-            "--clearenv", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind", "/usr", "/usr",
+            *([] if server else ["--clearenv"]), "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+            "--ro-bind", "/usr", "/usr",
             "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64"]
     for f in ("ld.so.cache", "resolv.conf", "hosts", "nsswitch.conf", "services", "protocols", "ssl",
               "ca-certificates", "pki"):  # DNS and certificate authorities: a network tool needs them
@@ -162,25 +209,48 @@ def bwrap_argv(folder: Path) -> list[str]:
     exe = Path(sys.executable).resolve()  # the base Python, not the venv: a made tool uses the standard library only
     if not exe.is_relative_to("/usr"):  # installed elsewhere (uv)
         argv += ["--ro-bind", str(exe.parents[1]), str(exe.parents[1])]
-    return [*argv, "--bind", str(folder), str(folder), "--chdir", str(folder), "--setenv", "PATH", "/usr/bin:/bin",
-            "--setenv", "HOME", str(folder), "--setenv", "PYTHONNOUSERSITE", "1",
-            "--setenv", "PYTHONIOENCODING", "utf-8", str(exe), "test_server.py"]
+    home = "/tmp" if server else str(folder)
+    return [*argv, "--ro-bind" if server else "--bind", str(folder), str(folder), "--chdir", str(folder),
+            "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "HOME", home, "--setenv", "TMPDIR", "/tmp",
+            "--setenv", "PYTHONNOUSERSITE", "1", "--setenv", "PYTHONIOENCODING", "utf-8",
+            str(exe), "server.py" if server else "test_server.py"]
 
 
-def docker_argv(folder: Path) -> list[str]:
-    """Same promise on Windows and Macs: only the tool's folder mounted, network open."""
-    return ["docker", "run", "--rm", "--network", "bridge", "--cap-drop", "ALL",
-            "--security-opt", "no-new-privileges", "--memory", "512m", "-v", f"{folder}:/tool", "-w", "/tool",
-            "-e", "PYTHONIOENCODING=utf-8", DOCKER_IMAGE,
-            "timeout", str(int(TEST_TIMEOUT)), "python", "test_server.py"]  # the container outlives a killed client
+def docker_argv(folder: Path, name: str = "", env: tuple[str, ...] = ()) -> list[str]:
+    """Same promise on Windows and Macs: only the tool's folder mounted, network open. `name`: the approved
+    server, in a container of that name, its folder read-only; `env`: the variables (names) it is given."""
+    run = ["--name", name, "-i"] if name else []
+    what = ["python", "server.py"] if name else ["timeout", str(int(TEST_TIMEOUT)), "python", "test_server.py"]
+    return ["docker", "run", "--rm", *run, "--network", "bridge", "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges", "--memory", "512m",
+            "-v", f"{folder}:/tool{':ro' if name else ''}", "-w", "/tool", "-e", "PYTHONIOENCODING=utf-8",
+            "-e", "PYTHONDONTWRITEBYTECODE=1",  # the container's root would own that folder
+            *(a for k in env for a in ("-e", k)), DOCKER_IMAGE, *what]  # timeout: the container outlives a killed client
+
+
+def sandbox_program() -> str:
+    """What makes the sandbox here: bwrap, else docker, else ""."""
+    if sys.platform.startswith("linux") and shutil.which("bwrap"):
+        return "bwrap"
+    return "docker" if shutil.which("docker") else ""
 
 
 def sandbox(folder: Path) -> tuple[list[str], float] | None:
-    if sys.platform.startswith("linux") and shutil.which("bwrap"):
-        return bwrap_argv(folder), TEST_TIMEOUT
-    if shutil.which("docker"):
-        return docker_argv(folder), DOCKER_TIMEOUT
+    """The test's command and how long it may take; None without a sandbox."""
+    match sandbox_program():
+        case "bwrap":
+            return bwrap_argv(folder), TEST_TIMEOUT
+        case "docker":
+            return docker_argv(folder), DOCKER_TIMEOUT
     return None
+
+
+@dataclass(frozen=True)
+class Launch:
+    """How an approved server starts."""
+    command: list[str]
+    isolated: bool  # False: the docker client needs its own environment; the container only gets the named variables
+    stop: list[str]  # run once the program is stopped: a container outlives its client
 
 
 def _now() -> str:
@@ -264,6 +334,8 @@ class Maker:
         atomic_write(folder / "server.py", draft.server)
         atomic_write(folder / "test_server.py", draft.test)
         atomic_write(folder / "mcp_runtime.py", RUNTIME.read_bytes())
+        for name in FILES:  # written 0600: a container's root without capabilities could not read them (Docker on Linux)
+            (folder / name).chmod(0o644)
         entry = Made(id=sid, name=" ".join(draft.name.split())[:100], description=" ".join(draft.description.split())[:300],
                      request=quote[:2000], status="refused", fingerprint=fingerprint(folder), at=_now())
         if problems := static_check(draft.server, draft.test):
@@ -272,6 +344,13 @@ class Maker:
             passed, entry.report = await self.test(folder)
             if passed:
                 entry.status = "pending"
+            try:
+                for left in folder.iterdir():  # a module the test wrote there would run unseen by the person
+                    if left.name not in FILES:
+                        shutil.rmtree(left) if left.is_dir() and not left.is_symlink() else left.unlink()
+            except OSError as e:
+                entry.status = "refused"
+                entry.report = f"its test left files that cannot be removed ({e.strerror})\n{entry.report}"[:MAX_REPORT]
         self.made.append(entry)
         self._save()
         if entry.status == "refused":
@@ -304,6 +383,9 @@ class Maker:
             shutil.rmtree(self.home / entry.id, ignore_errors=True)
 
     # the engine, before a server starts
+    def made_here(self, sid: str) -> bool:
+        return self._find(sid) is not None
+
     def verified(self, sid: str) -> bool:
         """May this server start? Yes for the person's own; for a made one, only active and unchanged."""
         entry = self._find(sid)
@@ -314,6 +396,17 @@ class Maker:
             entry.status = "disabled"
             self._save()
         return entry.status == "active"
+
+    def launch(self, server: ToolServer) -> Launch | None:
+        """The sandbox a made server starts in, whatever command its settings hold; None: no sandbox here."""
+        folder = self.home / server.id
+        match sandbox_program():
+            case "bwrap":
+                return Launch(bwrap_argv(folder, server=True), True, [])
+            case "docker":
+                name = f"hearthside-{server.id}-{secrets.token_hex(4)}"
+                return Launch(docker_argv(folder, name, tuple(server.env)), False, ["docker", "rm", "-f", name])
+        return None
 
     def enforce(self) -> set[str]:
         """The made servers that may not start (changed, refused, not approved)."""
@@ -329,5 +422,6 @@ class Maker:
                         item[name] = (self.home / m.id / name).read_text(encoding="utf-8", errors="replace")[:MAX_CODE]
                     except OSError:
                         item[name] = ""
+                item["hosts"] = hosts(item["server.py"], item["test_server.py"])
             out.append(item)
         return out

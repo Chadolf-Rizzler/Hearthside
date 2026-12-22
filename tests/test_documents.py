@@ -2,6 +2,7 @@
 installed, passages cut at headings, filters, a missing tool reported per file, an old index read
 again, reranking optional, and a document's "instructions" quoted as data, never logged."""
 
+import importlib.util
 import json
 import logging
 import shutil
@@ -161,6 +162,8 @@ class Scanned(unittest.TestCase):
                                    ("rapidocr", d.RAPIDOCR)) if ok]
         if not engines:
             self.skipTest("no OCR engine installed")
+        if importlib.util.find_spec("PIL") is None:
+            self.skipTest("Pillow not installed")
         with tempfile.TemporaryDirectory() as tmp:
             path = scanned_pdf(Path(tmp) / "scan.pdf", "HELLO SCANNED WORLD")
             for engine in engines:

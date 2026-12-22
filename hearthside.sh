@@ -10,7 +10,8 @@ case "$1" in
   *) echo "usage: ./hearthside.sh [check|stop|status|update [--check] [--yes]]" >&2; exit 2;;
 esac
 if ! command -v uv >/dev/null 2>&1 || [ ! -d .venv ]; then
-  echo "Hearthside n'est pas installé : lancez d'abord ./setup/install.sh" >&2
+  . setup/say.sh
+  problem not_installed ./setup/install.sh ./hearthside.sh
   exit 1
 fi
 # --no-sync: a plain `uv run` would resync and drop the voice/push extras the installer added.

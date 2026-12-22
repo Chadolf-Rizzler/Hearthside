@@ -20,7 +20,7 @@ rem --no-sync: a plain `uv run` would resync and drop the voice/push extras the 
 rem One line: cmd reads the file again after each, and update may have rewritten it.
 uv run --no-sync python -m setup.launch %args% & goto end
 :missing
-echo Hearthside n'est pas installé : lancez d'abord setup\install.bat 1>&2
+powershell -NoProfile -ExecutionPolicy Bypass -File setup\say.ps1 not_installed "setup\install.bat" "hearthside.bat"
 cmd /c exit 1
 :end
 set "code=%errorlevel%"
