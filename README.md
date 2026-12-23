@@ -128,6 +128,12 @@ A voice is a reference WAV clip and its exact transcript, optionally one clip pe
 
 Speech recognition runs in Hearthside. Without the `voice` component, the page hides the microphone.
 
+On an NVIDIA card (Settings › Voice), it needs CUDA 12's cuBLAS and cuDNN 9. On Linux, if the system does not have them: `uv pip install nvidia-cublas-cu12==12.1.3.1 nvidia-cudnn-cu12==9.1.0.70`.
+
+Your turn ends after 800 ms of silence. When the recognizer is fast enough (usually on a graphics card), the transcription starts after 300 ms already; it is dropped if you go on speaking. On a slower one, usually the processor, it waits for the 800 ms: a dropped transcription would hold up the next one. The first piece of a reply may be said from its first comma, so that the voice starts sooner.
+
+Settings › Models › Response times shows, for each turn you spoke, the seconds from your last sound to the end of speech being noticed, the transcription, the model's first word and the first sound. They are kept in `data/timings.json`, without any text.
+
 ### Languages
 
 Settings › General. One language for both the companion and the page. The model can switch it during a conversation. Languages ship with the app in `setup/defaults/languages/` and are not user content.
@@ -287,7 +293,7 @@ Run `./hearthside.sh check` (`hearthside.bat check`) first. It lists each proble
 uv run --no-sync python -m unittest discover tests
 ```
 
-The tests use `unittest` from the standard library. pytest is not a dependency. A test whose optional package is missing is skipped. The scanned-page tests need Pillow, in the `test` dependency group: `uv sync --inexact --group test` (`--inexact` keeps the components you installed).
+The tests use `unittest` from the standard library. pytest is not a dependency. A test whose optional package is missing is skipped; so are the tests of the page's voice (`tests/voice.mjs`) without Node.js. The scanned-page tests need Pillow, in the `test` dependency group: `uv sync --inexact --group test` (`--inexact` keeps the components you installed).
 
 ## License
 

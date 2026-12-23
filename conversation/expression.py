@@ -131,7 +131,8 @@ def spoken(text: str, emotions: EmotionSet) -> str:
 
 
 def _words(text: str) -> str:
-    return " ".join(text.split())
+    """Without spaces: the page joins what it said with some, where Chinese and Japanese have none."""
+    return "".join(text.split())
 
 
 def cut_to_heard(raw: str, heard: str, emotions: EmotionSet) -> str | None:

@@ -1,7 +1,7 @@
 // Listening: the microphone, speech detection (Silero VAD, else energy), recognition, devices.
 // --- listening ---
-const listener = { on: false, stream: null, ctx: null, lock: null };
-const FRAMES = { start: 8, end: 40, before: 15, longest: 1500 }; // 20 ms frames: 160 ms, 800 ms, 300 ms, 30 s
+const listener = { on: false, stream: null, ctx: null, lock: null, quick: false, draft: null };
+const FRAMES = { start: 8, pause: 15, end: 40, before: 15, longest: 1500 }; // 20 ms frames: 160 ms, 300 ms, 800 ms, 300 ms, 30 s
 
 const ORT = "/static/vendor/vad/onnxruntime-web-1.31.1/";
 let vadModel = null, vadLoading = null;
@@ -63,7 +63,8 @@ function energyVoice() {
 }
 
 // Silero when it loaded, else energy. The server's recognizer filters again (Silero VAD), so a miss costs one empty request.
-function detector(rate, onStart, onEnd) {
+// onPause: 300 ms of silence, maybe the end; onResume: it was not.
+function detector(rate, onStart, onEnd, onPause, onResume) {
   const silero = vadModel && sileroVoice(vadModel, rate), energy = energyVoice();
   let voiced = 0, silent = 0, speech = null, recent = [];
   return (samples) => {
@@ -76,12 +77,14 @@ function detector(rate, onStart, onEnd) {
       return;
     }
     speech.push(samples);
+    if (loud && silent >= FRAMES.pause) onResume();
     silent = loud ? 0 : silent + 1;
+    if (silent === FRAMES.pause) onPause(speech.slice(), rate);
     if (silent >= FRAMES.end || speech.length >= FRAMES.longest) {
       const done = speech;
       speech = null;
       voiced = 0;
-      onEnd(done, rate);
+      onEnd(done, rate, silent * 20);
     }
   };
 }
@@ -107,26 +110,44 @@ function onSpeechStart() {
   if (speaking()) { speaker.held = true; speaker.audio?.pause(); } // barge-in: hold, stop only if it was words
 }
 
-async function onUtterance(chunks, rate) {
-  voiceStatus("voice.transcribing");
-  let text = "", failed = false;
+// The answer of the server, or a code: never rejects. `at`: when it came.
+async function transcribe(chunks, rate, signal) {
+  let data;
   try {
     const r = await fetch("/api/voice/listen", { method: "POST", headers: { "content-type": "application/octet-stream" },
-      body: await toPcm16(chunks, rate) });
-    const data = await r.json();
-    if (!r.ok) {
-      failed = true;
-      voiceStatus(`voice.error.${data.code}`);
-      if (data.code === "stt_missing") stopListening();
-    }
-    text = data.text ?? "";
-  } catch {
-    failed = true;
-    voiceStatus("voice.error.network");
-  }
-  if (text) send(text); // send() stops the voice first and tells the engine what was said
+      body: await toPcm16(chunks, rate), signal });
+    data = await r.json();
+    if (r.ok) listener.quick = data.quick;
+    else data.code ??= "network"; // refused before the recognizer
+  } catch { data = { code: "network" }; }
+  return { ...data, at: performance.now() };
+}
+
+// The transcription asked for during a silence. Not where the server is slow: a dropped one would delay the next.
+function onSilence(chunks, rate) {
+  if (!listener.quick) return;
+  const controller = new AbortController();
+  listener.draft = { controller, answer: transcribe(chunks, rate, controller.signal) };
+}
+
+function dropDraft() {
+  listener.draft?.controller.abort();
+  listener.draft = null;
+}
+
+async function onUtterance(chunks, rate, silence) {
+  voiceStatus("voice.transcribing");
+  const clock = { start: performance.now() - silence, times: {} };
+  mark(clock, "ended");
+  const { draft } = listener;
+  listener.draft = null; // taken: speech from now on is another utterance
+  const { text, code, at } = await (draft?.answer ?? transcribe(chunks, rate));
+  mark(clock, "transcribed", at);
+  if (code) voiceStatus(`voice.error.${code}`);
+  if (code === "stt_missing") stopListening();
+  if (text) send(text, clock); // send() stops the voice first and tells the engine what was said
   else resumeSpeaking(); // a noise, not words: the voice goes on
-  if (listener.on && !failed) voiceStatus("voice.listening");
+  if (listener.on && !code) voiceStatus("voice.listening");
 }
 
 async function keepAwake() {
@@ -154,10 +175,10 @@ async function startListening() {
   const node = new AudioWorkletNode(listener.ctx, "mic");
   listener.ctx.createMediaStreamSource(listener.stream).connect(node);
   node.connect(listener.ctx.destination); // silent output; keeps the node pulled in every browser
-  const vad = detector(listener.ctx.sampleRate, onSpeechStart, onUtterance);
+  const vad = detector(listener.ctx.sampleRate, onSpeechStart, onUtterance, onSilence, dropDraft);
   node.port.onmessage = (e) => vad(e.data);
   listener.on = true;
-  fetch("/api/voice/listen", { method: "POST", body: new ArrayBuffer(3200) }).catch(() => {}); // loads the model now, not on the first words
+  transcribe([new Float32Array(1600)], 16000); // loads the model now, not on the first words
   keepAwake();
   fillDevices(); // labels are only given once the microphone is allowed
   voiceStatus("voice.listening");
@@ -166,6 +187,7 @@ async function startListening() {
 
 function stopListening() {
   listener.on = false;
+  dropDraft();
   listener.stream?.getTracks().forEach((track) => track.stop());
   listener.ctx?.close().catch(() => {});
   listener.lock?.release().catch(() => {});

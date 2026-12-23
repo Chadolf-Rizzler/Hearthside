@@ -130,9 +130,17 @@ class Chat:
             "total": round(time.monotonic() - start, 3),
             "status": status,
         }
+        self._keep(timing)
+        return timing
+
+    def _keep(self, timing: dict) -> None:
         self.timings.append(timing)
         self._save(self.timings_path, Timings.dump_json(list(self.timings)))
-        return timing
+
+    def record_voice(self, times: dict) -> None:
+        """A spoken turn, as the page measured it (routes.voice.TimingIn)."""
+        self._keep({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "role": "voice",
+                    "model": Path(self.settings.value.stt_model).name, "status": "done", **times})
 
     def format_doc(self) -> str:
         languages = {i: self.content.get("languages", i).name for i in self.content.ids("languages")}

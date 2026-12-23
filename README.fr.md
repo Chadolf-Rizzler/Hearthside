@@ -128,6 +128,12 @@ Une voix est un extrait WAV de référence et sa transcription exacte, avec en o
 
 La reconnaissance vocale tourne dans Hearthside. Sans le composant `voice`, la page cache le micro.
 
+Sur une carte NVIDIA (Réglages › Voix), elle demande cuBLAS pour CUDA 12 et cuDNN 9. Sous Linux, si le système ne les a pas : `uv pip install nvidia-cublas-cu12==12.1.3.1 nvidia-cudnn-cu12==9.1.0.70`.
+
+Votre tour se termine après 800 ms de silence. Quand la reconnaissance est assez rapide (en général sur une carte graphique), la transcription commence dès 300 ms ; elle est abandonnée si vous reprenez la parole. Sur une machine plus lente, en général le processeur, elle attend les 800 ms : une transcription abandonnée retarderait la suivante. Le premier morceau d'une réponse peut être dit dès sa première virgule, pour que la voix commence plus tôt.
+
+Réglages › Modèles › Temps de réponse montre, pour chaque tour dit à voix haute, les secondes entre votre dernier son et la fin de parole détectée, la transcription, le premier mot du modèle et le premier son. Elles sont gardées dans `data/timings.json`, sans aucun texte.
+
 ### Langues
 
 Réglages › Général. Une seule langue, pour le compagnon et pour la page. Le modèle peut en changer pendant la conversation. Les langues sont livrées avec l'application dans `setup/defaults/languages/` et ne sont pas du contenu utilisateur.
@@ -287,7 +293,7 @@ Lancez d'abord `./hearthside.sh check` (`hearthside.bat check`). Il liste chaque
 uv run --no-sync python -m unittest discover tests
 ```
 
-Les tests utilisent `unittest`, de la bibliothèque standard. pytest n'est pas une dépendance. Un test dont le paquet optionnel manque est sauté. Les tests des pages scannées demandent Pillow, dans le groupe de dépendances `test` : `uv sync --inexact --group test` (`--inexact` garde les composants installés).
+Les tests utilisent `unittest`, de la bibliothèque standard. pytest n'est pas une dépendance. Un test dont le paquet optionnel manque est sauté ; ceux de la voix de la page (`tests/voice.mjs`) le sont aussi sans Node.js. Les tests des pages scannées demandent Pillow, dans le groupe de dépendances `test` : `uv sync --inexact --group test` (`--inexact` garde les composants installés).
 
 ## Licence
 

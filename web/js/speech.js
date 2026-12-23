@@ -11,6 +11,9 @@ const voiceStatus = (key) => { const el = $("voice-status"); if (el) el.textCont
 // A sentence ends at . ! ? … followed by a space (not "3.14"), at CJK punctuation with its closing quote
 // (Japanese and Chinese put no space after it), or at a line break.
 const SENTENCE = /^[\s\S]*?(?:[.!?…]+["»”’)\]]*\s+|[。！？]+[」』）”’"]*|\n+)/;
+// The first piece of a reply may end sooner, at a comma or the like, so that the voice starts sooner: only one long enough
+// to sound natural, with enough of the sentence after it not to leave a word alone. Digits ("3,14") have no space.
+const CLAUSE = /^(?:[^.!?…。！？\n]{20,}?[,;:—–]["»”’)\]]*\s+|[^.!?…。！？\n]{8,}?[，、；：][」』）”’"]*)(?=[^.!?…。！？\n]{12})/;
 const LONGEST = 300; // characters without punctuation before cutting anyway: after a space or a CJK comma
 const longCut = (text) => Math.max(...[" ", "，", "、", "；"].map((c) => text.lastIndexOf(c, LONGEST))) + 1 || LONGEST;
 
@@ -50,10 +53,21 @@ function pump() {
       if (speaker.audio === audio) { speaker.audio = null; pump(); }
     };
     audio.onended = audio.onerror = next;
+    audio.onplaying = () => { mark(item.msg?.clock, "first_sound"); reportTimes(item.msg?.clock); };
     window.Scene?.speak(audio, blob, item.text, () => speaker.audio === audio);
     if (prefs.speaker && audio.setSinkId) await audio.setSinkId(prefs.speaker).catch(() => {});
     if (speaker.audio === audio && !speaker.held) audio.play().catch(next); // autoplay refused: skipped
   });
+}
+
+// The times of a spoken turn, in seconds since the person's last sound: onUtterance starts the clock, send() ties it to the
+// reply. Numbers only, never what was said.
+function mark(clock, step, at = performance.now()) { if (clock) clock.times[step] ??= Math.round(at - clock.start) / 1000; }
+
+function reportTimes(clock) {
+  if (!clock || clock.sent) return;
+  clock.sent = true;
+  sendJSON("POST", "/api/voice/timing", clock.times).catch(() => {});
 }
 
 // While the voice plays, the server holds the muse and tool results back; the signal expires on its own.
@@ -71,7 +85,9 @@ function speakItem(item) {
 }
 
 function sentence(text) {
-  if (text.trim()) speakItem({ text: text.trim(), emotion: speaker.emotion, msg: speaker.pendingMsg });
+  if (!text.trim()) return;
+  if (speaker.pendingMsg) speaker.pendingMsg.begun = true;
+  speakItem({ text: text.trim(), emotion: speaker.emotion, msg: speaker.pendingMsg });
 }
 
 function flushSpeech() {
@@ -83,7 +99,7 @@ function speakText(msg, text) {
   if (msg.silent) return;
   if (speaker.pendingMsg !== msg) { flushSpeech(); speaker.pendingMsg = msg; }
   speaker.pending += text;
-  for (let m; (m = speaker.pending.match(SENTENCE)) || speaker.pending.length > LONGEST;) {
+  for (let m; (m = (!msg.begun && speaker.pending.match(CLAUSE)) || speaker.pending.match(SENTENCE)) || speaker.pending.length > LONGEST;) {
     const end = m ? m[0].length : longCut(speaker.pending);
     sentence(speaker.pending.slice(0, end));
     speaker.pending = speaker.pending.slice(end);

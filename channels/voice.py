@@ -6,8 +6,11 @@ Nothing here is on a chat turn's path: a failing voice never delays or blocks th
 
 import asyncio
 import base64
+import ctypes
+import importlib
 import logging
 import threading
+import time
 
 import httpx
 
@@ -19,6 +22,9 @@ log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16000  # what the page sends: mono, 16-bit little-endian PCM
 MAX_UTTERANCE = 60 * SAMPLE_RATE * 2  # bytes: one minute
+# Seconds. Whisper cannot be stopped inside a call: once dropped, a transcription ends with the call it is in. The next
+# one comes at least 320 ms later (the speech that dropped it, then 300 ms of silence), so shorter calls never delay it.
+QUICK = 0.3
 MAX_SENTENCE = 1000  # characters per synthesis request
 SOVITS_LANGUAGES = {"zh", "en", "ja", "ko", "yue"}  # GPT-SoVITS's own; any other goes as "auto"
 # What each server was trained on (fish-speech 1.5.1's README, GPT-SoVITS v2): another language may sound
@@ -79,14 +85,37 @@ async def synthesize(http: httpx.AsyncClient, server: Role, content: Content, vo
     return r.content
 
 
+def _load_cuda() -> None:
+    """CUDA libraries installed by pip (Linux) are not where ctranslate2 looks, unless already loaded."""
+    for package, name in (("nvidia.cublas.lib", "libcublas.so.12"), ("nvidia.cudnn.lib", "libcudnn.so.9")):
+        try:
+            ctypes.CDLL(f"{importlib.import_module(package).__path__[0]}/{name}", mode=ctypes.RTLD_GLOBAL)
+        except (ImportError, OSError):
+            pass  # the system may have its own; else the recognition fails and says so
+
+
 class Recognizer:
     """faster-whisper, loaded on first use and kept; one transcription at a time."""
 
     def __init__(self):
         self._model, self._key = None, None
         self._lock = threading.Lock()
+        self._gone = threading.Event()  # the running request's
+        self._slowest = 0.0  # its longest model call
+        self.quick = False  # may the page ask early, before it knows the speech has ended? (see QUICK)
 
-    def transcribe(self, pcm: bytes, language: str, model: str, device: str) -> str:
+    def _stoppable(self, call):
+        def run(*args, **kwargs):
+            if self._gone.is_set():
+                raise InterruptedError
+            start = time.monotonic()
+            result = call(*args, **kwargs)
+            self._slowest = max(self._slowest, time.monotonic() - start)
+            return result
+        return run
+
+    def transcribe(self, pcm: bytes, language: str, model: str, device: str, gone: threading.Event) -> str:
+        """`gone`: set once nobody waits for the text any more; it then stops as soon as it can and returns ""."""
         try:
             import numpy as np
             from faster_whisper import WhisperModel
@@ -94,11 +123,18 @@ class Recognizer:
         except ImportError:
             raise VoiceError("stt_missing", 503) from None
         with self._lock:
+            if gone.is_set():
+                return ""
+            self._gone, self._slowest = gone, 0.0
             if self._key != (model, device):
                 self._model = None  # free the old one first: memory is tight on small GPUs
                 try:
+                    if device == "cuda":
+                        _load_cuda()
                     self._model = WhisperModel(model, device=device,
                                                compute_type="int8" if device == "cpu" else "int8_float16")
+                    for name in ("encode", "generate_with_fallback"):  # each 30 s of speech is one call of each
+                        setattr(self._model, name, self._stoppable(getattr(self._model, name)))
                 except Exception as e:  # unknown model, no download, missing CUDA libraries
                     log.warning("cannot load speech recognition model: %s", type(e).__name__)
                     raise VoiceError("stt_failed", 503) from None
@@ -108,8 +144,15 @@ class Recognizer:
                 segments, _ = self._model.transcribe(
                     samples, language=language if language in _LANGUAGE_CODES else None,
                     vad_filter=True, beam_size=1, condition_on_previous_text=False)
-                # Whisper invents text over noise ("Thanks for watching"): drop what it isn't sure is speech.
-                return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.6).strip()
+                # Whisper invents text over noise ("Thanks for watching"): drop what it isn't sure is speech,
+                # unless it is sure of the words: a sentence with a pause in it can score 0.66.
+                text = " ".join(s.text.strip() for s in segments
+                                if s.no_speech_prob < 0.6 or s.avg_logprob > -0.5).strip()
+                if self._slowest:  # 0: no speech in it, the model did not run
+                    self.quick = self._slowest <= QUICK
+                return text
+            except InterruptedError:
+                return ""
             except Exception as e:
                 log.warning("speech recognition failed: %s", type(e).__name__)
                 raise VoiceError("stt_failed") from None

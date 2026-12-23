@@ -224,7 +224,8 @@ async function showTimings() {
   body.replaceChildren();
   for (const m of timings) {
     const row = body.insertRow();
-    for (const v of [m.at, m.role, m.model, m.first_token ?? "–", m.total, m.status]) row.insertCell().textContent = v;
+    const cells = [m.at, m.role, m.model, m.first_token ?? m.first_word, m.total, m.ended, m.transcribed, m.first_sound, m.status];
+    for (const v of cells) row.insertCell().textContent = v ?? "–";
   }
 }
 

@@ -1,6 +1,7 @@
 """Voice: one sentence to speech, one utterance to text, the page's speaking signal, sound effects."""
 
 import asyncio
+import threading
 from typing import Annotated
 
 import httpx
@@ -15,9 +16,20 @@ from core.settings import SettingsStore
 from channels.voice import MAX_SENTENCE, MAX_UTTERANCE, Recognizer, VoiceError, synthesize
 
 
+Seconds = Annotated[float, Field(ge=0, le=3600, allow_inf_nan=False)]
+
+
 class SayIn(Strict):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_SENTENCE)]
     emotion: str = Field("", max_length=64)
+
+
+class TimingIn(Strict):
+    """Seconds since the person's last sound. Numbers only: nothing said is in it."""
+    ended: Seconds  # the page took the speech as finished
+    transcribed: Seconds  # its text was there
+    first_word: Seconds | None = None  # of the model
+    first_sound: Seconds | None = None  # None: nothing was said aloud
 
 
 class SpeakingIn(Strict):
@@ -41,18 +53,33 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
 
     @api.post("/api/voice/listen")
     async def listen(request: Request):
-        """One utterance (16 kHz mono 16-bit PCM) to text. The transcript is never logged."""
+        """One utterance (16 kHz mono 16-bit PCM) to text. The transcript is never logged. The page closes the request
+        when the speech resumes: the transcription is then dropped. `quick`: see Recognizer."""
         pcm = bytearray()
         async for chunk in request.stream():
             pcm += chunk
             if len(pcm) > MAX_UTTERANCE:
                 return JSONResponse({"code": "too_long"}, status_code=413)
-        s = settings.value
+        s, gone = settings.value, threading.Event()
+
+        async def closed():  # not request.is_disconnected(): it never sees it behind the app's middleware
+            while (await request.receive())["type"] != "http.disconnect":
+                pass
+            gone.set()
+        watcher = asyncio.create_task(closed())
         try:
-            text = await asyncio.to_thread(recognizer.transcribe, bytes(pcm), s.speech_language, s.stt_model, s.stt_device)
+            text = await asyncio.to_thread(recognizer.transcribe, bytes(pcm), s.speech_language, s.stt_model, s.stt_device, gone)
         except VoiceError as e:
             return JSONResponse({"code": e.code}, status_code=e.status)
-        return {"text": text}
+        finally:
+            watcher.cancel()
+        return {"text": text, "quick": recognizer.quick}
+
+    @api.post("/api/voice/timing")
+    async def timing(t: TimingIn):
+        """How long one spoken turn took, step by step, for the table in the settings."""
+        chat.record_voice(t.model_dump())
+        return {"recorded": True}
 
     @api.post("/api/voice/speaking")
     async def voice_speaking(s: SpeakingIn):
