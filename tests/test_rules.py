@@ -59,10 +59,10 @@ class Rules(unittest.TestCase):
     def test_settings_never_show_secrets(self):
         store = SettingsStore(self.tmp / "settings.json")
         store.update({"roles": {"fast": {"url": "http://x/v1", "key": "sk-fast-secret"}},
-                      "telegram": {"token": "123456:telegram-secret"}, "hermes": {"key": "hermes-secret"},
+                      "telegram": {"token": "123456:telegram-secret"}, "hermes": {"key": "hermes-secret"}, "home": {"token": "home-secret"},
                       "tools": [{"id": "a", "name": "a", "command": ["x"], "env": {"API": "tool-secret"}}]})
         shown = json.dumps(store.public())
-        for secret in ("sk-fast-secret", "telegram-secret", "hermes-secret", "tool-secret"):
+        for secret in ("sk-fast-secret", "telegram-secret", "hermes-secret", "home-secret", "tool-secret"):
             self.assertNotIn(secret, shown)
 
     def test_welcome_survives_the_installer(self):

@@ -54,6 +54,7 @@
       <li><a href="#documents" data-i18n="settings.s.documents">Documents</a></li>
       <li><a href="#outils" data-i18n="settings.s.tools">Tools and agent</a></li>
       <li><a href="#telegram" data-i18n="settings.s.telegram">Telegram</a></li>
+      <li><a href="#maison" data-i18n="settings.s.home">Home Assistant</a></li>
       <li><a href="#apparence" data-i18n="settings.s.appearance">Appearance</a></li>
       <li><a href="/memory" data-i18n="memory.title">Memory</a></li>
     </ul>
@@ -440,6 +441,29 @@
         <button type="button" class="hs-btn" id="telegram-test" data-i18n="telegram.test">Test</button>
         <p class="hs-hint" id="telegram-status" role="status" aria-live="polite"></p>
         <ul class="errors" id="telegram-errors"></ul>
+      </form>
+    </section>
+
+    <section class="hs-section" id="maison" aria-labelledby="maison-h">
+      <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
+      <h2 id="maison-h" data-i18n="settings.s.home">Home Assistant</h2>
+      <p class="hs-hint" id="home-local" data-i18n="home.local_only" hidden>These settings only open on the computer where Hearthside runs.</p>
+      <form class="hs-group" id="home-form" novalidate>
+        <p class="hs-hint" data-i18n="home.help">Read and control your devices through Home Assistant.</p>
+        <p class="hs-hint" id="home-state" role="status" aria-live="polite"></p>
+        <label class="hs-check"><input type="checkbox" name="enabled"> <span data-i18n="hermes.enabled">Enabled</span></label>
+        <label class="hs-field"><span data-i18n="hermes.url">Address</span>
+          <input type="url" id="home-url" name="url" maxlength="500" placeholder="http://homeassistant.local:8123"></label>
+        <label class="hs-field"><span data-i18n="home.token">Access token</span>
+          <input type="password" id="home-token" name="token" autocomplete="off" maxlength="1000"></label>
+        <button type="button" class="hs-btn" id="home-test" data-i18n="hermes.test">Test</button>
+        <p class="hs-hint" id="home-status" role="status" aria-live="polite"></p>
+        <h3 data-i18n="home.devices">Allowed devices</h3>
+        <p class="hs-hint" data-i18n="home.devices_help">None is allowed until you tick it.</p>
+        <p class="hs-hint warning" data-i18n="home.warning">Do not allow a plug that powers a heater, a medical device or safety equipment.</p>
+        <p class="hs-hint" id="home-none" data-i18n="home.none">Save the address and the token, then test to list the devices.</p>
+        <ul id="home-devices"></ul>
+        <ul class="errors" id="home-errors"></ul>
       </form>
     </section>
 

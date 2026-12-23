@@ -108,6 +108,7 @@ You can run it again safely: it only does what is missing. Model files are pinne
 - [Reminders and scheduled tasks](#reminders-and-tasks).
 - [Telegram, PWA, push notifications](#telegram-pwa-and-push), and [phone access](#phone-access-with-tailscale-serve) over your private network.
 - [Hermes agent](#hermes-agent): hands long tasks to an external agent.
+- [Home Assistant](#home-assistant): reads and controls the devices you allow.
 - [Editable content and packs](#engine-and-content): avatar, voice, emotions, persona.
 
 ## Configuration
@@ -208,7 +209,7 @@ Without `bwrap` or Docker, or without a model, the companion does not offer this
 
 Ask in the conversation. Reminders are one-off or repeat daily, weekly, monthly or yearly, in your time zone (Settings › General). Delivery goes to the open page, else a push notification, else Telegram, else a background tab, else it waits for the next connection. An unconfirmed reminder is never lost on restart.
 
-A task is a reminder that acts: at the set time the companion runs it with your tools, outside the conversation. It can work in up to 3 steps, each using the results of the ones before, with at most 3 tool calls in all. Every call must quote what you said when you created it; a tool's result never counts as a quote. A task that is not complete after its last step counts as failed. Nobody is there to confirm a call, so a task only uses tools set to Automatic. If it needs another one, it fails and tells you which one to set. 3 failed runs in a row pause it and tell you. Tasks are listed in Settings › Tools and agent › Scheduled tasks.
+A task is a reminder that acts: at the set time the companion runs it with your tools, outside the conversation. It can work in up to 3 steps, each using the results of the ones before, with at most 3 tool calls in all. Every call must quote what you said when you created it; a tool's result never counts as a quote. A task that is not complete after its last step counts as failed. Nobody is there to confirm a call, so a task only uses tools set to Automatic, and reads [Home Assistant](#home-assistant) devices or acts on those set to Automatic. If it needs another one, it fails and tells you which one to set. 3 failed runs in a row pause it and tell you. Tasks are listed in Settings › Tools and agent › Scheduled tasks.
 
 ### Telegram, PWA and push
 
@@ -228,7 +229,7 @@ tailscale serve --bg http://127.0.0.1:4228
 
 Use the port the launcher shows. If it changes, run this command again with the new one.
 
-Then write the proxy's host name (e.g. `mypc.your-tailnet.ts.net`) in Settings › General › Open it on the phone, and restart Hearthside. Host names are read at start. Other names are refused (DNS-rebinding protection). From the phone you can allow or refuse a tool call, but not change tools, the agent or Telegram.
+Then write the proxy's host name (e.g. `mypc.your-tailnet.ts.net`) in Settings › General › Open it on the phone, and restart Hearthside. Host names are read at start. Other names are refused (DNS-rebinding protection). From the phone you can allow or refuse a tool call, but not change tools, the agent, Telegram or Home Assistant.
 
 On its first visit the phone asks for the [access code](#privacy-and-security). An installed page may ask once more.
 
@@ -237,6 +238,26 @@ On its first visit the phone asks for the [access code](#privacy-and-security). 
 Settings › Tools and agent. Point it at the [API server](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server) of a recent Hermes Agent: its address without `/v1` (by default `http://127.0.0.1:8642`) and its `API_SERVER_KEY`. The companion can hand it tasks, answer its questions and stop it.
 
 When the agent asks for a permission, the companion says so and the request appears in Settings › Tools and agent, with **Allow** (this once) and **Refuse**, on the phone too. Nothing is granted without your click. Hermes itself gives up on a request after a while (`approvals.timeout`, 5 minutes by default) and on a question (`agent.clarify_timeout`, 90 seconds): raise them in its configuration if you need longer.
+
+### Home Assistant
+
+Settings › Home Assistant, off by default. The companion reads and controls the devices you tick, through the [REST API](https://developers.home-assistant.io/docs/api/rest/) of your Home Assistant. Hearthside does not speak Zigbee or MQTT and does not search your network.
+
+1. In Home Assistant, create a user for Hearthside only, **not an administrator**. Signed in as that user, create a long-lived access token (profile, Security).
+2. In Hearthside, enter the address (e.g. `http://homeassistant.local:8123`) and the token, turn it on, then **Test**. This checks the connection and lists the devices; it acts on nothing.
+3. Tick the devices to allow (50 at most), choose their mode, and save.
+
+The companion knows nothing of a device you did not tick, and cannot act on it. Offered: `light`, `switch`, `scene`, `climate`, `cover`, `media_player`, and `sensor` and `binary_sensor` to read. Locks, alarms, scripts, automations and every other kind are never offered.
+
+- **Ask** (the default): each action waits for your click, like [a tool set to Ask](#mcp-tools).
+- **Automatic**, for lights and switches only, one by one: it acts as soon as you ask, and scheduled tasks can use it. A device set to Ask is not available to a task.
+- **Read only**.
+
+Heating, scenes, covers and players always ask: a scene can hide other actions, and a cover can be a garage door. **Do not allow a plug that powers a heater, a medical device or safety equipment.** Reading a state never asks.
+
+Each action must quote your own words. The device, the service and the value (brightness, volume from 0 to 1, temperature within the device's own limits) are checked before it is sent, once. If Home Assistant does not answer in time or fails on the way, the action is not tried again: the state is read again, and the companion tells you what it confirms, or that it does not know.
+
+The token goes only to the address you saved: no redirect is followed, and a new address needs the token again and starts with no device ticked. With an `http://` address it crosses your network unencrypted. These settings can only be opened on this computer; from the phone you can still allow or refuse an action.
 
 ## Engine and content
 
@@ -284,9 +305,10 @@ The sentences said aloud are kept out of the logs: the launcher starts the speec
 - Push notifications, through the browser maker's push service (Google, Mozilla, Apple), encrypted end to end. With "Hide the text in notifications", the reminder's text is not sent.
 - Whatever an MCP server or an approved made tool does with its network access.
 - Tasks you hand to Hermes, to its URL.
+- What is asked of your Home Assistant, to its address, if you turn it on. The names and states of the devices you ticked go to the model servers.
 - Downloads: uv from astral.sh, models from Hugging Face (installer, and fastembed or faster-whisper on first use), what GPT-SoVITS fetches itself on first use, torch from download.pytorch.org, packages from PyPI, the speech server from GitHub, the Docker image that made tools are tested and run in. `update` runs `git fetch`.
 
-**Network exposure.** The app listens on 127.0.0.1 and ::1 only, never on a public address. It checks the Host and Origin headers against a fixed allowlist, refuses cross-site writes, and refuses changes to tools, Hermes and Telegram unless the request comes from this computer.
+**Network exposure.** The app listens on 127.0.0.1 and ::1 only, never on a public address. It checks the Host and Origin headers against a fixed allowlist, refuses cross-site writes, and refuses changes to tools, Hermes, Telegram and Home Assistant unless the request comes from this computer.
 
 **Access code.** Hearthside only answers a browser that has the code in `data/access.key`. The launcher opens your browser with it; the browser then keeps it in a cookie, for 400 days at most. For another browser or a phone, type the code shown in the terminal. To change it and shut every browser out, stop Hearthside, delete `data/access.key` and start again.
 

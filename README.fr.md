@@ -109,6 +109,7 @@ On peut le relancer sans risque : il ne fait que ce qui manque. Les fichiers de 
 - [Rappels et tâches programmées](#rappels-et-tâches).
 - [Telegram, PWA, notifications push](#telegram-pwa-et-push), et [accès depuis le téléphone](#accès-depuis-le-téléphone-avec-tailscale-serve) par votre réseau privé.
 - [Agent Hermes](#agent-hermes) : confie les tâches longues à un agent externe.
+- [Home Assistant](#home-assistant) : lit et commande les appareils que vous autorisez.
 - [Contenu modifiable et packs](#moteur-et-contenu) : avatar, voix, émotions, persona.
 
 ## Configuration
@@ -209,7 +210,7 @@ Sans `bwrap` ni Docker, ou sans modèle, le compagnon ne le propose pas.
 
 Demandez-les dans la conversation. Un rappel est ponctuel ou se répète chaque jour, semaine, mois ou année, dans votre fuseau horaire (Réglages › Général). Il est livré à la page ouverte, sinon par notification push, sinon par Telegram, sinon à un onglet en arrière-plan, sinon il attend la prochaine connexion. Un rappel non confirmé n'est jamais perdu au redémarrage.
 
-Une tâche est un rappel qui agit : à l'heure prévue, le compagnon l'exécute avec vos outils, hors de la conversation. Elle peut travailler en 3 étapes au plus, chacune utilisant les résultats des précédentes, avec 3 appels d'outils au plus en tout. Chaque appel doit citer ce que vous avez dit en la créant ; le résultat d'un outil ne sert jamais de citation. Une tâche incomplète après sa dernière étape compte comme un échec. Personne n'est là pour confirmer un appel : une tâche n'utilise donc que les outils réglés sur Automatique. S'il lui en faut un autre, elle échoue et vous dit lequel régler. 3 échecs de suite la mettent en pause et vous préviennent. Les tâches sont listées dans Réglages › Outils et agent › Tâches programmées.
+Une tâche est un rappel qui agit : à l'heure prévue, le compagnon l'exécute avec vos outils, hors de la conversation. Elle peut travailler en 3 étapes au plus, chacune utilisant les résultats des précédentes, avec 3 appels d'outils au plus en tout. Chaque appel doit citer ce que vous avez dit en la créant ; le résultat d'un outil ne sert jamais de citation. Une tâche incomplète après sa dernière étape compte comme un échec. Personne n'est là pour confirmer un appel : une tâche n'utilise donc que les outils réglés sur Automatique ; pour [Home Assistant](#home-assistant), elle lit les appareils cochés et n'agit que sur ceux réglés sur Automatique. S'il lui en faut un autre, elle échoue et vous dit lequel régler. 3 échecs de suite la mettent en pause et vous préviennent. Les tâches sont listées dans Réglages › Outils et agent › Tâches programmées.
 
 ### Telegram, PWA et push
 
@@ -229,7 +230,7 @@ tailscale serve --bg http://127.0.0.1:4228
 
 Utilisez le port affiché par le lanceur. S'il change, relancez cette commande avec le nouveau.
 
-Écrivez ensuite le nom d'hôte du proxy (par exemple `monpc.votre-tailnet.ts.net`) dans Réglages › Général › L'ouvrir sur le téléphone, puis redémarrez Hearthside. Les noms sont lus au démarrage. Les autres noms sont refusés (protection contre le DNS rebinding). Depuis le téléphone, on peut autoriser ou refuser un appel d'outil, mais pas modifier les outils, l'agent ni Telegram.
+Écrivez ensuite le nom d'hôte du proxy (par exemple `monpc.votre-tailnet.ts.net`) dans Réglages › Général › L'ouvrir sur le téléphone, puis redémarrez Hearthside. Les noms sont lus au démarrage. Les autres noms sont refusés (protection contre le DNS rebinding). Depuis le téléphone, on peut autoriser ou refuser un appel d'outil, mais pas modifier les outils, l'agent, Telegram ni Home Assistant.
 
 À sa première visite, le téléphone demande le [code d'accès](#vie-privée-et-sécurité). Une page installée peut le redemander une fois.
 
@@ -238,6 +239,26 @@ Utilisez le port affiché par le lanceur. S'il change, relancez cette commande a
 Réglages › Outils et agent. Indiquez le [serveur d'API](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server) d'un Hermes Agent récent : son adresse sans `/v1` (par défaut `http://127.0.0.1:8642`) et sa clé `API_SERVER_KEY`. Le compagnon peut lui confier des tâches, répondre à ses questions et l'arrêter.
 
 Quand l'agent demande une autorisation, le compagnon le dit et la demande apparaît dans Réglages › Outils et agent, avec **Autoriser** (cette fois seulement) et **Refuser**, sur le téléphone aussi. Rien n'est accordé sans votre clic. Hermes abandonne de lui-même une demande après un délai (`approvals.timeout`, 5 minutes par défaut), et une question aussi (`agent.clarify_timeout`, 90 secondes) : augmentez-les dans sa configuration s'il vous faut plus de temps.
+
+### Home Assistant
+
+Réglages › Home Assistant, désactivé par défaut. Le compagnon lit et commande les appareils que vous cochez, par l'[API REST](https://developers.home-assistant.io/docs/api/rest/) de votre Home Assistant. Hearthside ne gère ni Zigbee ni MQTT, et ne cherche rien sur votre réseau.
+
+1. Dans Home Assistant, créez un utilisateur réservé à Hearthside, **non administrateur**. Connecté avec lui, créez un jeton d'accès longue durée (profil, Sécurité).
+2. Dans Hearthside, entrez l'adresse (par exemple `http://homeassistant.local:8123`) et le jeton, activez, puis **Essayer**. Cela vérifie la connexion et liste les appareils, sans rien actionner.
+3. Cochez les appareils à autoriser (50 au plus), choisissez leur mode, et enregistrez.
+
+Le compagnon ignore tout d'un appareil non coché et ne peut pas l'actionner. Proposés : `light`, `switch`, `scene`, `climate`, `cover`, `media_player`, et `sensor` et `binary_sensor` en lecture. Serrures, alarmes, scripts, automatisations et tout autre type ne sont jamais proposés.
+
+- **Demander** (par défaut) : chaque action attend votre clic, comme [un outil réglé sur Demander](#outils-mcp).
+- **Automatique**, pour les lampes et les prises seulement, une par une : il agit dès que vous le demandez, et les tâches programmées peuvent s'en servir. Une tâche n'a pas accès à un appareil réglé sur Demander.
+- **Lecture seule**.
+
+Chauffage, scènes, volets et lecteurs demandent toujours : une scène peut cacher d'autres actions, et un volet peut être un garage. **N'autorisez pas une prise qui alimente un chauffage, un appareil médical ou un équipement de sécurité.** Lire un état ne demande jamais.
+
+Chaque action doit citer vos propres mots. L'appareil, le service et la valeur (luminosité, volume de 0 à 1, température dans les limites de l'appareil) sont vérifiés avant l'envoi, qui n'a lieu qu'une fois. Si Home Assistant ne répond pas à temps ou échoue en route, l'action n'est pas retentée : l'état est relu, et le compagnon dit ce qu'il confirme, ou qu'il ne sait pas.
+
+Le jeton ne va qu'à l'adresse enregistrée : aucune redirection n'est suivie, et une nouvelle adresse demande de ressaisir le jeton et repart sans appareil coché. Avec une adresse en `http://`, il circule en clair sur votre réseau. Ces réglages ne s'ouvrent que sur cet ordinateur ; depuis le téléphone, on peut toujours autoriser ou refuser une action.
 
 ## Moteur et contenu
 
@@ -285,9 +306,10 @@ Les phrases dites à voix haute restent hors des journaux : le lanceur démarre 
 - Les notifications push, par le service push de l'éditeur du navigateur (Google, Mozilla, Apple), chiffrées de bout en bout. Avec « Masquer le texte des notifications », le texte du rappel n'est pas envoyé.
 - Ce qu'un serveur MCP ou un outil écrit et approuvé fait avec son accès au réseau.
 - Les tâches confiées à Hermes, vers son adresse.
+- Ce qui est demandé à votre Home Assistant, vers son adresse, si vous l'activez. Les noms et états des appareils cochés vont aux serveurs de modèles.
 - Les téléchargements : uv depuis astral.sh, modèles depuis Hugging Face (installateur, et fastembed ou faster-whisper au premier usage), ce que GPT-SoVITS va chercher lui-même au premier usage, torch depuis download.pytorch.org, paquets depuis PyPI, le serveur de voix depuis GitHub, l'image Docker où les outils écrits sont testés et tournent. `update` lance `git fetch`.
 
-**Exposition au réseau.** L'application n'écoute que sur 127.0.0.1 et ::1, jamais sur une adresse publique. Elle vérifie les en-têtes Host et Origin avec une liste fixe, refuse les écritures venues d'un autre site, et refuse les changements d'outils, de Hermes et de Telegram sauf depuis cet ordinateur.
+**Exposition au réseau.** L'application n'écoute que sur 127.0.0.1 et ::1, jamais sur une adresse publique. Elle vérifie les en-têtes Host et Origin avec une liste fixe, refuse les écritures venues d'un autre site, et refuse les changements d'outils, de Hermes, de Telegram et de Home Assistant sauf depuis cet ordinateur.
 
 **Code d'accès.** Hearthside ne répond qu'à un navigateur qui a le code de `data/access.key`. Le lanceur ouvre votre navigateur avec ; le navigateur le garde ensuite dans un cookie, 400 jours au plus. Pour un autre navigateur ou un téléphone, tapez le code affiché dans le terminal. Pour le changer et fermer l'accès à tous les navigateurs, arrêtez Hearthside, supprimez `data/access.key` et relancez.
 

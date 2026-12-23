@@ -1,4 +1,4 @@
-// Connections: MCP tool servers, the messaging channel, the external agent.
+// Connections: MCP tool servers, the messaging channel, Home Assistant, the external agent.
 // --- tools ----------------------------------------------------------------
 // NAME=value lines. A saved variable is shown as "NAME=" (its value never reaches the page): empty keeps it.
 const envLines = (text) => Object.fromEntries(text.split("\n").map((l) => l.trim()).filter((l) => l.includes("="))
@@ -212,6 +212,70 @@ async function setupTelegram() {
     showTelegram(data.status);
   });
   await showTelegram();
+}
+
+// --- Home Assistant ---------------------------------------------------------
+// One device: ticked or not, and what the companion may do with it. Names come from Home Assistant: text only.
+function homeDevice(e, ticked) {
+  const li = document.createElement("li");
+  li.dataset.id = e.id;
+  li.dataset.name = e.name;
+  const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: ticked });
+  const label = document.createElement("label");
+  label.append(box, ` ${e.name} (${e.id}) `);
+  const mode = document.createElement("select");
+  mode.append(...e.modes.map((m) => new Option(t(m === "read" ? "home.mode.read" : `tools.mode.${m}`), m, false, m === e.mode)));
+  mode.setAttribute("aria-label", `${t("home.mode")}: ${e.name}`);
+  li.append(label, mode);
+  return li;
+}
+
+async function setupHome() {
+  const form = $("home-form");
+  if (!form) return;
+  const el = form.elements, list = $("home-devices");
+  let found = [], address = ""; // what the last test listed, and where
+  const show = (data) => {
+    if (data.url !== address) [found, address] = [[], data.url]; // another server: its devices are other ones
+    el.enabled.checked = data.enabled;
+    el.url.value = data.url;
+    el.token.value = "";
+    el.token.placeholder = data.has_token ? t("settings.key_saved") : "";
+    $("home-state").textContent = t(`home.state.${data.state}`) + (data.error ? ` (${t(`home.error.${data.error}`)})` : "");
+    $("home-state").classList.toggle("warning", ["error", "not_configured"].includes(data.state));
+    const allowed = new Set(data.entities.map((e) => e.id));
+    const others = found.filter((e) => !allowed.has(e.id));
+    list.replaceChildren(...data.entities.map((e) => homeDevice(e, true)), ...others.map((e) => homeDevice(e, false)));
+    $("home-none").hidden = list.children.length > 0;
+    markClean(form);
+  };
+  const save = async () => {
+    const body = { enabled: el.enabled.checked, url: el.url.value.trim(),
+      entities: [...list.children].filter((li) => li.querySelector("input").checked)
+        .map((li) => ({ id: li.dataset.id, name: li.dataset.name, mode: li.querySelector("select").value })) };
+    if (el.token.value.trim()) body.token = el.token.value.trim(); // left empty: the saved token is kept
+    const res = await sendJSON("PUT", "/api/home", body);
+    if (!res.ok) { showFieldErrors($("home-errors"), res); return false; }
+    $("home-errors").replaceChildren();
+    $("home-status").textContent = t("settings.saved");
+    show(res.data);
+    return true;
+  };
+  try { show(await getJSON("/api/home")); } catch (e) {
+    form.hidden = true;
+    $("home-local").hidden = e.message !== "403"; // from the phone
+    return;
+  }
+  form.addEventListener("submit", (e) => { e.preventDefault(); save(); });
+  form.hsSave = save; // the page's Save button
+  $("home-test").addEventListener("click", async () => {
+    if (form.dataset.dirty && !(await save())) return; // the test uses what is saved, and redraws the list
+    $("home-status").textContent = "…";
+    const { data } = await sendJSON("POST", "/api/home/test");
+    [found, address] = [data.found, data.status.url];
+    show(data.status);
+    $("home-status").textContent = data.ok ? `${t("home.test_ok")} ${found.length}` : t(`home.error.${data.error}`);
+  });
 }
 
 // --- agent ----------------------------------------------------------------

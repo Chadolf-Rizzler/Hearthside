@@ -47,6 +47,7 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
         patch.pop("tools", None)  # /api/tools only: the page never has the env values to send back
         patch.pop("telegram", None)  # /api/telegram only: same for the token
         patch.pop("hermes", None)  # /api/hermes only: same for the key
+        patch.pop("home", None)  # /api/home only: same for the token
         try:
             value = settings.preview({"welcomed": True, **patch})  # a save ends the welcome, but its own steps' ones
         except ValidationError as e:

@@ -24,7 +24,7 @@ from routes.backup import check
 
 AT = "2026-01-01T00:00:00+00:00"
 SECRETS = ("sk-SECRET-MODEL", "sk-SECRET-VOICE", "SECRET-ENV", "123456:SECRETSECRETSECRETSECRETSECRET1234", "sk-SECRET-HERMES",
-           "SECRET-PEM", "push.example/SECRET", "SECRET-MODEL-WEIGHTS")
+           "SECRET-PEM", "push.example/SECRET", "SECRET-MODEL-WEIGHTS", "SECRET-HOME")
 
 
 class Cut(BaseException):
@@ -41,7 +41,7 @@ class Backup(unittest.IsolatedAsyncioTestCase):
         self.chat.settings.update({
             "roles": {"fast": {"key": SECRETS[0]}}, "tts": {"key": SECRETS[1]},
             "tools": [{"id": "a", "name": "a", "command": ["x"], "env": {"K": SECRETS[2]}, "enabled": False}],
-            "telegram": {"token": SECRETS[3]}, "hermes": {"key": SECRETS[4]}})
+            "telegram": {"token": SECRETS[3]}, "hermes": {"key": SECRETS[4]}, "home": {"token": SECRETS[8]}})
         (self.data / "push.json").write_text(json.dumps({"private_pem": SECRETS[5], "subscriptions": [
             {"endpoint": f"https://{SECRETS[6]}", "keys": {"p256dh": "a", "auth": "b"}}]}))
         (self.data / "models").mkdir()

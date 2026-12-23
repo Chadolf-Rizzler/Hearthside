@@ -1,4 +1,4 @@
-"""MCP tool servers, the ones the companion wrote (approved here), and the external Hermes agent."""
+"""MCP tool servers, the ones the companion wrote (approved here), the external Hermes agent, and Home Assistant."""
 
 import secrets
 import shlex
@@ -11,8 +11,9 @@ from pydantic import Field, StrictBool, StringConstraints, ValidationError
 from conversation.chat import Chat
 from content.schemas import Strict
 from actions.hermes import HermesError
+from actions.home import modes
 from actions.maker import MakerError
-from core.settings import SettingsStore, ToolServer
+from core.settings import HomeEntity, SettingsStore, ToolServer
 
 from routes import invalid
 
@@ -34,6 +35,13 @@ class HermesIn(Strict):
     enabled: bool = False
     url: str = Field("", max_length=500)
     key: str | None = Field(None, max_length=500)  # None or empty: keep the saved one (the page never has it)
+
+
+class HomeIn(Strict):
+    enabled: bool = False
+    url: str = Field("", max_length=500)
+    token: str | None = Field(None, max_length=1000)  # None or empty: keep the saved one (the page never has it)
+    entities: list[HomeEntity] = Field([], max_length=50)
 
 
 class AnswerIn(Strict):
@@ -136,6 +144,35 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
     @api.post("/api/hermes/test")
     async def hermes_test():
         return {**await chat.hermes.test(), "status": chat.hermes.status()}
+
+    @api.get("/api/home")
+    def home_status():
+        return chat.home.status()
+
+    @api.put("/api/home")
+    async def home_put(h: HomeIn):
+        saved, url, token = settings.value.home, h.url.strip().rstrip("/"), (h.token or "").strip()
+        for i, e in enumerate(h.entities):
+            if e.mode not in modes(e.id):
+                return invalid([{"loc": ("entities", i, "mode"), "msg": "not a mode of this kind of device", "type": "literal_error"}])
+        value = {**h.model_dump(), "url": url, "token": token or saved.token}
+        if url != saved.url.rstrip("/"):  # another server: the saved token never goes there, and its devices are other ones
+            if saved.token and url and not token:
+                return invalid([{"loc": ("home", "token"), "msg": "the address changed: give the token again",
+                                 "type": "home_new_address"}])
+            value |= {"token": token, "entities": []}
+        try:
+            settings.update({"home": value})
+        except ValidationError as e:
+            return invalid(e.errors())
+        except OSError:
+            return JSONResponse({"error": "cannot save settings"}, status_code=500)
+        chat.home.changed((value["url"], value["token"]) != (saved.url, saved.token))
+        return chat.home.status()
+
+    @api.post("/api/home/test")
+    async def home_test():
+        return {**await chat.home.test(), "status": chat.home.status()}
 
     async def _hermes_do(action) -> JSONResponse | dict:
         try:

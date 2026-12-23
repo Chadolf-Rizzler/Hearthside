@@ -43,7 +43,7 @@ class Made(unittest.IsolatedAsyncioTestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.settings = SettingsStore(self.tmp / "settings.json")
         self.settings.update({"roles": {"fast": {"url": "http://127.0.0.1:1/v1", "model": "m"}}})
-        chat = SimpleNamespace(hermes=SimpleNamespace(tools=dict), via="page",
+        chat = SimpleNamespace(hermes=SimpleNamespace(tools=dict), home=SimpleNamespace(tools=dict), via="page",
                                history=[SimpleNamespace(role="user", content=ASKED)])
         self.tools = tl.Tools(self.settings, None, chat, self.tmp)
         self.maker = self.tools.maker

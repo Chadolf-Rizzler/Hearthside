@@ -30,6 +30,8 @@ OPEN = {"/unlock", "/api/unlock", "/health", "/offline", "/sw.js", "/manifest.we
 OPEN_UNDER = ("/static/", "/api/i18n/")
 # What runs programs or holds secrets: changed from this machine only, never through the phone's proxy.
 LOCAL_ONLY = ("/api/tools", "/api/hermes", "/api/telegram")  # the answers to the agent and to tool calls stay open to the phone
+LOCAL_ONLY_UNDER = ("/api/tools/", "/api/home/")
+LOCAL_READS = ("/api/home", "/api/home/")  # not even read from the phone: the devices of the house
 
 
 def create_app(
@@ -90,9 +92,10 @@ def create_app(
             cross_site = request.headers.get("sec-fetch-site") == "cross-site"
             if cross_site or (source and _origin(source) not in allowed_origins):
                 return JSONResponse({"error": "cross-origin request refused"}, status_code=403)
-            if request.method in UNSAFE_METHODS and (path in LOCAL_ONLY or path.startswith("/api/tools/")) \
-                    and request.url.hostname not in ("127.0.0.1", "localhost", "::1"):
-                return JSONResponse({"error": "local only"}, status_code=403)
+        local_only = path in LOCAL_READS or (
+            request.method in UNSAFE_METHODS and (path in LOCAL_ONLY or path.startswith(LOCAL_ONLY_UNDER)))
+        if local_only and request.url.hostname not in ("127.0.0.1", "localhost", "::1"):
+            return JSONResponse({"error": "local only"}, status_code=403)
         if path not in OPEN and not path.startswith(OPEN_UNDER) and not same(request.cookies.get(COOKIE, ""), code):
             if path.startswith("/api/"):
                 return JSONResponse({"error": "locked"}, status_code=401)

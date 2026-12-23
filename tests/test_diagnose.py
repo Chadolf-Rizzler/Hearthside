@@ -23,7 +23,7 @@ PLANTED = {
     "person": "Zébulonne", "city": "Trifouillis", "account": "1122334455", "tool": "OutilDeZeb", "folder": "/home/zebuser/Impots",
     "collection": "Dossier fiscal", "phone": "monpc.queue-secrete.ts.net", "persona": "Marguerite", "voice": "voixdemamie",
     "said": SAID, "memory": "Sa soeur habite Ouagadougou", "document": "IBAN FR7612345", "push": "pushFAUX666", "host": "serveur-prive.lan",
-    "access": "ABCD-EFGH-IJKL-2345",
+    "access": "ABCD-EFGH-IJKL-2345", "home_token": "homeFAUX777", "device": "Lampedezeb",
 }
 
 
@@ -53,7 +53,9 @@ class Diagnose(unittest.TestCase):
             "collections": [{"id": "c1", "name": p["collection"], "folders": [p["folder"]]}],
             "tools": [{"id": "t1", "name": p["tool"], "command": ["npx", p["env"]], "env": {"TOKEN": p["env"]}}],
             "telegram": {"enabled": True, "token": p["bot"], "allowed": [int(p["account"])]},
-            "hermes": {"enabled": True, "url": f"http://{p['host']}", "key": p["hermes"]}}), encoding="utf-8")
+            "hermes": {"enabled": True, "url": f"http://{p['host']}", "key": p["hermes"]},
+            "home": {"enabled": True, "url": f"http://{p['host']}:8123", "token": p["home_token"],
+                     "entities": [{"id": "light.lampedezeb", "name": p["device"], "mode": "auto"}]}}), encoding="utf-8")
         (self.data / "launcher.json").write_text(json.dumps({"services": [
             {"name": "tts", "command": ["/nowhere/python"], "cwd": "/home/zebuser/fish", "optional": True},
             {"name": "zebservice", "command": [p["folder"]], "env": {"K": p["env"]}, "optional": True}]}))
@@ -143,6 +145,7 @@ class Diagnose(unittest.TestCase):
         settings = json.loads(files["settings.json"])
         self.assertEqual(settings["roles"]["memory"]["model"], "llama3.2")
         self.assertEqual((settings["roles"]["fast"]["has_key"], settings["telegram"]["allowed"], settings["voice"]), (True, 1, "custom"))
+        self.assertEqual(settings["home"], {"enabled": True, "server": "another computer", "has_token": True, "devices": 1, "automatic": 1})
         system = json.loads(files["system.json"])
         self.assertTrue(system["hearthside"] and system["packages"]["fastapi"])
         self.assertIn("The model server (fast) does not answer", files["check.txt"])

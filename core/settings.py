@@ -93,6 +93,22 @@ class HermesSettings(Strict):
     key: str = Field("", max_length=500)
 
 
+class HomeEntity(Strict):
+    """A Home Assistant device the person ticked. `mode`: read, ask before each action, or act at once (home.py says
+    which kinds of device may be automatic)."""
+    id: str = Field(pattern=r"^[a-z0-9_]+\.[a-z0-9_]+$", max_length=255)  # it goes into a URL path
+    name: str = Field(min_length=1, max_length=100)
+    mode: Literal["read", "ask", "auto"] = "ask"
+
+
+class HomeSettings(Strict):
+    """Home Assistant (home.py). `token` is never sent to the page, never logged. Changed through /api/home only."""
+    enabled: bool = False
+    url: str = Field("", max_length=500, pattern=r"^(https?://[^\s/?#@]+(/[^\s?#@]*)?)?$")
+    token: str = Field("", max_length=1000, pattern=r"^[A-Za-z0-9._~+/=-]*$")
+    entities: list[HomeEntity] = Field([], max_length=50)  # the only ones the companion knows of
+
+
 RemoteHost = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$", max_length=253)]
 
 
@@ -125,6 +141,7 @@ class Settings(Strict):
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)  # changed through /api/telegram only
     hermes: HermesSettings = Field(default_factory=HermesSettings)  # changed through /api/hermes only
+    home: HomeSettings = Field(default_factory=HomeSettings)  # changed through /api/home only
     notify_hide_text: bool = False  # notifications say "a reminder", without its text (push.py, the page)
     # The phone: host names of a private-network HTTPS proxy (`tailscale serve`), "name" or "name:port"; read at start.
     remote: list[RemoteHost] = Field([], max_length=5)
@@ -190,4 +207,5 @@ class SettingsStore:
             server["env"] = sorted(server["env"])  # the names only
         data["telegram"]["has_token"] = bool(data["telegram"].pop("token"))
         data["hermes"]["has_key"] = bool(data["hermes"].pop("key"))
+        del data["home"]  # /api/home only, from this computer: the devices are not shown to the phone
         return data

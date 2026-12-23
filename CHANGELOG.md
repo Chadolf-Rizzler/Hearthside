@@ -14,6 +14,7 @@ Meant to be 0.2.0, the first public version.
 - Long-term memory with quotes, and a page to search, correct and forget; private thoughts; follow-up on dated events.
 - Reminders and scheduled tasks; search in your own documents.
 - MCP tools, asked before each call unless you set them to automatic; tools the companion writes and you approve; Hermes agent.
+- Home Assistant: reads and controls the devices you tick; each action asks first, unless you set a lamp or a plug to automatic.
 - Telegram, installable page, push notifications, phone access through a private-network proxy.
 - Export and restore of everything, packs, eight languages.
 - Installer, launcher and `update` for Linux, macOS and Windows.

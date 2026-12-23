@@ -12,6 +12,9 @@ server is set aside for REST seconds; an approved one is sent once. Results are 
 conversation is calm, as data (cleaned, capped), never stored as the person's words, and an
 announcement never runs a steward.
 
+Home Assistant's devices (home.py) are two more built-ins. There the click depends on the device, not the tool: an
+action waits like any other call, unless its device is set to automatic.
+
 The companion can also write a tool the person asks for (maker.py): a built-in of the steward like
 the agent's, with the same quote check; it runs only after the person approves it on the page, and always
 in the sandbox it was tested in.
@@ -42,6 +45,7 @@ from pydantic import BaseModel, ValidationError
 from core import processes
 from knowledge.documents import SECRET, clean
 from actions.hermes import HermesError
+from actions.home import HomeError, domain
 from actions.maker import Launch, Maker, MakerError
 from knowledge.quotes import ask_steward, data, quoted, recent_said, turn_words
 from core.settings import ToolServer
@@ -64,6 +68,8 @@ MAX_LINE = 16 * 1024 * 1024  # one JSON-RPC message
 STEWARD_MESSAGES = 4
 AGENT = "hermes-agent"  # built-in tools (hermes.py); "-" is not allowed in a server id: no clash
 MAKER = "tool-maker"  # built-in: the companion writes a tool (maker.py)
+HOME = "home-assistant"  # built-in: the devices the person ticked (home.py)
+HOME_ACTION = f"{HOME}.action"
 SANDBOX_ERROR = re.compile(r"^(bwrap|docker): |docker (api|daemon)", re.I)  # as bwrap and the docker client say it
 NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")  # a tool name the model can copy exactly
 
@@ -105,6 +111,19 @@ AGENT_SAYS = {
     "failed": "has failed. Its error: {}. Say so briefly.",
     "stopped": "has stopped the task (its last words: {}). Say so briefly.",
 }
+
+# A call to the home by its outcome; anything else is an error of the connection.
+HOME_SAYS = {
+    "state": "result: {}",
+    "confirmed": "it was done, Home Assistant confirms it. The device now: {}",
+    "unconfirmed": "it was sent once, but Home Assistant does not confirm that it worked. Say that you do not know, and "
+                   "that it is not tried again. The device now: {}",
+    "not_allowed": "nothing was done: this device or this action is not among the ones they allow. Say so briefly.",
+    "bad_value": "nothing was done: the device does not accept this value. Say so briefly, with what it accepts: {}",
+    "not_found": "nothing was done: Home Assistant does not know this device. Say so briefly.",
+    "refused": "nothing was done: Home Assistant refused the request. Say so briefly.",
+}
+HOME_DOWN = "nothing was done: Home Assistant cannot be used now ({}). Say so briefly; the settings page can test it."
 
 
 class ToolError(Exception):
@@ -315,9 +334,10 @@ def visible(text: str) -> str:
 
 @dataclass
 class Pending:
-    """A call waiting for the person's click, with its tool and server as they were when it was asked."""
+    """A call waiting for the person's click, with its tool and server as they were when it was asked. For an action on
+    the home, no server: tool["target"] is the device."""
     call: Call
-    server: ToolServer
+    server: ToolServer | None
     tool: dict
     via: str
     id: str = field(default_factory=lambda: secrets.token_hex(8))
@@ -400,8 +420,7 @@ class Tools:
             with contextlib.suppress(OSError):  # not saved: the check before each start still refuses them
                 self.settings.update({"tools": [{**s.model_dump(), "enabled": s.enabled and s.id not in off}
                                                 for s in self.settings.value.tools]})
-        if len(self.pending) > len(self.waiting()):
-            self._pending_changed()
+        self.drop_stale()
         servers = self.servers()
         for sid in list(self.conns):
             s = servers.get(sid)
@@ -443,17 +462,32 @@ class Tools:
     def waiting(self) -> list[Pending]:
         """The calls the person can still allow."""
         self.pending = [p for p in self.pending if 0 <= time.time() - p.at < APPROVAL
-                        and self._allowed(p.server, p.tool["name"], p.tool)]
+                        and (self._allowed(p.server, p.tool["name"], p.tool) if p.server
+                             else self.chat.home.target(p.call.arguments) == p.tool["target"])]
         return self.pending
+
+    def drop_stale(self) -> None:
+        """After a settings change: the open pages no longer show the calls it made expire."""
+        if len(self.pending) > len(self.waiting()):
+            self._pending_changed()
 
     def _pending_changed(self) -> None:
         self.chat.reminders.broadcast({"type": "tool_calls"})
 
     def pending_status(self) -> list[dict]:
         """For the page. The arguments as text: a browser would round a long number."""
-        return [{"id": p.id, "tool": p.tool["name"], "server": p.server.name, "quote": visible(p.call.quote),
-                 "arguments": visible(json.dumps(p.call.arguments, ensure_ascii=False, indent=2)),
-                 "expires_in": round(p.at + APPROVAL - time.time())} for p in self.waiting()]
+        out = []
+        for p in self.waiting():
+            if p.server:
+                tool, server = p.tool["name"], p.server.name
+            else:
+                target = p.tool["target"]
+                tool = f"{domain(target['id'])}.{p.call.arguments['service']}"
+                server = visible(f"Home Assistant: {target['name']}")
+            out.append({"id": p.id, "tool": tool, "server": server, "quote": visible(p.call.quote),
+                        "arguments": visible(json.dumps(p.call.arguments, ensure_ascii=False, indent=2)),
+                        "expires_in": round(p.at + APPROVAL - time.time())})
+        return out
 
     def decide(self, pid: str, allow: bool) -> bool:
         """The person's click on the call they saw. False: expired, or already answered."""
@@ -501,6 +535,7 @@ class Tools:
         now = time.monotonic()
         out = {f"{AGENT}.{name}": (None, t) for name, t in self.chat.hermes.tools().items()}
         out |= {f"{MAKER}.{name}": (None, t) for name, t in self.maker.tools().items()}
+        out |= {f"{HOME}.{name}": (None, t) for name, t in self.chat.home.tools().items()}
         for s in self.settings.value.tools:
             if s.enabled and self.resting.get(s.id, 0) <= now:
                 for t in self.listed.get(s.id, []):
@@ -515,7 +550,10 @@ class Tools:
     def note(self) -> str:
         """This turn's note: the tools as data, or "" without any."""
         tools = self.available()
-        return "\n".join([NOTE, *(f"- {k}: {self._description(t)}" for k, (_, t) in tools.items())]) if tools else ""
+        lines = [f"- {k}: {self._description(t)}" for k, (_, t) in tools.items()]
+        if home := tools.get(f"{HOME}.state"):
+            lines.append("  The home's devices, by name: " + ", ".join(clean(e["name"]) for e in home[1]["entities"]))
+        return "\n".join([NOTE, *lines]) if tools else ""
 
     async def steward(self, history: list, emotions) -> str:
         """Picks the calls the person asked for; starts the automatic ones, the others wait for a click. Returns
@@ -528,10 +566,19 @@ class Tools:
         asks = []
         for c in calls or []:
             server, tool = tools[c.tool]
-            if server is None or self._allowed(server, tool["name"], None):  # the agent and the maker ask on their own
+            name = tool["name"]
+            if c.tool == HOME_ACTION and (target := self.chat.home.target(c.arguments)) \
+                    and not self.chat.home.automatic(c.arguments):
+                try:
+                    await self.chat.home.check(c.arguments)  # no question about a call that cannot be made
+                except HomeError as e:
+                    self.add_results([{"tool": c.tool, "quote": c.quote, "via": self.chat.via, **self._home_failed(e)}])
+                    continue
+                tool, name = {**tool, "target": target}, f"{c.arguments['service']} {clean(target['name'])}"
+            elif server is None or self._allowed(server, tool["name"], None):  # the agent and the maker ask on their own
                 self._spawn(self._run(c, server, tool, self.chat.via))
                 continue
-            asks.append(tool["name"])
+            asks.append(name)
             if not any((p.call.tool, p.call.arguments) == (c.tool, c.arguments) for p in self.waiting()):
                 self.pending.append(Pending(c, server, tool, self.chat.via))
         if asks:
@@ -547,7 +594,8 @@ class Tools:
         for key, (_, t) in tools.items():
             schema = json.dumps(t.get("inputSchema") or {}, ensure_ascii=False)
             listed.append({"tool": key, "description": json.loads(self._description(t)),
-                           "input_schema": json.loads(schema) if len(schema) <= MAX_SCHEMA else "(too long)"})
+                           "input_schema": json.loads(schema) if len(schema) <= MAX_SCHEMA else "(too long)",
+                           **({"entities": t["entities"]} if "entities" in t else {})})
         raw = await ask_steward(self.http, self.settings.value.roles.fast, STEWARD, said,
                                 {**(facts or {}), "tools": listed}, "tool")
         if raw is None:
@@ -568,15 +616,30 @@ class Tools:
                 calls.setdefault(same, c)  # the same call twice runs once
         return list(calls.values())
 
-    def for_tasks(self) -> dict[str, tuple[ToolServer, dict]]:
-        """What a scheduled task may pick: the servers' tools. Not the agent (it answers later, and asks
-        questions) nor the tool maker (it needs the person's approval). Picking one that is not automatic fails
-        the task (reminders.py): nobody is there to allow it."""
-        return {k: v for k, v in self.available().items() if v[0] is not None}
+    def for_tasks(self) -> dict[str, tuple[ToolServer | None, dict]]:
+        """What a scheduled task may pick: the servers' tools, and the home's states and automatic devices. Not the
+        agent (it answers later, and asks questions) nor the tool maker (it needs the person's approval). Picking one
+        that is not automatic fails the task (reminders.py): nobody is there to allow it."""
+        return {k: v for k, v in self.available().items() if v[0] is not None} | \
+            {f"{HOME}.{name}": (None, t) for name, t in self.chat.home.tools(automatic=True).items()}
 
-    async def result(self, c: Call, server: ToolServer, tool: dict) -> dict:
+    @staticmethod
+    def _home_failed(e: HomeError) -> dict:
+        return {"home": e.code, "text": e.detail, "failed": True}
+
+    async def _home(self, c: Call, approved: dict | None = None) -> dict:
+        """One call to the home, never made again: what announcement() needs of it."""
+        try:
+            outcome, text = await self.chat.home.call(c.tool.partition(".")[2], c.arguments, approved)
+        except HomeError as e:
+            return self._home_failed(e)
+        return {"home": outcome, "text": text}
+
+    async def result(self, c: Call, server: ToolServer | None, tool: dict) -> dict:
         """One call, awaited: {"tool", "quote", "text"} or {"tool", "quote", "failed": True}."""
         item = {"tool": c.tool, "quote": c.quote}
+        if server is None:
+            return item | await self._home(c)
         try:
             item["text"] = await self.call(server, tool["name"], c.arguments)
         except ToolError:
@@ -589,6 +652,8 @@ class Tools:
         try:
             if c.tool.startswith(f"{MAKER}."):  # slow (a model, then a test): announced when done
                 item["text"] = await self.maker.call(tool["name"], c.arguments, c.quote)
+            elif c.tool.startswith(f"{HOME}."):
+                item |= await self._home(c, tool["target"] if approved else None)
             elif server is None:  # the agent: its questions and result come later, through hermes.py
                 return await self.chat.hermes.call(tool["name"], c.arguments, c.quote)
             else:
@@ -612,6 +677,9 @@ class Tools:
             if kind := r.get("hermes"):
                 says = AGENT_SAYS[kind].format(clean(r["text"][:MAX_RESULT]))
                 lines.append(f"- the agent you gave the task {data(r['task'])} {says}")
+            elif outcome := r.get("home"):
+                says = HOME_SAYS.get(outcome) or HOME_DOWN.format(outcome)
+                lines.append(f"{head}: {says.format(clean(r['text'][:MAX_RESULT]))}")
             elif r.get("failed") and r["tool"].startswith(f"{AGENT}."):
                 lines.append(f"{head}: the agent could not be reached or refused; say so briefly.")
             elif r.get("failed") and r["tool"].startswith(f"{MAKER}."):

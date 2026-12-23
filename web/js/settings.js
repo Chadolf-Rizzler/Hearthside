@@ -415,7 +415,7 @@ const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolea
 // A refused field in words: its label and what is wrong, from the type and limits the server sends.
 const FIELD_LABELS = {
   name: "documents.name", folders: "documents.folders", exclude: "documents.exclude", command: "tools.command", env: "tools.env", url: "hermes.url",
-  key: "settings.key", token: "telegram.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
+  key: "settings.key", token: "telegram.token", "home.token": "home.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
   user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", retries: "settings.retries", price_in: "settings.price_in", price_out: "settings.price_out", stt_model: "settings.stt_model",
 };
 function errorLine(e) {
@@ -425,7 +425,8 @@ function errorLine(e) {
   if (type === "missing" || (/too_short$/.test(type) && c.min_length === 1)) type = "missing"; // "at least 1" reads as required
   else if (type === "value_error" && name === "url") type = "url";
   const message = (ui[`error.${type}`] ?? t("error.invalid")).replace(/\{(\w+)\}/g, (_, k) => c[k] ?? "");
-  return name ? `${FIELD_LABELS[name] ? t(FIELD_LABELS[name]) : name} — ${message}` : message;
+  const label = FIELD_LABELS[e.field] ?? FIELD_LABELS[name];
+  return name ? `${label ? t(label) : name} — ${message}` : message;
 }
 
 function showFieldErrors(list, res) {

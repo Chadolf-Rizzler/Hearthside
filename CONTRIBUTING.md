@@ -34,7 +34,7 @@ Node.js is needed for the tests of the page's voice and of the avatar's movement
 |---|---|
 | `conversation/` | turns, model client, private thoughts |
 | `knowledge/` | memory, documents, embeddings |
-| `actions/` | tools, reminders and tasks, Hermes |
+| `actions/` | tools, reminders and tasks, Hermes, Home Assistant |
 | `channels/` | voice, Telegram, push |
 | `content/` | avatars, voices, personas, packs |
 | `core/` | settings, files, start |

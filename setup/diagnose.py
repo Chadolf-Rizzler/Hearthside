@@ -204,6 +204,8 @@ def settings_report(s: Settings) -> dict:
         "telegram": {"enabled": s.telegram.enabled, "has_token": bool(s.telegram.token), "allowed": len(s.telegram.allowed),
                      "spontaneous": s.telegram.spontaneous},
         "hermes": {"enabled": s.hermes.enabled, "server": address(s.hermes.url), "has_key": bool(s.hermes.key)},
+        "home": {"enabled": s.home.enabled, "server": address(s.home.url), "has_token": bool(s.home.token),
+                 "devices": len(s.home.entities), "automatic": sum(e.mode == "auto" for e in s.home.entities)},
     }
 
 
@@ -241,8 +243,9 @@ def system_report(project: Path, data_dir: Path) -> dict:
 def scrub(text: str, s: Settings, content: Content) -> str:
     """Hides every private value of the settings, wherever it would have slipped in."""
     private = [r.key for r in (*(getattr(s.roles, n) for n in type(s.roles).model_fields), s.tts)]
-    private += [s.user_name, s.city, s.telegram.token, s.hermes.key, *map(str, s.telegram.allowed), *s.remote]
+    private += [s.user_name, s.city, s.telegram.token, s.hermes.key, s.home.token, *map(str, s.telegram.allowed), *s.remote]
     private += [v for t in s.tools for v in (t.name, t.id, *t.env.values())]
+    private += [v for e in s.home.entities for v in (e.id, e.name)]
     private += [v for c in s.collections for v in (c.name, *c.folders)]
     for kind in ("personalities", "voices", "avatars"):
         private += [v for i in content.ids(kind) if i != "default" for v in (i, content.get(kind, i).name)]

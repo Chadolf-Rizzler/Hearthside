@@ -22,6 +22,7 @@ from content.loader import Content
 from knowledge.documents import Documents, DocumentStore
 from conversation.expression import ReplyParser, cut_to_heard, strip_reasoning, vocabulary
 from actions.hermes import Hermes
+from actions.home import Home
 from conversation.llm import LLMError, Role, on_usage, stream_chat
 from knowledge.memory import Memory, MemoryStore
 from actions import reminders as rem
@@ -91,6 +92,7 @@ class Chat:
                                                          lambda: self.settings.value.timezone), settings, http, self)
         self.tools = tl.Tools(settings, http, self, Path(data_dir))
         self.hermes = Hermes(settings, http, self, Path(data_dir) / "hermes.json")
+        self.home = Home(settings, http, self)
         self.muse = Muse(settings, http, self, Path(data_dir) / "muse.json")
         self._speaking_until = 0.0
         self.telegram = Telegram(settings, http, self, Path(data_dir) / "telegram.json")

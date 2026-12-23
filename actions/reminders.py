@@ -21,11 +21,12 @@ until it ends, so a run missed while the app was down starts at the next start, 
 It goes in steps (list, then read): the tool steward sees the earlier results, as data, and picks the
 next calls, at most MAX_STEPS times and MAX_CALLS (tools.py) calls in the whole run; a task that still
 wants a call after that has failed. Every call of every step must quote the person's words recorded when
-the task was created, never a result. Nothing is kept between steps: a run cut short starts over. Nothing
-a run produces is read by the reminder steward, so a tool result never creates or changes a task. Its
-result goes through the outbox like a reminder. MAX_FAILURES failed runs in a row pause it and tell the
-person. It only uses the tools set to automatic: a run that needs another one fails before calling it, and says at
-once which one to set.
+the task was created, never a result. Nothing is kept between steps: a run cut short starts over, unless it
+acted on the home (it may have worked): that one has failed. Nothing a run produces is read by the
+reminder steward, so a tool result never creates or changes a task. Its result goes
+through the outbox like a reminder. MAX_FAILURES failed runs in a row pause it and tell the person. It only
+uses the tools set to automatic: a run that needs another one fails before calling it, and says at once which
+one to set.
 """
 
 import asyncio
@@ -42,7 +43,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, StringConstraints, TypeAdapter, ValidationError, field_validator, model_validator
 
-from actions.tools import MAX_CALLS, MAX_RESULT
+from actions.tools import HOME_ACTION, MAX_CALLS, MAX_RESULT
 from core.atomic import atomic_write, load_json
 from content.schemas import Strict
 from conversation.expression import TERMINAL, spoken, strip_reasoning
@@ -201,6 +202,7 @@ class Fired(Strict):
     quote: str = ""  # a task run: the task's quote (a one-off task is gone once fired)
     failed: bool = False  # a task's failure notice (it paused, or a one-off run failed)
     permission: bool = False  # it failed because a tool asks first; the text names it
+    acted: bool = False  # a task run that sent an action to the home: cut short, it does not start again
 
 
 class Saved(Strict):
@@ -291,6 +293,11 @@ class ReminderStore:
             self.data.outbox.extend(fired)
             self._save()
         return fired
+
+    def acting(self, run: Fired) -> None:
+        """Before an action is sent, saved: if the save fails, nothing is sent."""
+        run.acted = True
+        self._save()
 
     def finish(self, run: Fired, result: str | None, now: datetime, needs: str = "") -> Fired | None:
         """A task run ended (`result` None: it failed). In one save: the run leaves, the task keeps its
@@ -541,6 +548,8 @@ class Reminders:
         role = self.settings.value.roles.fast
         if not (role.url and role.model):
             raise RuntimeError("no model")
+        if run.acted:
+            raise RuntimeError("cut short after it acted")
         tools = self.chat.tools
         made, results = [], []
         for step in range(MAX_STEPS + 1):  # the last round only asks whether the task is complete
@@ -562,11 +571,17 @@ class Reminders:
             if not left:
                 raise RuntimeError(f"still incomplete after {step} steps and {len(made)} calls")
             picked = [usable[c.tool] for c in calls[:left]]
-            if asks := dict.fromkeys(f"{s.name}: {t['name']}" for s, t in picked if t["name"] not in s.auto):
+            if asks := dict.fromkeys(f"{s.name}: {t['name']}" for s, t in picked if s and t["name"] not in s.auto):
                 raise NeedsPermission(", ".join(asks))
             for c in calls[:left]:  # not in _free: a call cut and made again could act twice
+                if c.tool == HOME_ACTION:
+                    self.store.acting(run)
                 results.append(await tools.result(c, *usable[c.tool]))
                 made.append(c)
+                if unsure := results[-1].get("home") == "unconfirmed":  # no other try, in any form
+                    break
+            if unsure:
+                break
         if results and all(r.get("failed") for r in results):
             raise RuntimeError("every tool call failed")
         reply = await self._free(lambda: self._compose(run, results, tools))
@@ -582,6 +597,8 @@ class Reminders:
                          f"({wall(now, self.store.tz):%Y-%m-%d %H:%M}): say so briefly")
         if results:
             lines.append(tools.announcement(results))
+        else:
+            lines.append("- no tool was called: never say that something was done or checked")
         # The persona's prompt, not the conversation: the run answers the task, not the last message.
         prompt = [{"role": "system", "content": self.chat.system()}, {"role": "user", "content": "\n".join(lines)}]
         reply = "".join([t async for t in stream_chat(self.http, self.settings.value.roles.fast, prompt)])
