@@ -150,6 +150,11 @@ async function setupWelcome() {
     return save({ tts_engine: v, tts: kept ? {} : { url: TTS_DEFAULTS[v] } });
   };
 
+  // The trial needs the speech server chosen above: saved first.
+  $("voice-make").addEventListener("click", async () => {
+    if (await saveVoice()) openVoiceMaker(async () => { await showVoice(); next.focus(); });
+  });
+
   // --- 5: hello ---
   const ready = () => settings.roles.fast.url && settings.roles.fast.model;
   const showHello = () => {

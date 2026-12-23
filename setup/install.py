@@ -118,7 +118,8 @@ WHISPERS = {  # what the person is asked to choose from
     "whisper-large-v3-turbo": "the most accurate, 1.6 GB: wants a graphics card with 8 GB or more",
 }
 ENGINES = {
-    "fish-speech": "fish-speech 1.5: en, zh, ja, ko, fr, de, ar, es (not ru or pt); 1.5 GB of weights",
+    "fish-speech": "fish-speech 1.5: en, zh, ja, ko, fr, de, ar, es (not ru or pt); 1.5 GB of weights, "
+                   "for non-commercial use only (CC BY-NC-SA 4.0)",
     "gpt-sovits": "GPT-SoVITS v2: Chinese, English, Japanese, Korean and Cantonese only (no French); 1.1 GB; "
                   "needs ffmpeg, cmake and a C++ compiler",
 }
@@ -584,6 +585,8 @@ class Installer:
         flag = "--sovits-dir" if self.engine == "gpt-sovits" else "--fish-dir"
         if tts_unsupported():  # said by the summary: not a failure
             return
+        if self.engine == "fish-speech":
+            self.out(f"    {self.say('fish_license')}")
         if self.check:
             tag = shutil.which("git") and capture(["git", "-C", str(d), "describe", "--tags", "--exact-match"]).stdout.strip()
             self.note("installed" if tag == server["tag"] else "missing", f"{self.engine} {server['tag']} ({d})")

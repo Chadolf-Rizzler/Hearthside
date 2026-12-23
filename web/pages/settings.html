@@ -22,6 +22,7 @@
 <script src="/static/js/chat.js" defer></script>
 <script src="/static/js/speech.js" defer></script>
 <script src="/static/js/listen.js" defer></script>
+<script src="/static/js/voice-maker.js" defer></script>
 <script src="/static/js/reminders.js" defer></script>
 <script src="/static/js/settings.js" defer></script>
 <script src="/static/js/connections.js" defer></script>
@@ -251,6 +252,12 @@
         <h3 data-i18n="settings.voice_title">Voice</h3>
         <label class="hs-field"><span data-i18n="settings.voice">Voice pack</span>
           <select id="voice" name="voice" form="settings-form"></select></label>
+        <div class="hs-row hs-voice-tools">
+          <button type="button" class="hs-btn" id="voice-new" data-i18n="make.title">Create a voice</button>
+          <button type="button" class="hs-btn" id="voice-rename" data-i18n="make.rename" hidden>Rename</button>
+          <button type="button" class="hs-btn" id="voice-remove" data-i18n="make.remove" hidden>Delete</button>
+        </div>
+        <p class="hs-hint" id="voice-list-status" role="status"></p>
         <label class="hs-field"><span data-i18n="settings.tts_engine">Speech server</span>
           <select id="tts_engine" name="tts_engine" form="settings-form">
             <option value="fish-speech">fish-speech</option>

@@ -11,10 +11,11 @@ import importlib
 import logging
 import threading
 import time
+from pathlib import Path
 
 import httpx
 
-from content.loader import Content
+from content.loader import CLIP_SECONDS, Content
 from content.schemas import Voice
 from conversation.llm import Role
 
@@ -30,6 +31,8 @@ SOVITS_LANGUAGES = {"zh", "en", "ja", "ko", "yue"}  # GPT-SoVITS's own; any othe
 # What each server was trained on (fish-speech 1.5.1's README, GPT-SoVITS v2): another language may sound
 # wrong or fail. The settings page says so; nothing is refused.
 TTS_LANGUAGES = {"fish-speech": {"en", "zh", "ja", "ko", "fr", "de", "ar", "es"}, "gpt-sovits": SOVITS_LANGUAGES}
+# The clip each server takes. GPT-SoVITS refuses any other length (its TTS.py).
+CLIP_LENGTHS = {"fish-speech": CLIP_SECONDS, "gpt-sovits": (3.0, 10.0)}
 
 
 class VoiceError(Exception):
@@ -53,19 +56,27 @@ async def synthesize(http: httpx.AsyncClient, server: Role, content: Content, vo
         path = content.asset("voices", voice_id, clip.audio)
     if not path:
         raise VoiceError("no_voice", 503)
+    return await imitate(http, server, path, clip.text, text, engine, language)
+
+
+async def imitate(http: httpx.AsyncClient, server: Role, path: Path, prompt: str,
+                  text: str, engine: str, language: str) -> bytes:
+    """`text` as WAV, in the voice of the recording at `path`, whose words are `prompt`."""
+    if not server.url:
+        raise VoiceError("tts_not_configured", 503)
     if engine == "gpt-sovits":
         # GPT-SoVITS (api_v2.py) reads the reference from its own disk: it must run on this computer.
         endpoint = f"{server.url}/tts"
         body = {
             "text": text, "text_lang": language if language in SOVITS_LANGUAGES else "auto",
-            "ref_audio_path": str(path), "prompt_text": clip.text, "prompt_lang": "auto",
+            "ref_audio_path": str(path), "prompt_text": prompt, "prompt_lang": "auto",
             "media_type": "wav", "streaming_mode": False,
         }
     else:
         endpoint = f"{server.url}/v1/tts"
         body = {
             "text": text, "format": "wav", "normalize": True, "streaming": False,
-            "references": [{"audio": base64.b64encode(path.read_bytes()).decode(), "text": clip.text}],
+            "references": [{"audio": base64.b64encode(path.read_bytes()).decode(), "text": prompt}],
             "use_memory_cache": "on",  # the server encodes the reference once, not every sentence
         }
     headers = {"Authorization": f"Bearer {server.key}"} if server.key else {}

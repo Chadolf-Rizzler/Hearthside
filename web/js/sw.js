@@ -5,7 +5,7 @@
 const VERSION = "__VERSION__";
 const CACHE = `hearthside-${VERSION}`;
 const SHELL = ["/offline", "/static/js/page.js", "/static/js/ui.js", "/static/js/theme.js", "/static/js/template.js",
-  "/static/js/chat.js", "/static/js/speech.js", "/static/js/listen.js", "/static/js/reminders.js", "/static/js/settings.js",
+  "/static/js/chat.js", "/static/js/speech.js", "/static/js/listen.js", "/static/js/voice-maker.js", "/static/js/reminders.js", "/static/js/settings.js",
   "/static/js/connections.js", "/static/js/memory.js", "/static/js/app.js", "/static/js/scene.js", "/static/js/vrm.js", "/static/js/mic-worklet.js",
   "/static/css/app.css", "/static/css/offline.css",
   "/static/css/templates/console.css", "/static/vendor/fonts/fonts.css",

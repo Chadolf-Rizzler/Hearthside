@@ -78,6 +78,7 @@ async function setupSettings() {
     if (form.elements.remote) form.elements.remote.value = s.remote.join(", ");
     if (form.elements.voice) {
       fillSelect(form.elements.voice, s.voices, s.voice);
+      showVoiceTools();
       form.elements["tts.url"].value = s.tts.url || TTS_DEFAULTS[s.tts_engine];
       form.elements.tts_engine.value = s.tts_engine;
       form.elements["tts.key"].value = "";

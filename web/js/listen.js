@@ -159,24 +159,39 @@ async function keepAwake() {
   } catch { /* refused or unsupported: listening still works */ }
 }
 
-async function startListening() {
+// The chosen microphone, its 20 ms frames given to `onFrame`. `clean`: without echo nor noise, for recognition;
+// a voice to copy is taken as it is. Rejects if refused. Also used by voice-maker.js.
+async function openMic(clean, onFrame) {
+  const mic = { stream: await navigator.mediaDevices.getUserMedia({ audio: {
+    deviceId: prefs.mic ? { exact: prefs.mic } : undefined, echoCancellation: clean, noiseSuppression: clean, autoGainControl: true,
+  } }) };
   try {
-    listener.stream = await navigator.mediaDevices.getUserMedia({ audio: {
-      deviceId: prefs.mic ? { exact: prefs.mic } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-    } });
-    listener.ctx = new AudioContext();
-    await listener.ctx.audioWorklet.addModule("/static/js/mic-worklet.js");
+    mic.ctx = new AudioContext();
+    await mic.ctx.audioWorklet.addModule("/static/js/mic-worklet.js");
+    const node = new AudioWorkletNode(mic.ctx, "mic");
+    mic.ctx.createMediaStreamSource(mic.stream).connect(node);
+    node.connect(mic.ctx.destination); // silent output; keeps the node pulled in every browser
+    node.port.onmessage = (e) => onFrame(e.data);
+    return mic;
+  } catch (e) { closeMic(mic); throw e; }
+}
+
+function closeMic({ stream, ctx }) {
+  stream?.getTracks().forEach((track) => track.stop());
+  ctx?.close().catch(() => {});
+}
+
+async function startListening() {
+  let vad = null;
+  try {
+    Object.assign(listener, await openMic(true, (frame) => vad?.(frame)));
     await loadSilero();
   } catch {
     stopListening();
     voiceStatus("voice.error.mic_denied");
     return false;
   }
-  const node = new AudioWorkletNode(listener.ctx, "mic");
-  listener.ctx.createMediaStreamSource(listener.stream).connect(node);
-  node.connect(listener.ctx.destination); // silent output; keeps the node pulled in every browser
-  const vad = detector(listener.ctx.sampleRate, onSpeechStart, onUtterance, onSilence, dropDraft);
-  node.port.onmessage = (e) => vad(e.data);
+  vad = detector(listener.ctx.sampleRate, onSpeechStart, onUtterance, onSilence, dropDraft);
   listener.on = true;
   transcribe([new Float32Array(1600)], 16000); // loads the model now, not on the first words
   keepAwake();
@@ -188,8 +203,7 @@ async function startListening() {
 function stopListening() {
   listener.on = false;
   dropDraft();
-  listener.stream?.getTracks().forEach((track) => track.stop());
-  listener.ctx?.close().catch(() => {});
+  closeMic(listener);
   listener.lock?.release().catch(() => {});
   Object.assign(listener, { stream: null, ctx: null, lock: null });
   voiceStatus("voice.off");

@@ -21,6 +21,7 @@
 <script src="/static/js/chat.js" defer></script>
 <script src="/static/js/speech.js" defer></script>
 <script src="/static/js/listen.js" defer></script>
+<script src="/static/js/voice-maker.js" defer></script>
 <script src="/static/js/reminders.js" defer></script>
 <script src="/static/js/settings.js" defer></script>
 <script src="/static/js/connections.js" defer></script>
@@ -76,7 +77,10 @@
         <p class="hs-hint" data-i18n="welcome.voice.install">If this speech server is not installed yet, stop Hearthside, run this command, then start it again:</p>
         <p class="mono" id="voice-command"></p>
       </div>
-      <p class="hs-hint" id="voice-clip" data-i18n="voice.error.no_voice" hidden></p>
+      <div id="voice-clip" hidden>
+        <p class="hs-hint" data-i18n="voice.error.no_voice">The voice pack has no recording: replies are only written.</p>
+        <button type="button" class="hs-btn" id="voice-make" data-i18n="make.title">Create a voice</button>
+      </div>
     </section>
     <section data-step="5" aria-labelledby="step-hello" hidden>
       <h2 id="step-hello" tabindex="-1" data-i18n="welcome.hello.title">Say hello</h2>

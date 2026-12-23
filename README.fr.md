@@ -52,8 +52,10 @@ Deux serveurs de voix. L'installateur demande lequel :
 
 | Serveur | Langues | Poids | Il faut |
 |---|---|---|---|
-| fish-speech 1.5 (par défaut) | en, zh, ja, ko, fr, de, ar, es | 1,5 Go | `git` ; sous macOS, d'abord `brew install portaudio` |
+| fish-speech 1.5 (par défaut) | en, zh, ja, ko, fr, de, ar, es | 1,5 Go, usage non commercial | `git` ; sous macOS, d'abord `brew install portaudio` |
 | GPT-SoVITS v2 | zh, en, ja, ko, cantonais. Pas de français. | 1,1 Go | `git`, `ffmpeg`, `cmake`, un compilateur C++ |
+
+> **Attention :** les poids de fish-speech 1.5 sont sous licence [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr), non commerciale. La licence MIT de Hearthside ne les couvre pas.
 
 ### Outils système
 
@@ -127,6 +129,14 @@ La même section limite la quantité de texte envoyée au modèle en une fois (`
 Réglages › Voix. L'adresse du serveur de voix est écrite par l'installateur (`http://127.0.0.1:8080` pour fish-speech, `:9880` pour GPT-SoVITS). Le lanceur le démarre d'après `data/launcher.json`.
 
 Une voix est un extrait WAV de référence et sa transcription exacte, avec en option un extrait par émotion. Le serveur l'imite. La voix par défaut n'a pas d'extrait : tant que vous n'en ajoutez pas, le compagnon ne fait qu'écrire.
+
+**Créer une voix** (dans Réglages › Voix, et à l'étape de la voix de la page d'accueil) : nommez-la, enregistrez environ 10 secondes ou importez un WAV, corrigez la transcription, confirmez que la personne enregistrée est d'accord, écoutez un essai, puis enregistrez. La voix est utilisée aussitôt. Sans le composant `voice`, le texte s'écrit à la main. Le micro demande `localhost` ou HTTPS ; l'import marche partout.
+
+- Le fichier est un WAV PCM à 16 kHz ou plus, de 20 Mo au plus. Il dure de 3 à 30 s avec fish-speech, de 3 à 10 s avec GPT-SoVITS : un extrait plus long fait pour l'un ne marche pas avec l'autre.
+- Un essai abandonné ne garde aucun fichier. L'extrait n'est envoyé qu'au serveur de voix réglé.
+- Un nom déjà pris demande confirmation. Remplacer une voix supprime aussi ses extraits par émotion.
+- **Renommer** change le nom affiché, pas l'identifiant. **Supprimer** la voix utilisée revient à la voix par défaut. La voix livrée ne se renomme pas et ne se supprime pas.
+- Les extraits par émotion s'ajoutent à la main dans `user-content/voices/<id>.json`.
 
 La reconnaissance vocale tourne dans Hearthside. Sans le composant `voice`, la page cache le micro.
 
@@ -326,4 +336,4 @@ Les tests utilisent `unittest`, de la bibliothèque standard. pytest n'est pas u
 
 [MIT](LICENSE).
 
-Elle ne couvre que le code propre à Hearthside. Les fichiers tiers de `web/vendor/` gardent leur propre licence. Le Cubism Core de Live2D (`web/vendor/live2d/live2dcubismcore-*.min.js`) est propriétaire : il relève de la [licence propriétaire de Live2D](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html), pas de MIT. Lisez-la avant de redistribuer Hearthside ou d'en faire un usage commercial.
+Elle ne couvre que le code propre à Hearthside. Les fichiers tiers de `web/vendor/` gardent leur propre licence. Le Cubism Core de Live2D (`web/vendor/live2d/live2dcubismcore-*.min.js`) est propriétaire : il relève de la [licence propriétaire de Live2D](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html), pas de MIT. Lisez-la avant de redistribuer Hearthside ou d'en faire un usage commercial. Les poids de fish-speech 1.5, que l'installateur télécharge, sont sous licence CC BY-NC-SA 4.0 : aucun usage commercial.

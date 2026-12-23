@@ -52,8 +52,10 @@ Two speech servers. The installer asks which one:
 
 | Server | Languages | Weights | Needs |
 |---|---|---|---|
-| fish-speech 1.5 (default) | en, zh, ja, ko, fr, de, ar, es | 1.5 GB | `git`; on macOS `brew install portaudio` first |
+| fish-speech 1.5 (default) | en, zh, ja, ko, fr, de, ar, es | 1.5 GB, non-commercial use | `git`; on macOS `brew install portaudio` first |
 | GPT-SoVITS v2 | zh, en, ja, ko, Cantonese. No French. | 1.1 GB | `git`, `ffmpeg`, `cmake`, a C++ compiler |
+
+> **Warning:** the weights of fish-speech 1.5 are under the [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) license, which is non-commercial. Hearthside's MIT license does not cover them.
 
 ### System tools
 
@@ -127,6 +129,14 @@ The same section limits how much text is sent to the model at once (`prompt_toke
 Settings › Voice. The speech server's address is set by the installer (`http://127.0.0.1:8080` for fish-speech, `:9880` for GPT-SoVITS). The launcher starts it from `data/launcher.json`.
 
 A voice is a reference WAV clip and its exact transcript, optionally one clip per emotion. The server imitates it. The default voice has no clip: until you add one, the companion only writes.
+
+**Create a voice** (in Settings › Voice, and on the welcome page's voice step): name it, record about 10 seconds or import a WAV, correct the transcript, confirm that the person recorded agrees, listen to a trial, then save. The voice is used at once. Without the `voice` component, the text is typed by hand. The microphone needs `localhost` or HTTPS; importing works everywhere.
+
+- The file is a PCM WAV at 16 kHz or more, 20 MB at most. It lasts 3 to 30 s with fish-speech, 3 to 10 s with GPT-SoVITS: a longer clip made for the first does not work with the second.
+- An abandoned trial keeps no file. The clip is only sent to the speech server you set.
+- A name already used asks for confirmation. Replacing a voice also deletes its per-emotion clips.
+- **Rename** changes the name shown, not the id. **Delete** on the voice in use goes back to the default one. The built-in voice cannot be renamed or deleted.
+- Per-emotion clips are added by hand in `user-content/voices/<id>.json`.
 
 Speech recognition runs in Hearthside. Without the `voice` component, the page hides the microphone.
 
@@ -326,4 +336,4 @@ The tests use `unittest` from the standard library. pytest is not a dependency. 
 
 [MIT](LICENSE).
 
-It covers Hearthside's own code only. The third-party files in `web/vendor/` keep their own licenses. The Live2D Cubism Core (`web/vendor/live2d/live2dcubismcore-*.min.js`) is proprietary: it falls under the [Live2D Proprietary Software License](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html), not MIT. Read it before you redistribute Hearthside or use it commercially.
+It covers Hearthside's own code only. The third-party files in `web/vendor/` keep their own licenses. The Live2D Cubism Core (`web/vendor/live2d/live2dcubismcore-*.min.js`) is proprietary: it falls under the [Live2D Proprietary Software License](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html), not MIT. Read it before you redistribute Hearthside or use it commercially. The weights of fish-speech 1.5, which the installer downloads, are under CC BY-NC-SA 4.0: no commercial use.

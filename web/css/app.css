@@ -286,6 +286,15 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-ask { padding: 0; border: 0; background: none; color: var(--hs-text); }
 .hs-ask::backdrop { background: rgb(0 0 0 / .7); }
 .hs-ask .hs-row { justify-content: center; }
+.hs-make { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 0; border: 1px solid var(--hs-line-2); border-radius: 16px; background: var(--hs-bg); color: var(--hs-text); }
+.hs-make::backdrop { background: rgb(0 0 0 / .7); }
+.hs-make .hs-group { margin: 0; padding: 18px; border: 0; }
+.hs-make h2 { margin: 0 0 8px; font-size: 22px; }
+.hs-make .hs-row, .hs-make progress, .hs-make audio, .hs-voice-tools { margin: 0 0 14px; }
+.hs-make progress, .hs-make audio { display: block; width: 100%; }
+.hs-make [hidden] { display: none; }
+#make-try { margin: 6px 0 14px; }
+#make-status:empty { display: none; }
 .hs-role { padding: 14px 0 0; border-top: 1px solid var(--hs-line); }
 .hs-role:first-child { padding-top: 0; border-top: 0; }
 .hs-role-name { margin: 0 0 8px; font-weight: 700; }
