@@ -152,7 +152,7 @@ class Made(unittest.IsolatedAsyncioTestCase):
             conn = await self.tools._get(server)  # the runtime speaks MCP
             try:
                 self.assertEqual([t["name"] for t in self.tools.listed[server.id]], ["add"])
-                self.assertEqual(await self.tools.call(server, "add", {"a": 2, "b": 3}), answer)
+                self.assertEqual(await self.tools.call(server, "add", {"a": 2, "b": 3}, self.tools.listed[server.id][0]), answer)
             finally:
                 await conn.close()
             self.maker.forget(server.id)

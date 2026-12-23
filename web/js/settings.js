@@ -69,6 +69,7 @@ async function setupSettings() {
     if (form.elements.user_gender) form.elements.user_gender.value = s.user_gender;
     if (form.elements.notify_hide_text) form.elements.notify_hide_text.checked = s.notify_hide_text;
     if (form.elements.rerank) form.elements.rerank.checked = s.rerank;
+    if (form.elements.prompt_tokens) form.elements.prompt_tokens.value = s.prompt_tokens;
     fillSelect(form.speech_language, s.languages, s.speech_language);
     language = s.speech_language;
     if (form.elements.muse_frequency) form.elements.muse_frequency.value = s.muse_frequency;
@@ -158,6 +159,7 @@ async function setupSettings() {
     if (form.elements.user_gender) patch.user_gender = form.elements.user_gender.value;
     if (form.elements.notify_hide_text) patch.notify_hide_text = form.elements.notify_hide_text.checked;
     if (form.elements.rerank) patch.rerank = form.elements.rerank.checked;
+    if (form.elements.prompt_tokens) patch.prompt_tokens = form.elements.prompt_tokens.valueAsNumber;
     if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
     if (form.elements.remote) patch.remote = form.elements.remote.value.toLowerCase().split(",").map((h) => h.trim()).filter(Boolean);

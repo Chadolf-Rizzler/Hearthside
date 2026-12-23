@@ -13,10 +13,12 @@ from unittest import mock
 
 from actions import reminders as rem
 from actions import tools as tl
+from core.settings import ToolServer
 from knowledge.quotes import turn_words
 
 ASKED = "Chaque jour à 8h, résume les nouveaux fichiers de mon dossier Notes"
 QUOTE = "résume les nouveaux fichiers de mon dossier Notes"
+NOTES = ToolServer(id="notes", name="Notes", command=["x"], auto=["list", "read"])
 
 
 def settings(url="http://model"):
@@ -28,7 +30,7 @@ class FakeTools:
         self.tool_text, self.planned = tool_text, []
 
     def for_tasks(self):
-        return {"notes.read": (object(), {"name": "read"})}
+        return {"notes.read": (NOTES, {"name": "read"})}
 
     async def plan(self, said, words, tools, facts=None, made=()):
         self.planned.append((said, words, facts))
@@ -42,7 +44,7 @@ class FakeTools:
 
 
 def chat(tools=None):
-    return SimpleNamespace(busy=False, tools=tools or FakeTools(), prompt=lambda: [{"role": "system", "content": "persona"}],
+    return SimpleNamespace(busy=False, tools=tools or FakeTools(), system=lambda: "persona",
                            content=SimpleNamespace(get=lambda _: None))
 
 
@@ -121,13 +123,25 @@ class Tasks(unittest.IsolatedAsyncioTestCase):
             picked = await tl.Tools.plan(fake, [("user", QUOTE)], [QUOTE], tools)
         self.assertEqual([c.arguments["n"] for c in picked], list(range(tl.MAX_CALLS)))
 
+    async def test_failed_tool_text_stays_out_of_the_log(self):
+        reply = {"isError": True, "content": [{"type": "text", "text": f"cannot do: {ASKED}"}]}
+        conn = SimpleNamespace(request=mock.AsyncMock(return_value=reply), mask=lambda text: text)
+        conf = settings()
+        conf.value.tools = [NOTES]
+        tools = tl.Tools(conf, None, None, Path(self.dir.name))
+        with mock.patch.object(tools, "_get", mock.AsyncMock(return_value=conn)), \
+                self.assertLogs(tl.log, "WARNING") as logs, self.assertRaises(tl.ToolError):
+            await tools.call(NOTES, "read", {})
+        self.assertIn("tool_failed", logs.output[0])
+        self.assertNotIn(ASKED, "".join(logs.output))
+
     async def run_steps(self, *replies):
         """A daily task run once with the real steward check; `replies`: the steward's, one per step (the
         last one repeats). Returns (what the steward was given, the calls made, the store)."""
         s = self.store()
         s.add("résumer Notes", datetime(2026, 12, 21, 8), "daily", "task", QUOTE)
         s.fire(datetime(2026, 12, 21, 8, tzinfo=timezone.utc))
-        listed = {"notes.list": (None, {"name": "list"}), "notes.read": (None, {"name": "read"})}
+        listed = {"notes.list": (NOTES, {"name": "list"}), "notes.read": (NOTES, {"name": "read"})}
         given, made = [], []
 
         async def ask(http, role, system, said, facts, what):

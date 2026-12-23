@@ -26,23 +26,26 @@ function toolServerItem(s) {
   const state = document.createElement("p");
   state.textContent = t(`tools.state.${s.state}`) + (s.error ? ` (${t(`tools.error.${s.error}`)})` : "");
   const tools = document.createElement("ul");
-  const toggles = s.tools.map((tool) => {
-    const [input, label] = box(tool.on, "");
+  const modes = s.tools.map((tool) => {
+    const mode = document.createElement("select");
+    mode.append(...["ask", "auto", "off"].map((m) => new Option(t(`tools.mode.${m}`), m, false, m === tool.mode)));
+    const label = document.createElement("label");
     const item = document.createElement("li");
     const desc = document.createElement("span");
     desc.textContent = tool.description; // data from the server
-    label.append(tool.name);
+    label.append(mode, ` ${tool.name}`);
     item.append(label, " — ", desc);
     tools.append(item);
-    return [tool.name, input];
+    return [tool.name, mode];
   });
-  if (!toggles.length) tools.append(Object.assign(document.createElement("li"), { textContent: t("tools.none") }));
+  if (!modes.length) tools.append(Object.assign(document.createElement("li"), { textContent: t("tools.none") }));
   const errors = Object.assign(document.createElement("ul"), { className: "errors" });
   const remove = Object.assign(document.createElement("button"), { type: "button", textContent: t("tools.remove") });
+  const inMode = (m) => modes.filter(([, select]) => select.value === m).map(([n]) => n);
   const put = async () => {
     const res = await sendJSON("PUT", `/api/tools/${s.id}`, {
       name: name.value, command: command.value, env: envLines(env.value), enabled: enabled.checked,
-      isolated: isolated.checked, off: toggles.filter(([, i]) => !i.checked).map(([n]) => n),
+      isolated: isolated.checked, off: inMode("off"), auto: inMode("auto"),
     });
     if (res.ok) showTools(res.data); else showFieldErrors(errors, res);
   };
@@ -107,6 +110,45 @@ async function showTools(data) {
   list.replaceChildren(...data.servers.map(toolServerItem));
   if (!data.servers.length) list.append(Object.assign(document.createElement("li"), { className: "hs-hint", textContent: t("tools.no_servers") }));
   if (data.servers.some((s) => s.state === "starting")) setTimeout(showTools, 2000);
+}
+
+// The calls waiting for the person, on the main page. A card already there is kept as it is: nothing moves under a click.
+let toolCallsTimer = null;
+async function showToolCalls(calls) {
+  const list = $("tool-calls");
+  if (!list) return;
+  try { calls ??= await getJSON("/api/tool-calls"); } catch { return; }
+  for (const li of [...list.children]) if (!calls.some((c) => c.id === li.dataset.id)) li.remove();
+  for (const c of calls) {
+    if ([...list.children].some((li) => li.dataset.id === c.id)) continue;
+    const li = document.createElement("li");
+    li.dataset.id = c.id;
+    const line = (tag, text) => li.append(Object.assign(document.createElement(tag), { textContent: text })); // data: text only
+    line("p", t("tools.call.title"));
+    line("p", `${t("tools.call.tool")} ${c.tool}`);
+    line("p", `${t("tools.call.server")} ${c.server}`);
+    line("p", t("tools.call.arguments"));
+    line("pre", c.arguments);
+    line("p", `${t("tools.call.quote")} « ${c.quote} »`);
+    const answer = (label, allow) => {
+      const b = actionButton(t(label), async () => {
+        for (const x of li.querySelectorAll("button")) x.disabled = true;
+        const res = await sendJSON("POST", `/api/tool-calls/${c.id}`, { allow }).catch(() => ({ status: 0 }));
+        if (res.ok) { showToolCalls(res.data); return; }
+        toast(t(res.status === 404 ? "tools.call.expired" : "status.unreachable"), true);
+        for (const x of li.querySelectorAll("button")) x.disabled = false;
+        showToolCalls();
+      });
+      b.setAttribute("aria-label", `${t(label)}: ${c.tool}`);
+      return b;
+    };
+    const buttons = Object.assign(document.createElement("div"), { className: "hs-row" });
+    buttons.append(answer("hermes.allow", true), answer("hermes.deny", false));
+    li.append(buttons);
+    list.append(li);
+  }
+  clearTimeout(toolCallsTimer);
+  if (calls.length) toolCallsTimer = setTimeout(showToolCalls, 1000 * (1 + Math.min(...calls.map((c) => c.expires_in))));
 }
 
 async function setupTools() {

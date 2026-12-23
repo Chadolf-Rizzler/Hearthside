@@ -259,7 +259,7 @@ class Telegram:
                 await self.send(uid, event["text"])
             elif kind in ("replied", "turn") or kind in TERMINAL:
                 if kind == "error" and not "".join(parts).strip():
-                    await self.send(uid, self.text("telegram.error"))
+                    await self.send(uid, self.text("chat.error.too_long" if event["code"] == "too_long" else "telegram.error"))
                 await flush()
             if kind in TERMINAL:
                 return

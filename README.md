@@ -112,6 +112,8 @@ Everything is set in the Settings page. Settings live in `data/settings.json` (f
 
 Settings › Models. Each role has a URL (with `/v1`, e.g. `http://127.0.0.1:11434/v1`), a key, a model, a timeout and a retry count. Optional roles can copy the fast role's URL and key.
 
+The same section limits how much text is sent to the model at once (`prompt_tokens`, 4000 by default, suited to a 4096-token window). It counts the instructions, persona, memory and document notes, and history, in estimated tokens (one per 3 UTF-8 bytes: about 3 Latin letters, or 1 Chinese, Japanese or Korean character). Past the limit, the oldest messages are left out, then the notes; the saved history and the memory writer are not affected. A message too long on its own gets an error and is never cut. With a larger model, raise the limit, but keep it below the context window to leave room for the reply.
+
 | Role | Does | If empty |
 |---|---|---|
 | fast | streams the reply | nothing answers: required |
@@ -150,11 +152,23 @@ Excerpts reach the model as quoted data, never as instructions.
 
 ### MCP tools
 
-Settings › Tools and agent. Add an MCP server as a command (argv, never a shell) with its environment variables (secrets: never shown again, masked in errors). By default a server is isolated: it sees only PATH and a private home in `data/tools/<id>/`, none of your environment variables. This limits what it sees. It is not a sandbox. You can turn single tools off.
+Settings › Tools and agent. Add an MCP server as a command (argv, never a shell) with its environment variables (secrets: never shown again, masked in errors). By default a server is isolated: it sees only PATH and a private home in `data/tools/<id>/`, none of your environment variables. This limits what it sees. It is not a sandbox.
 
-How a call happens: the companion replies first, then a steward (fast role) picks the calls. Each call must quote your own words from this turn, checked before it runs. At most 3 calls per turn. Results are announced when the conversation is calm, as data.
+Each tool has three modes:
 
-These settings can only be changed from this computer, not through the phone proxy.
+- **Ask** (the default, for tools you already had too): each call waits for you.
+- **Automatic**: it runs as soon as you ask for it. Scheduled tasks can only use these.
+- **Off**.
+
+A server can label its own tools as harmless (MCP annotations). Hearthside ignores that: only your choice counts.
+
+How a call happens: the companion replies first, then a steward (fast role) picks the calls. Each call must quote your own words from this turn, checked before it runs, whatever the tool's mode. At most 3 calls per turn.
+
+For a tool set to Ask, the main page then shows the tool, its server, the full arguments and your words, with **Allow** and **Refuse**. Those exact arguments are sent once, and not again if the call fails. A request expires after 10 minutes, when its tool or server changes, or when Hearthside restarts. You can answer from the phone too. If you asked from Telegram, the companion tells you to confirm on the page: a "yes" in the chat does not count.
+
+Results are announced when the conversation is calm, as data.
+
+The tools' settings can only be changed from this computer, not through the phone proxy.
 
 #### Tools the companion writes
 
@@ -172,7 +186,7 @@ Without `bwrap` or Docker, or without a model, the companion does not offer this
 
 Ask in the conversation. Reminders are one-off or repeat daily, weekly, monthly or yearly, in your time zone (Settings › General). Delivery goes to the open page, else a push notification, else Telegram, else a background tab, else it waits for the next connection. An unconfirmed reminder is never lost on restart.
 
-A task is a reminder that acts: at the set time the companion runs it with your tools, outside the conversation. It can work in up to 3 steps, each using the results of the ones before, with at most 3 tool calls in all. Every call must quote what you said when you created it; a tool's result never counts as a quote. A task that is not complete after its last step counts as failed. 3 failed runs in a row pause it and tell you. Tasks are listed in Settings › Tools and agent › Scheduled tasks.
+A task is a reminder that acts: at the set time the companion runs it with your tools, outside the conversation. It can work in up to 3 steps, each using the results of the ones before, with at most 3 tool calls in all. Every call must quote what you said when you created it; a tool's result never counts as a quote. A task that is not complete after its last step counts as failed. Nobody is there to confirm a call, so a task only uses tools set to Automatic. If it needs another one, it fails and tells you which one to set. 3 failed runs in a row pause it and tell you. Tasks are listed in Settings › Tools and agent › Scheduled tasks.
 
 ### Telegram, PWA and push
 
@@ -192,7 +206,7 @@ tailscale serve --bg http://127.0.0.1:4228
 
 Use the port the launcher shows. If it changes, run this command again with the new one.
 
-Then write the proxy's host name (e.g. `mypc.your-tailnet.ts.net`) in Settings › General › Open it on the phone, and restart Hearthside. Host names are read at start. Other names are refused (DNS-rebinding protection). From the phone you cannot change tools, the agent or Telegram.
+Then write the proxy's host name (e.g. `mypc.your-tailnet.ts.net`) in Settings › General › Open it on the phone, and restart Hearthside. Host names are read at start. Other names are refused (DNS-rebinding protection). From the phone you can allow or refuse a tool call, but not change tools, the agent or Telegram.
 
 ### Hermes agent
 

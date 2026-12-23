@@ -47,6 +47,12 @@ CONSIDER = (
 SPEAKING = 8.0  # seconds a "speaking" signal from the page lasts: it expires if the tab dies mid-sentence
 
 
+def size(text: str) -> int:
+    """Estimated tokens of one message. UTF-8 bytes, not characters: Chinese, Japanese and Korean take 3 bytes
+    and about a token each, Latin text about 3 letters a token. The 5 cover rounding and the chat template."""
+    return len(text.encode()) // 3 + 5
+
+
 class Message(BaseModel):
     role: Literal["user", "assistant"]
     content: str
@@ -90,7 +96,7 @@ class Chat:
         page_visible, page_hidden = self.reminders.channels
         self.reminders.channels = [page_visible, self.push, self.telegram, page_hidden]
         self.reminders.relay = self.telegram.relay
-        self._recalled = ""  # this turn's memory, documents and reminders notes, shared by both stages
+        self._recalled: list[str] = []  # this turn's memory, documents and reminders notes, shared by both stages
         self._remind = False  # the reply asked the engine to change reminders ([remind])
         self._tool = False  # the reply asked the engine to call a tool ([tool])
         self.via = "page"  # where the person's last message came from: tool results answer there
@@ -146,7 +152,8 @@ class Chat:
         languages = {i: self.content.get("languages", i).name for i in self.content.ids("languages")}
         return vocabulary(self.content.get("emotions"), languages, self.settings.value.speech_language)
 
-    def prompt(self) -> list[dict]:
+    def system(self) -> str:
+        """The instructions: persona, speaking rules, reply format."""
         s = self.settings.value
         # Read every turn: hot reload and fallback to the default personality come for free.
         persona = self.content.get("personalities", s.personality)
@@ -155,24 +162,56 @@ class Chat:
         city_line = speech.phrases.get("user_city", "").replace("{city}", s.city) if s.city else ""
         genders = [speech.phrases.get(f"{key}.{g}", "") for key, g in (("persona_gender", persona.gender), ("user_gender", s.user_gender)) if g]
         parts = (persona.text, speech.instructions, speech.style, name_line, city_line, *genders, self.format_doc(), rem.HOW)
-        system = "\n\n".join(p for p in parts if p)
+        return "\n\n".join(p for p in parts if p)
+
+    def prompt(self, note: str = "") -> list[dict]:
+        """What the model is sent, within settings.prompt_tokens. `note` (engine, not the person) is a final
+        user-role turn. Raises LLMError("too_long") if the person's last message cannot fit."""
+        system, notes = self.system(), [n for n in self._recalled if n]
+        window = self.history[-CONTEXT_MESSAGES:]
+        if all(m.role != "user" for m in window):  # their last message stays, however many came after it
+            window = [*[m for m in self.history if m.role == "user"][-1:], *window]
+        said = [(m.role, strip_reasoning(m.said) if m.role == "assistant" else m.content) for m in window]
+        said = [(role, text) for role, text in said if text]  # empty: a follow-up never spoken
+        last = max((i for i, (role, _) in enumerate(said) if role == "user"), default=None)
+        limit, required = self.settings.value.prompt_tokens, size(system)
+        if note:
+            required += size(note)
+        if last is not None:
+            required += size(said[last][1])
+        if required > limit:
+            raise LLMError("too_long")
+        optional = sum(size(text) for i, (_, text) in enumerate(said) if i != last) + sum(map(size, notes))
+        over = required + optional - limit
+        # Oldest messages first, then the notes; the newest message last (a follow-up is about it).
+        dropped = set()
+        older = [i for i in range(len(said) - 1) if i != last]
+        while over > 0 and older:
+            i = older.pop(0)
+            dropped.add(i)
+            over -= size(said[i][1])
+        while over > 0 and notes:
+            over -= size(notes.pop(0))
+        if over > 0:
+            dropped.add(len(said) - 1)
         recent: list[dict] = []
-        for m in self.history[-CONTEXT_MESSAGES:]:
-            text = strip_reasoning(m.said) if m.role == "assistant" else m.content
-            if not text:  # a follow-up never spoken
+        for i, (role, text) in enumerate(said):
+            if i in dropped:
                 continue
             # Merged: a failed turn leaves two user messages in a row, which many chat templates refuse.
-            if recent and recent[-1]["role"] == m.role:
+            if recent and recent[-1]["role"] == role:
                 recent[-1]["content"] += "\n\n" + text
             else:
-                recent.append({"role": m.role, "content": text})
+                recent.append({"role": role, "content": text})
         while recent and recent[0]["role"] == "assistant":  # the window may start mid-turn; templates refuse that
             recent.pop(0)
         # The memory note goes with the newest message, not the system one: a prefix that stays the same
         # between turns lets local servers reuse their prompt cache.
         last_user = max((i for i, m in enumerate(recent) if m["role"] == "user"), default=None)
-        if self._recalled and last_user is not None:
-            recent[last_user] = {"role": "user", "content": f"{self._recalled}\n\n{recent[last_user]['content']}"}
+        if last_user is not None:
+            recent[last_user]["content"] = "\n\n".join([*notes, recent[last_user]["content"]])
+        if note:
+            recent.append({"role": "user", "content": note})
         return [{"role": "system", "content": system}, *recent]
 
     async def clear(self) -> None:
@@ -210,7 +249,7 @@ class Chat:
     async def _spontaneous(self, events: asyncio.Queue, note: str) -> None:
         self._started = True
         try:
-            self._recalled = self.reminders.note()  # the previous turn's time and list would be stale
+            self._recalled = [self.reminders.note()]  # the previous turn's time and list would be stale
             await self._fast(events, self.settings.value.roles.fast, note)
             events.put_nowait({"type": "done"})
             self.memory.kick()
@@ -267,7 +306,7 @@ class Chat:
                 else:
                     notes.append(found)
             notes += [self.reminders.note(), self.tools.note(), self.muse.note()]
-            self._recalled = "\n\n".join(n for n in notes if n)
+            self._recalled = notes
             # No considered stage after an empty reply: its instruction would follow the user's message.
             if await self._fast(events, roles.fast) and roles.considered.url and roles.considered.model:
                 await self._consider(events, roles.considered)
@@ -292,7 +331,7 @@ class Chat:
         if changes:
             events.put_nowait({"type": "reminders", "changes": changes})
         if note:  # ask which one, or own up to a failure
-            self._recalled = self.reminders.note()
+            self._recalled = [self.reminders.note()]
             events.put_nowait({"type": "turn"})
             await self._fast(events, role, note)
 
@@ -332,8 +371,7 @@ class Chat:
         start, first, parts = time.monotonic(), None, []
         failure, cancelled, parser = None, False, self._parser()
         try:
-            prompt = [*self.prompt(), {"role": "user", "content": note}] if note else self.prompt()
-            async for text in stream_chat(self.http, role, prompt):
+            async for text in stream_chat(self.http, role, self.prompt(note)):
                 if first is None:
                     first = time.monotonic() - start
                 parts.append(text)
@@ -359,8 +397,7 @@ class Chat:
         """Drafts the considered follow-up. Its failure never affects the fast reply."""
         start, first, parts, status = time.monotonic(), None, [], "error"
         try:
-            prompt = [*self.prompt(), {"role": "user", "content": CONSIDER}]
-            async for text in stream_chat(self.http, role, prompt):
+            async for text in stream_chat(self.http, role, self.prompt(CONSIDER)):
                 if first is None:
                     first = time.monotonic() - start
                 parts.append(text)

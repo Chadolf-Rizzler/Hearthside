@@ -131,6 +131,16 @@ class Update(unittest.TestCase):
         with self.assertRaises(ValueError):
             migrate(path)
 
+    def test_refused_settings_keep_their_values_out_of_the_error(self):
+        path = self.data / "settings.json"
+        for bad in ({"hermes": {"api_key": "sk-private"}}, {"telegram": {"token": ["sk-private"]}}):
+            with self.subTest(bad=bad):
+                path.write_text(json.dumps(bad))
+                with self.assertRaises(ValueError) as e:
+                    migrate(path)
+                self.assertNotIn("sk-private", str(e.exception))
+                self.assertIn(next(iter(bad)), str(e.exception))  # still says which field
+
 
 if __name__ == "__main__":
     unittest.main()

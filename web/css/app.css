@@ -184,6 +184,12 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-notices:empty { display: none; }
 .hs-notices li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 8px 8px 14px; border-left: 3px solid var(--hs-accent); border-radius: 10px; background: var(--hs-panel-2); }
 .hs-notices li.missed { border-left-color: var(--hs-warn); }
+.hs-calls-box { display: flex; min-height: 0; max-height: 60dvh; }
+.hs-calls { flex: 1; min-width: 0; padding: 8px 16px 0; overflow-y: auto; }
+.hs-calls li { display: block; overflow-wrap: anywhere; }
+.hs-calls p { margin: 0 0 6px; }
+.hs-calls .hs-row { position: sticky; bottom: 0; padding: 6px 0; background: var(--hs-panel-2); } /* in sight, however long the arguments */
+.hs-calls pre { margin: 0 0 8px; white-space: pre-wrap; } /* whole: a cut end could be what the person would refuse */
 .hs-log { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .chat-line { max-width: 85%; padding: 9px 14px; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-line.companion { align-self: flex-start; border-bottom-left-radius: 6px; background: var(--hs-bubble); color: var(--hs-text); }
@@ -302,6 +308,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 #collections > li, #tool-servers > li, #muse-journal > li, #agent-tasks > li { padding: 12px; border: 1px solid var(--hs-line); border-radius: 12px; background: var(--hs-panel-2); font-size: 16px; overflow-wrap: anywhere; }
 #collections form, #tool-servers form { display: grid; gap: 8px; }
 #collections p, #tool-servers p, #muse-journal p, #agent-tasks p { margin: 0 0 6px; }
+#tool-servers select { width: auto; }
 #tool-servers ul, #agent-tasks ol { margin: 4px 0; padding-left: 20px; }
 #agent-tasks .agent-wants { white-space: pre-wrap; }
 .errors { margin: 6px 0; padding: 0; list-style: none; }

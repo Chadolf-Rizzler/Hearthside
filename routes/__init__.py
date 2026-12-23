@@ -24,7 +24,7 @@ for _type, _suffix in [("application/wasm", ".wasm"), ("text/javascript", ".mjs"
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # What runs programs or holds secrets: changed from this machine only, never through the phone's proxy.
-LOCAL_ONLY = ("/api/tools", "/api/hermes", "/api/telegram")  # the agent's task answers stay open to the phone
+LOCAL_ONLY = ("/api/tools", "/api/hermes", "/api/telegram")  # the answers to the agent and to tool calls stay open to the phone
 
 
 def create_app(

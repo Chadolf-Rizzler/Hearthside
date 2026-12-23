@@ -120,6 +120,7 @@ function connectEvents(visibility, delay = 2000) {
   events = new EventSource("/api/events");
   events.onopen = () => {
     visibility(); // each (re)connection counts as visible on the engine side until told
+    showToolCalls(); // each (re)connection: one may have come meanwhile
     if (!lostEvents) return;
     lostEvents = false;
     showStatus();
@@ -135,6 +136,7 @@ function connectEvents(visibility, delay = 2000) {
     const ev = JSON.parse(e.data);
     if (ev.type === "avatar") { window.Scene?.refresh(); return; } // another avatar, or its files changed
     if (ev.type === "hermes") { showAgent(); return; } // the agent's tasks changed
+    if (ev.type === "tool_calls") { showToolCalls(); return; } // one came, was answered or expired
     if (ev.type !== "reminder") { handle(ev); return; }
     showNotice(ev);
     if (document.hidden) systemNotice(ev);

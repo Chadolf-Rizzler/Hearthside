@@ -64,6 +64,8 @@ class ToolServer(Strict):
     enabled: bool = True
     isolated: bool = True  # only PATH and a private home: none of the person's environment variables
     off: list[Annotated[str, StringConstraints(max_length=200)]] = Field([], max_length=500)  # tools turned off
+    # Tools that run without the person's click; any other one asks first. A name also in `off` is off.
+    auto: list[Annotated[str, StringConstraints(max_length=200)]] = Field([], max_length=500)
 
 
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -102,6 +104,9 @@ class Settings(Strict):
     personality: str = "default"
     speech_language: str = "en"  # the one language: the companion's, and the page's; the model can switch it ([lang:..])
     roles: Roles = Field(default_factory=Roles)
+    # Most sent to the model per reply, in estimated tokens (chat.size). The default suits a 4096-token window: the
+    # estimate runs high, which leaves room for the reply.
+    prompt_tokens: int = Field(4000, ge=1000, le=1_000_000)
     user_name: str = Field("", max_length=100)
     # IANA name. Empty: the system's. Checked on PUT, not here: a bad value must not quarantine the file.
     timezone: str = Field("", max_length=64)

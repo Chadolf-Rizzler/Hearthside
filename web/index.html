@@ -106,6 +106,8 @@
       <ol class="hs-log" id="messages" aria-live="polite" aria-relevant="additions"></ol>
       <p class="hs-empty" data-i18n="chat.empty">Nothing yet — say hi.</p>
     </div>
+    <!-- outside the thread, which scrolls to the last message: a call waiting for permission stays in sight -->
+    <div class="hs-calls-box" role="alert"><ul class="hs-notices hs-calls" id="tool-calls"></ul></div>
     <form class="hs-compose" id="chat-form">
       <button type="button" class="hs-round hs-mic" id="voice-listen" aria-pressed="false" data-i18n-aria-label="voice.listen" aria-label="Listen">
         <svg class="hs-i" aria-hidden="true"><use href="#i-mic"/></svg></button>

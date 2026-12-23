@@ -10,7 +10,8 @@ NonEmpty = Annotated[str, Field(min_length=1)]
 
 
 class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")  # a typo in a field name is reported, not ignored
+    # A typo in a field name is reported, not ignored; the error never shows the value (it may be a key).
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     def assets(self) -> dict[str, str]:
         """Field -> file the item references, relative to its own folder user-content/<category>/<id>/."""

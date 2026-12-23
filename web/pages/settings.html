@@ -176,6 +176,11 @@
       <h2 id="modeles-h" data-i18n="settings.s.models">Models</h2>
       <div class="hs-group" id="roles"></div>
       <div class="hs-group">
+        <label class="hs-field"><span data-i18n="settings.prompt_tokens">Most text sent to the model at once (tokens, estimated)</span>
+          <input type="number" id="prompt_tokens" name="prompt_tokens" form="settings-form" min="1000" max="1000000" step="1" aria-describedby="prompt-tokens-help"></label>
+        <p class="hs-hint" id="prompt-tokens-help" data-i18n="settings.prompt_tokens_help">Keep it below the model's context window, to leave room for the reply. Past it, the oldest messages are left out of what is sent; the saved conversation does not change.</p>
+      </div>
+      <div class="hs-group">
         <details class="hs-fold">
           <summary data-i18n="timings.title">Response times</summary>
           <p class="hs-hint" data-i18n="timings.voice_help">The "voice" lines are the turns you spoke: their times are counted from your last sound.</p>
@@ -341,6 +346,7 @@
       <div class="hs-group">
         <h3 data-i18n="tools.title">Tools</h3>
         <p class="hs-hint" data-i18n="tools.help">Programs the companion can use (MCP servers).</p>
+        <p class="hs-hint" data-i18n="tools.mode.help">Ask: each call waits for your click on the main page. Automatic: it runs as soon as you ask for it, and scheduled tasks can use it.</p>
         <ul id="tool-servers"></ul>
         <h4 data-i18n="tools.made.title">Tools the companion wrote</h4>
         <p class="hs-hint" data-i18n="tools.made.help">Written when you ask for one, checked and tested in a sandbox. Nothing runs before you approve it.</p>

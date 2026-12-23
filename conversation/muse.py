@@ -111,10 +111,9 @@ class Muse:
         self._now = False
         before, role = self.chat.history[-1:], self.settings.value.roles.muse
         self.journal.seen = self._last_user()  # even if it fails: no retry loop on a broken server
-        prompt = [*self.chat.prompt(), {"role": "user", "content": THINK}]
         start, status = time.monotonic(), "error"
         try:
-            raw = first_json("".join([t async for t in stream_chat(self.http, role, prompt)]))
+            raw = first_json("".join([t async for t in stream_chat(self.http, role, self.chat.prompt(THINK))]))
             t = Thought.model_validate(raw if isinstance(raw, dict) else {})
             status = "done"
         except asyncio.CancelledError:

@@ -23,6 +23,11 @@ class ToolIn(Strict):
     enabled: bool = True
     isolated: bool = True
     off: list[Annotated[str, StringConstraints(max_length=200)]] = Field([], max_length=500)
+    auto: list[Annotated[str, StringConstraints(max_length=200)]] = Field([], max_length=500)
+
+
+class DecisionIn(Strict):
+    allow: StrictBool
 
 
 class HermesIn(Strict):
@@ -61,7 +66,7 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
             env = {k: v or env[k] for k, v in t.env.items() if v or k in env}
         try:
             return ToolServer(id=sid, name=t.name, command=command, env=env, enabled=t.enabled,
-                              isolated=t.isolated, off=t.off)
+                              isolated=t.isolated, off=t.off, auto=t.auto)
         except ValidationError as e:
             return invalid(e.errors())
 
@@ -99,6 +104,17 @@ def routes(chat: Chat, settings: SettingsStore) -> APIRouter:
         except MakerError as e:
             return JSONResponse({"error": e.code}, status_code=404 if e.code == "no_tool" else 409)
         return _save_tools([*settings.value.tools, new])
+
+    # Not under /api/tools: the phone may answer a request, not change the tools (LOCAL_ONLY).
+    @api.get("/api/tool-calls")
+    async def tool_calls():  # async, like the click: both change the list, on the event loop
+        return chat.tools.pending_status()
+
+    @api.post("/api/tool-calls/{pid}")
+    async def tool_call_decide(pid: str, d: DecisionIn):
+        if not chat.tools.decide(pid, d.allow):
+            return JSONResponse({"error": "expired"}, status_code=404)
+        return chat.tools.pending_status()
 
     @api.get("/api/hermes")
     def hermes_status():

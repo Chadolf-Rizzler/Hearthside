@@ -112,6 +112,8 @@ Tout se règle dans la page des réglages. Les réglages sont dans `data/setting
 
 Réglages › Modèles. Chaque rôle a une URL (avec `/v1`, par exemple `http://127.0.0.1:11434/v1`), une clé, un modèle, un délai et un nombre de nouvelles tentatives. Les rôles optionnels peuvent reprendre l'URL et la clé du rôle rapide.
 
+La même section limite la quantité de texte envoyée au modèle en une fois (`prompt_tokens`, 4000 par défaut, adapté à une fenêtre de 4096 tokens). Elle compte les instructions, la persona, les notes de mémoire et de documents et l'historique, en tokens estimés (un pour 3 octets UTF-8 : environ 3 lettres latines, ou 1 caractère chinois, japonais ou coréen). Au-delà, les messages les plus anciens ne sont plus envoyés, puis les notes ; l'historique enregistré et l'écriture des souvenirs ne changent pas. Un message trop long à lui seul donne une erreur et n'est jamais coupé. Avec un plus grand modèle, augmentez la limite, en restant sous la fenêtre de contexte pour laisser de la place à la réponse.
+
 | Rôle | Fait | Si vide |
 |---|---|---|
 | rapide (fast) | écrit la réponse au fil de l'eau | rien ne répond : obligatoire |
@@ -150,11 +152,23 @@ Les extraits arrivent au modèle comme des données citées, jamais comme des in
 
 ### Outils MCP
 
-Réglages › Outils et agent. Ajoutez un serveur MCP sous forme de commande (une liste d'arguments, jamais un shell) avec ses variables d'environnement (secrètes : jamais réaffichées, masquées dans les erreurs). Par défaut un serveur est isolé : il ne voit que PATH et un dossier personnel privé dans `data/tools/<id>/`, aucune de vos variables d'environnement. Cela limite ce qu'il voit. Ce n'est pas un bac à sable. On peut désactiver un outil à la fois.
+Réglages › Outils et agent. Ajoutez un serveur MCP sous forme de commande (une liste d'arguments, jamais un shell) avec ses variables d'environnement (secrètes : jamais réaffichées, masquées dans les erreurs). Par défaut un serveur est isolé : il ne voit que PATH et un dossier personnel privé dans `data/tools/<id>/`, aucune de vos variables d'environnement. Cela limite ce qu'il voit. Ce n'est pas un bac à sable.
 
-Comment se passe un appel : le compagnon répond d'abord, puis un intendant (rôle rapide) choisit les appels. Chaque appel doit citer vos propres mots de ce tour, vérifiés avant qu'il ne parte. 3 appels au plus par tour. Les résultats sont annoncés quand la conversation est calme, comme des données.
+Chaque outil a trois modes :
 
-Ces réglages ne se changent que depuis cet ordinateur, pas à travers le proxy du téléphone.
+- **Demander** (par défaut, y compris pour les outils que vous aviez déjà) : chaque appel vous attend.
+- **Automatique** : il part dès que vous le demandez. Les tâches programmées n'utilisent que ceux-là.
+- **Désactivé**.
+
+Un serveur peut déclarer ses propres outils sans danger (annotations MCP). Hearthside n'en tient pas compte : seul votre choix compte.
+
+Comment se passe un appel : le compagnon répond d'abord, puis un intendant (rôle rapide) choisit les appels. Chaque appel doit citer vos propres mots de ce tour, vérifiés avant qu'il ne parte, quel que soit le mode de l'outil. 3 appels au plus par tour.
+
+Pour un outil réglé sur Demander, la page principale montre alors l'outil, son serveur, les arguments complets et vos mots, avec **Autoriser** et **Refuser**. Ces arguments exacts sont envoyés une seule fois, sans nouvel essai si l'appel échoue. Une demande expire après 10 minutes, si l'outil ou son serveur change, ou si Hearthside redémarre. On peut aussi répondre depuis le téléphone. Si vous avez demandé depuis Telegram, le compagnon vous dit d'aller confirmer dans la page : un « oui » dans la discussion ne compte pas.
+
+Les résultats sont annoncés quand la conversation est calme, comme des données.
+
+Les réglages des outils ne se changent que depuis cet ordinateur, pas à travers le proxy du téléphone.
 
 #### Outils écrits par le compagnon
 
@@ -172,7 +186,7 @@ Sans `bwrap` ni Docker, ou sans modèle, le compagnon ne le propose pas.
 
 Demandez-les dans la conversation. Un rappel est ponctuel ou se répète chaque jour, semaine, mois ou année, dans votre fuseau horaire (Réglages › Général). Il est livré à la page ouverte, sinon par notification push, sinon par Telegram, sinon à un onglet en arrière-plan, sinon il attend la prochaine connexion. Un rappel non confirmé n'est jamais perdu au redémarrage.
 
-Une tâche est un rappel qui agit : à l'heure prévue, le compagnon l'exécute avec vos outils, hors de la conversation. Elle peut travailler en 3 étapes au plus, chacune utilisant les résultats des précédentes, avec 3 appels d'outils au plus en tout. Chaque appel doit citer ce que vous avez dit en la créant ; le résultat d'un outil ne sert jamais de citation. Une tâche incomplète après sa dernière étape compte comme un échec. 3 échecs de suite la mettent en pause et vous préviennent. Les tâches sont listées dans Réglages › Outils et agent › Tâches programmées.
+Une tâche est un rappel qui agit : à l'heure prévue, le compagnon l'exécute avec vos outils, hors de la conversation. Elle peut travailler en 3 étapes au plus, chacune utilisant les résultats des précédentes, avec 3 appels d'outils au plus en tout. Chaque appel doit citer ce que vous avez dit en la créant ; le résultat d'un outil ne sert jamais de citation. Une tâche incomplète après sa dernière étape compte comme un échec. Personne n'est là pour confirmer un appel : une tâche n'utilise donc que les outils réglés sur Automatique. S'il lui en faut un autre, elle échoue et vous dit lequel régler. 3 échecs de suite la mettent en pause et vous préviennent. Les tâches sont listées dans Réglages › Outils et agent › Tâches programmées.
 
 ### Telegram, PWA et push
 
@@ -192,7 +206,7 @@ tailscale serve --bg http://127.0.0.1:4228
 
 Utilisez le port affiché par le lanceur. S'il change, relancez cette commande avec le nouveau.
 
-Écrivez ensuite le nom d'hôte du proxy (par exemple `monpc.votre-tailnet.ts.net`) dans Réglages › Général › L'ouvrir sur le téléphone, puis redémarrez Hearthside. Les noms sont lus au démarrage. Les autres noms sont refusés (protection contre le DNS rebinding). Depuis le téléphone, on ne peut pas modifier les outils, l'agent ni Telegram.
+Écrivez ensuite le nom d'hôte du proxy (par exemple `monpc.votre-tailnet.ts.net`) dans Réglages › Général › L'ouvrir sur le téléphone, puis redémarrez Hearthside. Les noms sont lus au démarrage. Les autres noms sont refusés (protection contre le DNS rebinding). Depuis le téléphone, on peut autoriser ou refuser un appel d'outil, mais pas modifier les outils, l'agent ni Telegram.
 
 ### Agent Hermes
 
