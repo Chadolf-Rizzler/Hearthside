@@ -210,3 +210,34 @@ test("a turn that is not said aloud still reports its first times", async () => 
   await p.hear(QUIET, 100);
   assert.deepEqual(Object.keys(p.to("/api/voice/timing")[0].body), ["ended", "transcribed", "first_word"]);
 });
+
+test("the avatar listens, thinks, speaks, then rests", async () => {
+  const p = page();
+  const doing = () => p.run("activity()");
+  assert.equal(doing(), "idle");
+  await p.hear(LOUD, 400);
+  assert.equal(doing(), "listening");
+  await p.hear(QUIET, 800);
+  assert.equal(doing(), "thinking", "transcribing");
+  await p.listens()[0].answer({ text: "bonjour", quick: true });
+  assert.equal(doing(), "thinking", "no word yet");
+  p.run(`onEvent({ type: "delta", text: "Bonjour toi. " }, awaited)`);
+  assert.equal(doing(), "thinking", "its sound is not there yet");
+  await p.says()[0].answer({});
+  assert.equal(doing(), "speaking");
+  await p.hear(LOUD, 200);
+  assert.equal(doing(), "listening", "cut in");
+  await p.hear(QUIET, 800);
+  await p.listens()[1].answer({ text: "", quick: true });
+  assert.equal(doing(), "speaking", "it was a noise");
+  p.audios[0].onended();
+  assert.equal(doing(), "idle");
+});
+
+test("the avatar does not stay thinking when nothing is said aloud", async () => {
+  const p = page();
+  p.run(`speaker.off = true; send("bonjour")`);
+  assert.equal(p.run("activity()"), "thinking");
+  p.run(`onEvent({ type: "delta", text: "Bonjour" }, awaited)`);
+  assert.equal(p.run("activity()"), "idle");
+});

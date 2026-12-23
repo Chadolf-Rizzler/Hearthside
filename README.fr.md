@@ -237,6 +237,8 @@ Le moteur fait la conversation, la mémoire, la voix, la scène et les outils. L
 
 Les changements sont pris en compte à chaud. Réglages › Persona modifie les personas et les émotions. Réglages › Avatar et scène importe les avatars et corrige leur correspondance des émotions.
 
+**Les mouvements d'un VRM** sont calculés dans la page, sans fichier d'animation : une pose par émotion, la respiration, le clignement et un contact visuel coupé de brefs écarts. L'avatar se penche quand il vous entend, lève les yeux pendant qu'une réponse se prépare et hoche la tête en parlant. Les lèvres suivent la voyelle entendue dans la voix (`aa`, `ih`, `ou`, `ee`, `oh`), ou seulement `aa` si le modèle n'a pas les autres. Une émotion que vous ajoutez prend la pose la plus proche de son `face`. Si le système demande de réduire les animations, les poses sont plus petites et l'avatar reste immobile entre elles. Un avatar Live2D garde ses propres mouvements ; sa tête montre aussi l'écoute et la réflexion.
+
 **Repli.** Un dossier de catégorie manquant est recréé depuis `setup/defaults/` (supprimez-le pour le réinitialiser). Un élément invalide ne fait jamais planter l'application : l'élément par défaut de même id est pris, sinon celui de la catégorie. Les erreurs nomment le fichier et le champ, dans la page des problèmes de personnalisation et dans `./hearthside.sh check`. Un fichier de données corrompu dans `data/` est mis de côté sous `<nom>.corrupt-<date>` et les valeurs par défaut sont utilisées. Les fonctions optionnelles sont isolées : si l'une manque ou échoue, les autres continuent.
 
 **Packs.** Réglages › Général › Packs exporte des éléments avec leurs fichiers dans un zip, et en importe un. Un import est vérifié entrée par entrée ; rien n'est écrit si tout le pack n'est pas valide. Les éléments existants ne sont remplacés que si vous le demandez.
@@ -330,7 +332,7 @@ Lancez d'abord `./hearthside.sh check` (`hearthside.bat check`). Il liste chaque
 uv run --no-sync python -m unittest discover tests
 ```
 
-Les tests utilisent `unittest`, de la bibliothèque standard. pytest n'est pas une dépendance. Un test dont le paquet optionnel manque est sauté ; ceux de la voix de la page (`tests/voice.mjs`) le sont aussi sans Node.js. Les tests des pages scannées demandent Pillow, dans le groupe de dépendances `test` : `uv sync --inexact --group test` (`--inexact` garde les composants installés).
+Les tests utilisent `unittest`, de la bibliothèque standard. pytest n'est pas une dépendance. Un test dont le paquet optionnel manque est sauté ; ceux de la voix de la page et des mouvements de l'avatar (`tests/voice.mjs`, `tests/avatar.mjs`) le sont aussi sans Node.js. Les tests des pages scannées demandent Pillow, dans le groupe de dépendances `test` : `uv sync --inexact --group test` (`--inexact` garde les composants installés).
 
 ## Licence
 

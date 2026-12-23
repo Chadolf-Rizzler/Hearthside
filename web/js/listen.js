@@ -1,6 +1,6 @@
 // Listening: the microphone, speech detection (Silero VAD, else energy), recognition, devices.
 // --- listening ---
-const listener = { on: false, stream: null, ctx: null, lock: null, quick: false, draft: null };
+const listener = { on: false, stream: null, ctx: null, lock: null, quick: false, draft: null, hearing: false, transcribing: 0 };
 const FRAMES = { start: 8, pause: 15, end: 40, before: 15, longest: 1500 }; // 20 ms frames: 160 ms, 300 ms, 800 ms, 300 ms, 30 s
 
 const ORT = "/static/vendor/vad/onnxruntime-web-1.31.1/";
@@ -106,6 +106,7 @@ async function toPcm16(chunks, rate) {
 }
 
 function onSpeechStart() {
+  listener.hearing = true;
   voiceStatus("voice.hearing");
   if (speaking()) { speaker.held = true; speaker.audio?.pause(); } // barge-in: hold, stop only if it was words
 }
@@ -136,18 +137,29 @@ function dropDraft() {
 }
 
 async function onUtterance(chunks, rate, silence) {
+  listener.hearing = false;
+  listener.transcribing++;
   voiceStatus("voice.transcribing");
   const clock = { start: performance.now() - silence, times: {} };
   mark(clock, "ended");
   const { draft } = listener;
   listener.draft = null; // taken: speech from now on is another utterance
   const { text, code, at } = await (draft?.answer ?? transcribe(chunks, rate));
+  listener.transcribing--;
   mark(clock, "transcribed", at);
   if (code) voiceStatus(`voice.error.${code}`);
   if (code === "stt_missing") stopListening();
   if (text) send(text, clock); // send() stops the voice first and tells the engine what was said
   else resumeSpeaking(); // a noise, not words: the voice goes on
   if (listener.on && !code) voiceStatus("voice.listening");
+}
+
+// What the companion is doing, for its avatar (scene.js).
+function activity() {
+  if (listener.hearing) return "listening";
+  if (speaker.audio && !speaker.held) return "speaking";
+  const voicing = speaker.queue.length || (prefs.speak && !speaker.off && speaker.pending.trim()); // text whose sound is not there yet
+  return listener.transcribing || awaited || voicing ? "thinking" : "idle";
 }
 
 async function keepAwake() {
@@ -201,7 +213,7 @@ async function startListening() {
 }
 
 function stopListening() {
-  listener.on = false;
+  listener.on = listener.hearing = false;
   dropDraft();
   closeMic(listener);
   listener.lock?.release().catch(() => {});

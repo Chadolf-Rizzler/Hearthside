@@ -1,5 +1,6 @@
 // --- chat ---------------------------------------------------------------
 let companion = "";
+let awaited = null; // the reply asked for, until its first word
 let replying = 0; // streams still open: the send button is a stop button meanwhile
 
 function addMessage(role, text) {
@@ -29,7 +30,7 @@ function reminderCard(msg, r) {
 const MODEL_ERRORS = ["not_configured", "unreachable", "timeout", "auth", "http", "bad_reply", "server_error"];
 
 function onEvent(ev, msg) {
-  if (ev.type === "delta") { mark(msg.clock, "first_word"); msg.body.textContent += ev.text; window.Scene?.bubble(msg.body.textContent); speakText(msg, ev.text); return; }
+  if (ev.type === "delta") { if (awaited === msg) awaited = null; mark(msg.clock, "first_word"); msg.body.textContent += ev.text; window.Scene?.bubble(msg.body.textContent); speakText(msg, ev.text); return; }
   if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; flushSpeech(); speaker.emotion = ev.emotion; window.Scene?.emotion(ev.emotion); return; }
   if (ev.type === "sound") { flushSpeech(); speakItem({ sound: ev.sound, msg }); return; }
   if (ev.type === "language") return;
@@ -85,7 +86,7 @@ setInterval(syncSend, 400); // the voice ends on its own (speech.js): no event t
 async function send(text, clock) {
   if (speaking()) await interrupt(); // what was already said goes with the stop: the rest was never heard
   addMessage("user", text);
-  const msg = addMessage("assistant", "");
+  const msg = awaited = addMessage("assistant", "");
   msg.li.setAttribute("aria-busy", "true"); // announce the reply once, not every word
   msg.clock = clock; // spoken: its times are kept (speech.js)
   const handle = turnHandler(msg);
@@ -108,6 +109,7 @@ async function send(text, clock) {
     onEvent({ type: "error", code: "network" }, msg);
   }
   replying--;
+  if (awaited === msg) awaited = null;
   syncSend();
   msg.li.removeAttribute("aria-busy");
   if (!speaking()) reportTimes(clock); // not said aloud: no first sound to wait for

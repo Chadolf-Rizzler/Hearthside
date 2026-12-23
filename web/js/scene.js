@@ -1,5 +1,6 @@
 // The avatar scene. Each model type has a driver behind one interface:
-//   driver = { place(view), resize(), emotion(id, avatar), mouth(0..1), destroy() }
+//   driver = { place(view), resize(), emotion(id, avatar), state(name), mouth(0..1, vowels), destroy() }
+//   state: "idle", "listening", "thinking" or "speaking"; vowels: the weights of aa, ih, ou, ee and oh, 1 in all.
 // The scene owns everything around it: position, zoom, lock, bubbles, subtitles, import.
 // Nothing here gates the conversation: a missing library or model only leaves the scene empty.
 // Loaded after app.js, whose $ and t it uses; app.js reaches it through window.Scene.
@@ -7,7 +8,7 @@ window.Scene = (() => {
   const prefs = Object.assign({ bubbles: true, subtitles: true },
     JSON.parse(localStorage.getItem("hearthside.scene") || "{}"));
   const savePrefs = () => localStorage.setItem("hearthside.scene", JSON.stringify(prefs));
-  const state = { avatar: null, driver: null, view: null, token: 0, previewing: null, emotion: "neutral" };
+  const state = { avatar: null, driver: null, view: null, token: 0, previewing: null, emotion: "neutral", activity: "idle" };
 
   // --- drivers ---
   const scripts = {};
@@ -27,6 +28,13 @@ window.Scene = (() => {
     set("ParamCheek", f.blush);
   }
 
+  // The head and the eyes in each state, in the units of the standard Cubism parameters (degrees; -1 to 1 for the eyes).
+  const ATTITUDES = {
+    idle: {}, speaking: {},
+    listening: { ParamAngleZ: 6, ParamAngleY: -3 },
+    thinking: { ParamAngleZ: -6, ParamAngleY: 5, ParamEyeBallX: 0.5, ParamEyeBallY: 0.6 },
+  };
+
   async function live2d(canvas, a) {
     await loadScript("/static/vendor/live2d/live2dcubismcore-25ae938.min.js"); // Live2D's "Redistributable Code"; the name carries its sha256 (sw.js caches vendor files for good)
     await loadScript("/static/vendor/live2d/pixi-6.5.10.min.js");
@@ -45,12 +53,17 @@ window.Scene = (() => {
     const core = model.internalModel.coreModel;
     const mouthIds = a.lipsync.length ? a.lipsync : ["ParamMouthOpenY"];
     const channels = ["smile", "eyes", "brows", "blush"];
-    let mouth = 0, face = {}, last = state.view;
+    let mouth = 0, face = {}, attitude = ATTITUDES.idle, last = state.view;
+    const held = Object.fromEntries(Object.keys(ATTITUDES.thinking).map((id) => [id, 0]));
     const shown = Object.fromEntries(channels.map((c) => [c, 0]));
     // After motions and expressions, before the model is drawn: the voice and the face win.
     model.internalModel.on("beforeModelUpdate", () => {
       for (const c of channels) shown[c] += ((face[c] ?? 0) - shown[c]) * 0.1; // eases over ~300 ms
       if (channels.some((c) => Math.abs(shown[c]) > 0.01)) drawFace(core, shown);
+      for (const id in held) { // over the motion and the look, which go on
+        held[id] += ((attitude[id] ?? 0) - held[id]) * 0.06;
+        if (Math.abs(held[id]) > 0.01) core.addParameterValueById(id, held[id]);
+      }
       if (mouth > 0.02) for (const id of mouthIds) core.setParameterValueById(id, mouth);
     });
     const place = (v) => {
@@ -69,7 +82,8 @@ window.Scene = (() => {
         else model.internalModel.motionManager.expressionManager?.resetExpression();
         if (mo) { const i = mo.lastIndexOf(":"); model.motion(mo.slice(0, i), Number(mo.slice(i + 1)), MotionPriority.NORMAL); }
       },
-      mouth(v) { mouth = v; },
+      state(name) { attitude = ATTITUDES[name]; },
+      mouth(v) { mouth = v; }, // the vowels are for VRM: Cubism's standard mouth only opens
       destroy() { app.destroy(false, { children: true, texture: true, baseTexture: true }); },
     };
   }
@@ -107,6 +121,7 @@ window.Scene = (() => {
       state.driver = driver;
       driver.place(state.view);
       driver.emotion(state.emotion, a);
+      driver.state(state.activity);
       note(""); // nothing over the avatar: the model's problems are counted in the header and listed on /errors
     } catch (e) {
       console.warn("avatar", e);
@@ -124,33 +139,71 @@ window.Scene = (() => {
     saveView();
   };
 
-  // --- speech: mouth from the sentence's loudness, subtitles ---
+  // --- speech: mouth from the sentence's loudness and vowels, subtitles ---
   let subtitleTimer = 0, bubbleTimer = 0;
 
-  async function envelope(blob) {
-    const buf = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
-    const data = buf.getChannelData(0), step = Math.max(1, Math.floor(buf.sampleRate / 60)), env = [];
-    for (let i = 0; i < data.length; i += step) {
+  const RATE = 10000, FPS = 60; // 5 kHz of sound holds the formants that tell vowels apart
+  const WINDOW = 300, ORDER = 12; // 30 ms of sound, two poles per formant
+  const HZ = Array.from({ length: 80 }, (_, i) => 200 + i * 40); // where the spectrum is looked at
+  const WAVES = HZ.map((f) => Array.from({ length: ORDER + 1 }, (_, k) => [Math.cos(2 * Math.PI * f * k / RATE), Math.sin(2 * Math.PI * f * k / RATE)]));
+  const VOWELS = { aa: [800, 1350], ih: [320, 2700], ou: [355, 960], ee: [500, 1900], oh: [540, 900] }; // first two formants, between a man's and a woman's
+
+  // The vowel around sample `at`: linear prediction gives the voice tract's resonances, compared with those of each vowel.
+  function vowels(data, at) {
+    const from = Math.max(1, Math.min(at - WINDOW / 2, data.length - WINDOW)), x = [], r = [];
+    for (let i = 0; i < WINDOW; i++) x.push(((data[from + i] ?? 0) - 0.95 * (data[from + i - 1] ?? 0)) * (0.54 - 0.46 * Math.cos(2 * Math.PI * i / (WINDOW - 1))));
+    for (let k = 0; k <= ORDER; k++) { let sum = 0; for (let i = k; i < WINDOW; i++) sum += x[i] * x[i - k]; r.push(sum); }
+    if (r[0] < 1e-6) return { aa: 1, ih: 0, ou: 0, ee: 0, oh: 0 }; // silence
+    let a = [1], error = r[0] * 1.0001;
+    for (let n = 1; n <= ORDER; n++) { // Levinson-Durbin
       let sum = 0;
-      for (let j = i; j < Math.min(i + step, data.length); j++) sum += data[j] * data[j];
+      for (let k = 0; k < n; k++) sum += a[k] * r[n - k];
+      const next = [...a, 0], reflection = -sum / error;
+      for (let k = 1; k <= n; k++) next[k] += reflection * (a[n - k] ?? 0);
+      a = next;
+      error *= 1 - reflection * reflection;
+    }
+    const gain = WAVES.map((wave) => { let re = 0, im = 0; wave.forEach(([c, s], k) => { re += a[k] * c; im += a[k] * s; }); return 1 / (re * re + im * im); });
+    const peaks = HZ.filter((_, i) => i && i < HZ.length - 1 && gain[i] > gain[i - 1] && gain[i] >= gain[i + 1]);
+    const f1 = Math.min(peaks[0] ?? 500, 1000), f2 = peaks.find((f) => f > Math.max(f1 + 150, 650)) ?? f1 + 400;
+    const out = {};
+    let total = 0;
+    for (const [name, [v1, v2]] of Object.entries(VOWELS)) total += out[name] = Math.exp(-12 * (Math.log(f1 / v1) ** 2 + Math.log(f2 / v2) ** 2)) + 1e-9;
+    for (const name in out) out[name] /= total;
+    return out;
+  }
+
+  // For each 60th of a second: how open the mouth is, and its vowel.
+  function lips(data) {
+    const step = RATE / FPS, env = [];
+    for (let i = 0; i < data.length; i += step) {
+      const from = Math.floor(i), to = Math.min(Math.floor(i + step), data.length);
+      let sum = 0;
+      for (let j = from; j < to; j++) sum += data[j] * data[j];
       env.push(Math.sqrt(sum / step));
     }
     const peak = env.reduce((m, v) => Math.max(m, v), 0) || 1;
-    return env.map((v) => Math.min(1, v / (peak * 0.7)));
+    return env.map((v, i) => ({ open: Math.min(1, v / (peak * 0.7)), vowels: vowels(data, Math.floor((i + 0.5) * step)) }));
   }
+
+  const decode = async (blob) => (await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
 
   // The audio element plays as before (its output device is kept); the WAV is decoded a second time for the mouth.
   // `playing()` turns false once the voice moved on (ended, stopped, cut off).
   function speak(audio, blob, text, playing) {
     if (text) subtitle(text);
-    envelope(blob).then((env) => {
-      const frame = () => {
-        if (!playing()) { state.driver?.mouth(0); return; }
-        state.driver?.mouth(audio.paused ? 0 : env[Math.floor(audio.currentTime * 60)] ?? 0);
-        requestAnimationFrame(frame);
-      };
+    let frames = null;
+    const frame = () => {
+      if (!playing()) { state.driver?.mouth(0); return; }
+      const now = audio.paused ? null : frames?.[Math.floor(audio.currentTime * FPS)];
+      state.driver?.mouth(now?.open ?? 0, now?.vowels);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(() => { // never comes while the tab is hidden: nothing is decoded for a mouth nobody sees
+      if (!playing()) return;
+      decode(blob).then((data) => { frames = lips(data); }).catch(() => {}); // not decodable: the mouth stays still
       frame();
-    }).catch(() => {}); // not decodable: the mouth stays still
+    });
     audio.addEventListener("ended", () => { state.driver?.mouth(0); clearTimeout(subtitleTimer); subtitleTimer = setTimeout(() => subtitle(""), 1500); });
     audio.addEventListener("pause", () => state.driver?.mouth(0));
   }
@@ -176,6 +229,14 @@ window.Scene = (() => {
     if (!id) return;
     state.emotion = id;
     if (state.driver && state.avatar) state.driver.emotion(id, state.avatar);
+  }
+
+  // What she is doing, asked for rather than told: it follows from the microphone, the stream and the voice at once.
+  function follow() {
+    const now = activity();
+    if (document.hidden || now === state.activity) return;
+    state.activity = now;
+    state.driver?.state(now);
   }
 
   // --- import: a dropped model folder, zip or background image ---
@@ -402,12 +463,13 @@ window.Scene = (() => {
       const r = await fetch("/api/background", { method: "DELETE" });
       if (r.ok) window.applyBackground?.();
     });
+    setInterval(follow, 150);
     show(null);
   }
 
   function stop() { state.token++; state.driver?.destroy(); state.driver = null; }
 
-  return { setup, refresh, emotion, speak, bubble, subtitle, stop, zip };
+  return { setup, refresh, emotion, speak, bubble, subtitle, stop, zip, lips };
 })();
 
 // Started here once the texts are in: app.js (run before this file) holds that promise in `translated`.

@@ -1,0 +1,111 @@
+// The avatar's movement, run by test_avatar.py: the vowels scene.js hears in a sound, the poses of vrm-motion.js.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const read = (file) => fs.readFileSync(new URL(`../web/js/${file}`, import.meta.url), "utf8");
+const { createMotion, mouthWeights, poseOf, POSES, LIMITS } = await import(`data:text/javascript,${encodeURIComponent(read("vrm-motion.js"))}`);
+
+const context = vm.createContext({ localStorage: { getItem: () => null }, translated: new Promise(() => {}) });
+context.window = context;
+vm.runInContext(read("scene.js"), context);
+const { lips } = context.Scene;
+
+// A voice of pitch `f0` through one resonance per formant, half a second at 10 kHz.
+function voice(f0, formants) {
+  let x = Float64Array.from({ length: 5000 }, (_, i) => (i % Math.round(10000 / f0) ? 0 : 1));
+  for (const f of [...formants, 3300]) {
+    const r = Math.exp(-Math.PI * 90 / 10000), b = 2 * r * Math.cos(2 * Math.PI * f / 10000), y = new Float64Array(x.length);
+    for (let i = 0; i < x.length; i++) y[i] = x[i] + b * (y[i - 1] ?? 0) - r * r * (y[i - 2] ?? 0);
+    x = y;
+  }
+  const peak = Math.max(...x.map(Math.abs));
+  return Float32Array.from(x, (v) => v / peak / 2);
+}
+
+const best = (vowels) => Object.keys(vowels).reduce((a, b) => (vowels[a] > vowels[b] ? a : b));
+
+test("each vowel is heard, from a low voice and a high one", () => {
+  const said = { aa: [[730, 1200], [850, 1450]], ih: [[270, 2250], [320, 2700]], ou: [[310, 850], [330, 950]], ee: [[450, 1900], [550, 2150]], oh: [[450, 850], [550, 950]] };
+  for (const [name, [low, high]] of Object.entries(said)) {
+    for (const [f0, formants] of [[120, low], [210, high]]) {
+      const frames = lips(voice(f0, formants)).slice(3, -3);
+      const right = frames.filter((f) => best(f.vowels) === name).length;
+      assert.ok(right > frames.length * 0.8, `${name} at ${f0} Hz: ${right} of ${frames.length}, ${JSON.stringify(frames[10].vowels)}`);
+    }
+  }
+});
+
+test("the mouth follows the time of the sound, closed in a silence", () => {
+  const frames = lips(new Float32Array([...voice(200, [800, 1350]), ...new Float32Array(5000)]));
+  assert.equal(frames.length, 60);
+  assert.ok(frames[15].open > 0.5);
+  assert.ok(frames.slice(31).every((f) => f.open === 0));
+  assert.ok(frames.every((f) => Math.abs(Object.values(f.vowels).reduce((a, b) => a + b) - 1) < 1e-6));
+  assert.equal(lips(new Float32Array(0)).length, 0);
+});
+
+test("a vowel the model lacks opens aa instead", () => {
+  const shape = { aa: 0.1, ih: 0.2, ou: 0.3, ee: 0.4, oh: 0 };
+  assert.deepEqual(mouthWeights(1, shape, () => true), shape);
+  assert.ok(Math.abs(mouthWeights(0.5, shape, () => false).aa - 0.5) < 1e-9);
+  assert.equal(mouthWeights(0.5, shape, () => false).ih, undefined);
+  assert.equal(mouthWeights(0.7, undefined, () => true).aa, 0.7);
+});
+
+test("every shipped emotion has a pose, one made by the person takes the nearest", () => {
+  const { emotions } = JSON.parse(fs.readFileSync(new URL("../setup/defaults/emotions/default.json", import.meta.url), "utf8"));
+  for (const { id } of emotions) assert.ok(POSES[id], id);
+  assert.equal(poseOf("bliss", { smile: 0.9 }), POSES.joy);
+  assert.equal(poseOf("gloom", { smile: -0.8 }), POSES.sadness);
+  assert.equal(poseOf("other"), POSES.neutral);
+});
+
+test("no emotion, state and voice together pass the limits, whatever the frame rate; no move is a jump", () => {
+  for (const dt of [1 / 60, 0.1]) {
+    const m = createMotion();
+    let last = null;
+    for (const id of Object.keys(POSES)) for (const state of ["idle", "listening", "thinking", "speaking"]) {
+      m.emotion(id, {});
+      m.state(state);
+      for (let t = 0; t < 3; t += dt) {
+        const p = { ...m.update(dt, Math.random(), false) };
+        for (const [k, v] of Object.entries(p)) {
+          const [lo, hi] = LIMITS[k] ?? LIMITS[k.slice(1)];
+          assert.ok(v >= lo && v <= hi, `${k} ${v} in ${id}, ${state}`);
+          if (last && dt < 0.05) assert.ok(Math.abs(v - last[k]) < 0.12, `${k} jumps in ${id}, ${state}`);
+        }
+        last = p;
+      }
+    }
+  }
+});
+
+test("the eyes stay on the person most of the time, less while thinking", () => {
+  const contact = (state) => {
+    const m = createMotion();
+    m.state(state);
+    let on = 0;
+    for (let i = 0; i < 60 * 300; i++) { m.update(1 / 60, 0, false); on += Math.hypot(m.gaze.x, m.gaze.y) < 0.03; }
+    return on / (60 * 300);
+  };
+  const idle = contact("idle"), listening = contact("listening");
+  assert.ok(idle > 0.75 && idle < 0.97, `idle ${idle}`);
+  assert.ok(listening > 0.85, `listening ${listening}`);
+  assert.ok(contact("thinking") < 0.5);
+});
+
+test("reduced motion: the pose is reached, then nothing moves", () => {
+  const m = createMotion();
+  m.emotion("joy", {});
+  m.state("speaking");
+  for (let i = 0; i < 300; i++) m.update(1 / 60, 1, true);
+  const before = { ...m.update(1 / 60, 1, true) };
+  assert.ok(before.lflex > 0.6, "still a pose");
+  for (let i = 0; i < 1200; i++) {
+    const p = m.update(1 / 60, 1, true);
+    for (const k in p) assert.ok(Math.abs(p[k] - before[k]) < 1e-3, k);
+    assert.ok(Math.hypot(m.gaze.x, m.gaze.y) < 1e-3);
+  }
+});

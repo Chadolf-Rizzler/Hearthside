@@ -237,6 +237,8 @@ The engine does the conversation, memory, voice, scene and tools. The companion'
 
 Changes are picked up live. Settings › Persona edits personas and emotions. Settings › Avatar and scene imports avatars and corrects their emotion mapping.
 
+**A VRM's movement** is computed in the page, without animation files: a pose per emotion, breathing, blinking, and eye contact with short glances away. She leans in when she hears you, looks up while a reply is on its way, and nods as she speaks. The lips take the vowel heard in the voice (`aa`, `ih`, `ou`, `ee`, `oh`), or only `aa` if the model has no other. An emotion you add takes the pose nearest to its `face`. With the system's reduced motion setting, the poses are smaller and she stays still between them. A Live2D avatar keeps its own motions; its head also shows listening and thinking.
+
 **Fallback.** A missing category folder is recreated from `setup/defaults/` (delete it to reset it). An invalid item never crashes the app: the default with the same id is used, else the category's default. Errors name the file and the field, in the Customization problems page and in `./hearthside.sh check`. A corrupt data file in `data/` is moved aside as `<name>.corrupt-<time>` and the defaults are used. Optional features are isolated: if one is missing or fails, the others go on.
 
 **Packs.** Settings › General › Packs exports items with their assets as a zip, and imports one. An import is checked entry by entry; nothing is written unless the whole pack is valid. Existing items are replaced only if you ask.
@@ -330,7 +332,7 @@ Run `./hearthside.sh check` (`hearthside.bat check`) first. It lists each proble
 uv run --no-sync python -m unittest discover tests
 ```
 
-The tests use `unittest` from the standard library. pytest is not a dependency. A test whose optional package is missing is skipped; so are the tests of the page's voice (`tests/voice.mjs`) without Node.js. The scanned-page tests need Pillow, in the `test` dependency group: `uv sync --inexact --group test` (`--inexact` keeps the components you installed).
+The tests use `unittest` from the standard library. pytest is not a dependency. A test whose optional package is missing is skipped; so are the tests of the page's voice and of the avatar's movement (`tests/voice.mjs`, `tests/avatar.mjs`) without Node.js. The scanned-page tests need Pillow, in the `test` dependency group: `uv sync --inexact --group test` (`--inexact` keeps the components you installed).
 
 ## License
 
