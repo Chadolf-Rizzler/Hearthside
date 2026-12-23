@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 KEEP = 5
-SKIP = ("models", "run")  # not saved, never removed by a restore
+SKIP = ("models", "run", ".restore", ".restore-done")  # not saved, never removed by a restore; .restore: core/archive.py
 
 
 class UpdateError(Exception):

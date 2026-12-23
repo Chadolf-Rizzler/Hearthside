@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#070d0a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/logo.svg" type="image/svg+xml">
+<link rel="icon" href="/static/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<title>Hearthside</title>
+<script src="/static/js/theme.js"></script>
+<link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="/static/css/app.css">
+<script src="/static/js/template.js"></script>
+<script src="/static/js/page.js" defer></script>
+<script src="/static/js/ui.js" defer></script>
+<script src="/static/js/chat.js" defer></script>
+<script src="/static/js/speech.js" defer></script>
+<script src="/static/js/listen.js" defer></script>
+<script src="/static/js/reminders.js" defer></script>
+<script src="/static/js/settings.js" defer></script>
+<script src="/static/js/connections.js" defer></script>
+<script src="/static/js/memory.js" defer></script>
+<script src="/static/js/app.js" defer></script>
+</head>
+<body class="hs-page">
+<header class="hs-head">
+  <a class="hs-brand" href="/"><i class="hs-logo" aria-hidden="true"></i><b data-i18n="app.title">Hearthside</b></a>
+  <a class="hs-btn" href="/settings" data-i18n="nav.settings">Settings</a>
+</header>
+<div class="hs-banner" id="banner" role="status"></div>
+<p id="update" class="hs-update" role="alert" hidden><span data-i18n="app.update">A new version is ready.</span>
+  <button type="button" class="hs-btn" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
+<main class="hs-doc hs-memory">
+  <h1 data-i18n="memory.title">Memory</h1>
+  <p class="hs-hint" data-i18n="memory.help">What the companion remembers from your conversations, with the exact words each memory comes from.</p>
+  <form class="hs-group hs-row" id="memory-filters" role="search">
+    <label class="hs-field"><span data-i18n="memory.search">Search</span>
+      <input type="search" name="search" maxlength="200" autocomplete="off"></label>
+    <label class="hs-field"><span data-i18n="memory.kind">Type</span>
+      <select name="kind">
+        <option value="" data-i18n="memory.all">All</option>
+        <option value="preference" data-i18n="memory.kind.preference">Preference</option>
+        <option value="relation" data-i18n="memory.kind.relation">Relationship</option>
+        <option value="project" data-i18n="memory.kind.project">Project</option>
+        <option value="change" data-i18n="memory.kind.change">Change</option>
+        <option value="moment" data-i18n="memory.kind.moment">Shared moment</option>
+        <option value="other" data-i18n="memory.kind.other">Other</option>
+      </select></label>
+    <label class="hs-field"><span data-i18n="memory.basis">Basis</span>
+      <select name="basis">
+        <option value="" data-i18n="memory.all">All</option>
+        <option value="fact" data-i18n="memory.basis.fact">Fact</option>
+        <option value="hypothesis" data-i18n="memory.basis.hypothesis">Hypothesis</option>
+        <option value="roleplay" data-i18n="memory.basis.roleplay">Roleplay</option>
+        <option value="companion" data-i18n="memory.basis.companion">Companion</option>
+      </select></label>
+  </form>
+  <p class="hs-hint" id="memory-count" role="status" aria-live="polite"></p>
+  <ul class="hs-memories" id="memory-list"></ul>
+</main>
+</body>
+</html>

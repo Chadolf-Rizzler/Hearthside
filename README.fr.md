@@ -93,7 +93,7 @@ On peut le relancer sans risque : il ne fait que ce qui manque. Les fichiers de 
 
 - [Conversation en deux temps](#rôles-llm) : une réponse rapide, puis un complément réfléchi optionnel. Un nouveau message passe devant la réponse en cours ; on peut couper la parole.
 - [Rôles de modèle séparés](#rôles-llm) : rapide, réfléchi, muse, mémoire, embeddings, chacun avec son serveur, sa clé et son modèle.
-- [Mémoire à long terme](#rôles-llm) : SQLite avec FTS5. Chaque souvenir cite des passages exacts de la conversation.
+- [Mémoire à long terme](#rôles-llm) : SQLite avec FTS5. Chaque souvenir cite des passages exacts de la conversation. La [page Mémoire](#mémoire-et-données) permet de les chercher, corriger et oublier, et tout peut être exporté puis restauré.
 - [Pensées privées (« muse »)](#rôles-llm) : un penseur d'arrière-plan qui tient un journal et peut parler en premier après un silence.
 - [Voix](#voix) : reconnaissance avec faster-whisper, détection de parole dans le navigateur (Silero VAD), synthèse avec fish-speech ou GPT-SoVITS à partir d'un enregistrement de référence.
 - [Huit langues](#langues) : anglais, français, espagnol, portugais du Brésil, russe, japonais, coréen, chinois simplifié.
@@ -230,6 +230,19 @@ Les changements sont pris en compte à chaud. Réglages › Persona modifie les 
 **Repli.** Un dossier de catégorie manquant est recréé depuis `setup/defaults/` (supprimez-le pour le réinitialiser). Un élément invalide ne fait jamais planter l'application : l'élément par défaut de même id est pris, sinon celui de la catégorie. Les erreurs nomment le fichier et le champ, dans la page des problèmes de personnalisation et dans `./hearthside.sh check`. Un fichier de données corrompu dans `data/` est mis de côté sous `<nom>.corrupt-<date>` et les valeurs par défaut sont utilisées. Les fonctions optionnelles sont isolées : si l'une manque ou échoue, les autres continuent.
 
 **Packs.** Réglages › Général › Packs exporte des éléments avec leurs fichiers dans un zip, et en importe un. Un import est vérifié entrée par entrée ; rien n'est écrit si tout le pack n'est pas valide. Les éléments existants ne sont remplacés que si vous le demandez.
+
+## Mémoire et données
+
+**Page Mémoire** (Réglages › Mémoire). Cherchez dans les souvenirs et filtrez-les par type et par base (fait, hypothèse, jeu de rôle, compagnon). Chacun montre sa date, ses citations et ses anciennes versions.
+
+- **Corriger** ajoute une nouvelle version, marquée comme corrigée à la main et sans citation ; l'ancienne reste dans l'historique du souvenir.
+- **Oublier** efface toutes les versions et leurs citations. La conversation d'où vient le souvenir ne change pas.
+
+**Événements datés.** Quand un souvenir évoque quelque chose de prévu (« j'ai mon entretien le 5 »), les pensées privées (muse) en sont informées une fois, à partir de 9 h le lendemain, et le compagnon peut demander comment cela s'est passé. L'événement est transmis au plus une fois, même si rien n'est dit, et jamais après 30 jours. Se désactive dans Réglages › Général ; il faut les rôles mémoire et muse.
+
+**Export et restauration** (Réglages › Général › Tes données). L'export est un zip avec la conversation, les souvenirs, les rappels et les tâches, les pensées privées, l'arrière-plan de la scène et `user-content/`. Il n'est pas chiffré. Il ne contient jamais les réglages, clés, jetons, abonnements push, outils, index de documents ni modèles.
+
+Une restauration vérifie d'abord tout le fichier, sauvegarde l'état actuel dans `backups/` (commun avec `update`, les 5 derniers sont gardés ; cette copie contient bien vos clés), puis remplace tout ou rien : si elle est interrompue, le démarrage suivant remet tout comme avant. Les tâches programmées reviennent en pause, et les rappels déclenchés mais pas encore remis sont abandonnés. Limites : 1,9 Go décompressés, 1 Go par fichier.
 
 ## Vie privée et sécurité
 

@@ -1,16 +1,18 @@
 """Conversation: the chat stream, history, memories, private thoughts, timings."""
 
 import json
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 
 from fastapi import APIRouter
-from fastapi.responses import PlainTextResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import Field, StringConstraints
 
 from conversation.chat import Chat
 from content.loader import Content
 from content.schemas import Strict
 from conversation.expression import TERMINAL, spoken
+from knowledge.memory import BASES, KINDS
 
 
 class ChatIn(Strict):
@@ -19,6 +21,13 @@ class ChatIn(Strict):
 
 class StopIn(Strict):
     heard: str = Field("", max_length=20_000)  # what the voice had said when it was cut off
+
+
+class MemoryIn(Strict):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    kind: Literal[KINDS] = "other"  # a field not sent stays as it was
+    basis: Literal[BASES] = "fact"
+    event: date | None = None
 
 
 def routes(chat: Chat, content: Content) -> APIRouter:
@@ -70,8 +79,15 @@ def routes(chat: Chat, content: Content) -> APIRouter:
     async def memories():  # async: on the event loop like the writer, which shares the connection
         return chat.memory.store.all()
 
+    @api.put("/api/memories/{memory_id}")
+    async def correct_memory(memory_id: int, m: MemoryIn):
+        chat.muse.cancel()  # it may be thinking about the old version
+        new = await chat.memory.correct(memory_id, m.model_dump(mode="json", exclude_unset=True))
+        return {"id": new} if new else JSONResponse({"error": "no such current memory"}, status_code=404)
+
     @api.delete("/api/memories/{memory_id}")
     async def forget_memory(memory_id: int):
+        chat.muse.cancel()  # it may be about to speak of it
         return {"forgotten": chat.memory.store.forget(memory_id)}
 
     @api.get("/api/timings")

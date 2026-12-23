@@ -121,6 +121,7 @@ class Settings(Strict):
     collections: list[Collection] = Field([], max_length=100)  # reference documents
     rerank: bool = False  # documents: reorder by a cross-encoder (embeddings extra, 0.57 GB on first use)
     muse_frequency: Literal["normal", "rare", "off"] = "normal"  # private thoughts after a silence (muse.py)
+    event_followup: bool = True  # the muse may ask how a dated event from the memories went, once
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)  # changed through /api/telegram only
     hermes: HermesSettings = Field(default_factory=HermesSettings)  # changed through /api/hermes only

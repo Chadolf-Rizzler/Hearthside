@@ -54,6 +54,7 @@
       <li><a href="#outils" data-i18n="settings.s.tools">Tools and agent</a></li>
       <li><a href="#telegram" data-i18n="settings.s.telegram">Telegram</a></li>
       <li><a href="#apparence" data-i18n="settings.s.appearance">Appearance</a></li>
+      <li><a href="/memory" data-i18n="memory.title">Memory</a></li>
     </ul>
   </nav>
 
@@ -99,6 +100,7 @@
             <option value="rare" data-i18n="settings.muse.rare">Rare</option>
             <option value="off" data-i18n="settings.muse.off">Off</option>
           </select></label>
+        <label class="hs-check"><input type="checkbox" name="event_followup" form="settings-form"> <span data-i18n="settings.event_followup">Ask how a dated event went, once, after it has passed</span></label>
         <details class="hs-fold">
           <summary data-i18n="muse.help">Journal</summary>
           <p class="hs-hint" id="muse-none" data-i18n="muse.none" hidden>Nothing yet.</p>
@@ -110,6 +112,16 @@
         <h3 data-i18n="chat.title">Conversation</h3>
         <button type="button" class="hs-btn" id="chat-clear" data-i18n="chat.clear">Clear the conversation</button>
         <p class="hs-hint" id="chat-clear-status" role="status" aria-live="polite"></p>
+      </div>
+      <div class="hs-group">
+        <h3 data-i18n="backup.title">Your data</h3>
+        <p class="hs-hint" data-i18n="backup.help">The export holds the conversation, memories, reminders, private thoughts and your customized files, readable by anyone who has it. Settings, keys, tokens, tools and models are not in it.</p>
+        <div class="hs-row">
+          <button type="button" class="hs-btn" id="backup-export" data-i18n="backup.export">Export everything</button>
+          <label class="hs-btn"><span data-i18n="backup.restore">Restore an export</span>
+            <input type="file" id="backup-file" accept=".zip,application/zip" class="u-sr"></label>
+        </div>
+        <p class="hs-hint" id="backup-status" role="status" aria-live="polite"></p>
       </div>
       <div class="hs-group">
         <details class="hs-fold">

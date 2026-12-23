@@ -220,6 +220,9 @@ class ReminderStore:
 
     def __init__(self, path: Path, zone_name=lambda: ""):
         self.path, self.zone_name = Path(path), zone_name
+        self.load()
+
+    def load(self) -> None:
         self.data: Saved = load_json(self.path, TypeAdapter(Saved), Saved())
 
     @property
@@ -505,6 +508,18 @@ class Reminders:
         for task in [*self._tasks, self._running]:
             if task:
                 task.cancel()  # a run cut short stays in `runs`: it starts again at the next start
+
+    async def settle(self) -> None:
+        """Stops the task run in progress; the file can be replaced, then load() reads it."""
+        if self._running and not self._running.done():
+            self._running.cancel()
+            await asyncio.wait([self._running])
+
+    def load(self) -> None:
+        self._offered.clear()
+        self._to_speak = []
+        self.store.load()
+        self.wake()
 
     # tasks
     async def run_task(self, run: Fired) -> None:

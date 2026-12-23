@@ -340,3 +340,12 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-welcome-status:empty, #hello-reply:empty { display: none; }
 #hello-reply { font-family: var(--hs-font-say); white-space: pre-wrap; }
 .hs-welcome-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+/* ── the memory page ── */
+.hs-memory { max-width: 760px; }
+.hs-memories { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.hs-memories > li { padding: 16px 18px; border: 1px solid var(--hs-line); border-radius: 16px; background: var(--hs-panel); overflow-wrap: anywhere; }
+.hs-memories blockquote { margin: 0 0 12px; padding: 2px 0 2px 14px; border-left: 3px solid var(--hs-line-2); white-space: pre-wrap; }
+.hs-memories blockquote small { display: block; color: var(--hs-muted); }
+.hs-memories ol { display: grid; gap: 14px; margin: 0; padding: 0 0 0 1em; list-style: none; }
+.hs-memories .hs-field { display: grid; align-items: stretch; margin-bottom: 14px; cursor: auto; } /* over the check boxes' li label */

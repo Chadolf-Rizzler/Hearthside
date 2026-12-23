@@ -93,7 +93,7 @@ You can run it again safely: it only does what is missing. Model files are pinne
 
 - [Two-stage conversation](#llm-roles): a fast reply, then an optional considered follow-up. A new message preempts the reply in progress; you can interrupt.
 - [Separate model roles](#llm-roles): fast, considered, muse, memory, embeddings, each with its own server, key and model.
-- [Long-term memory](#llm-roles): SQLite with FTS5. Each memory cites exact quotes of the conversation.
+- [Long-term memory](#llm-roles): SQLite with FTS5. Each memory cites exact quotes of the conversation. The [Memory page](#memory-and-your-data) searches, corrects and forgets them, and everything can be exported and restored.
 - [Private thoughts ("muse")](#llm-roles): a background thinker that keeps a journal and may speak first after a silence.
 - [Voice](#voice): speech recognition with faster-whisper, speech detection in the browser (Silero VAD), synthesis with fish-speech or GPT-SoVITS from a reference recording.
 - [Eight languages](#languages): English, French, Spanish, Brazilian Portuguese, Russian, Japanese, Korean, Simplified Chinese.
@@ -230,6 +230,19 @@ Changes are picked up live. Settings › Persona edits personas and emotions. Se
 **Fallback.** A missing category folder is recreated from `setup/defaults/` (delete it to reset it). An invalid item never crashes the app: the default with the same id is used, else the category's default. Errors name the file and the field, in the Customization problems page and in `./hearthside.sh check`. A corrupt data file in `data/` is moved aside as `<name>.corrupt-<time>` and the defaults are used. Optional features are isolated: if one is missing or fails, the others go on.
 
 **Packs.** Settings › General › Packs exports items with their assets as a zip, and imports one. An import is checked entry by entry; nothing is written unless the whole pack is valid. Existing items are replaced only if you ask.
+
+## Memory and your data
+
+**Memory page** (Settings › Memory). Search the memories, and filter them by type and basis (fact, hypothesis, roleplay, companion). Each shows its date, its quotes and its earlier versions.
+
+- **Correct** adds a new version, marked as corrected by hand and without a quote; the old one is kept as history.
+- **Forget** erases every version and its quotes. The conversation the memory came from is not changed.
+
+**Dated events.** When a memory tells of something planned ("my interview is on the 5th"), the private thoughts (muse) hear of it once, from 9 a.m. the day after, and the companion may ask how it went. It is given at most once, even if nothing is said, and never after 30 days. Turn it off in Settings › General; it needs the memory and muse roles.
+
+**Export and restore** (Settings › General › Your data). The export is a zip with the conversation, memories, reminders and tasks, private thoughts, the scene's background and `user-content/`. It is not encrypted. It never holds the settings, keys, tokens, push subscriptions, tools, document index or models.
+
+A restore checks the whole file first, saves the current state in `backups/` (shared with `update`, the 5 latest are kept; that copy does hold your keys), then replaces everything or nothing: if it is cut short, the next start puts everything back. Scheduled tasks come back paused, and reminders already fired but not delivered are dropped. Limits: 1.9 GB unpacked, 1 GB per file.
 
 ## Privacy and security
 

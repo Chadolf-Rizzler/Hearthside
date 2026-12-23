@@ -9,6 +9,7 @@ import asyncio
 import logging
 import time
 from collections import deque
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -219,6 +220,23 @@ class Chat:
             await self.stop()  # first: the stopped turn writes its partial reply before the wipe
             self.history = []
             self._save(self.path, History.dump_json(self.history))
+
+    async def replace(self, change: Callable[[], None]) -> None:
+        """Runs `change`, which replaces the history, memories, reminders and journal files, with nothing reading or
+        writing them, then reads them again, whether it worked or not. Everything after the last await is one step of
+        the event loop, which every user of these files runs on."""
+        async with self._lock:
+            await self.stop()
+            await self.muse.settle()
+            await self.reminders.settle()
+            await self.memory.close()
+            try:
+                change()
+            finally:
+                self.history = load_json(self.path, History, [])
+                self.memory.store = MemoryStore(self.memory.store.path)
+                self.reminders.load()
+                self.muse.load()
 
     async def send(self, text: str, via: str = "page") -> asyncio.Queue:
         """Starts a reply to `text`, interrupting the one in progress. Returns its event queue;

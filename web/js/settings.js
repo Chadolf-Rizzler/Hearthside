@@ -73,6 +73,7 @@ async function setupSettings() {
     fillSelect(form.speech_language, s.languages, s.speech_language);
     language = s.speech_language;
     if (form.elements.muse_frequency) form.elements.muse_frequency.value = s.muse_frequency;
+    if (form.elements.event_followup) form.elements.event_followup.checked = s.event_followup;
     if (form.elements.timezone) form.elements.timezone.value = s.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
     if (form.elements.remote) form.elements.remote.value = s.remote.join(", ");
     if (form.elements.voice) {
@@ -161,6 +162,7 @@ async function setupSettings() {
     if (form.elements.rerank) patch.rerank = form.elements.rerank.checked;
     if (form.elements.prompt_tokens) patch.prompt_tokens = form.elements.prompt_tokens.valueAsNumber;
     if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
+    if (form.elements.event_followup) patch.event_followup = form.elements.event_followup.checked;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
     if (form.elements.remote) patch.remote = form.elements.remote.value.toLowerCase().split(",").map((h) => h.trim()).filter(Boolean);
     if (form.elements.voice) {
@@ -274,6 +276,44 @@ async function setupPacks() {
       li.textContent = `${i.file} — ${i.field}: ${i.message}`;
       errors.append(li);
     }
+  });
+}
+
+// --- export and restore of everything ---
+function setupBackup() {
+  const file = $("backup-file");
+  if (!file) return;
+  const status = $("backup-status"), save = $("backup-export");
+  const failure = (data) => t(ui[`backup.error.${data.code}`] ? `backup.error.${data.code}` : "backup.error.failed") + (data.file ? ` (${data.file})` : "");
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    status.textContent = t("backup.exporting");
+    try {
+      const r = await fetch("/api/backup");
+      if (!r.ok) { status.textContent = failure(await r.json().catch(() => ({}))); return; }
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await r.blob()),
+        download: /filename="(.+?)"/.exec(r.headers.get("content-disposition"))?.[1] ?? "hearthside.zip" });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000); // a large file is still being written after click()
+      status.textContent = t("backup.exported");
+    } catch { status.textContent = t("backup.error.failed"); } finally { save.disabled = false; }
+  });
+  file.addEventListener("change", async () => {
+    const chosen = file.files[0];
+    if (!chosen || !confirm(`${t("backup.confirm")}\n\n${chosen.name}`)) { file.value = ""; return; }
+    file.disabled = save.disabled = true;
+    status.textContent = t("backup.restoring");
+    try {
+      const r = await fetch("/api/backup", { method: "POST", headers: { "content-type": "application/zip" }, body: chosen });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok) {
+        alert(t("backup.restored").replace("{folder}", data.backup));
+        for (const f of document.querySelectorAll("form[data-dirty]")) delete f.dataset.dirty; // what they show was replaced
+        location.reload();
+        return;
+      }
+      status.textContent = failure(data);
+    } catch { status.textContent = t("backup.error.lost"); } finally { file.disabled = save.disabled = false; file.value = ""; }
   });
 }
 

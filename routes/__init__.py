@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from content.loader import Content, watch
 from conversation.chat import Chat
+from core import archive
 from core.settings import SettingsStore
 
 # The system's table may lack these (Windows, minimal Linux): WebAssembly only compiles streamed as application/wasm.
@@ -31,6 +32,8 @@ def create_app(
     content: Content, port: int, data_dir: Path, http: httpx.AsyncClient | None = None,
     watch_interval: float = 1.0,
 ) -> FastAPI:
+    if archive.recover(Path(data_dir), content.content_dir):  # a restore cut short: before anything reads the files
+        content.reload()
     settings = SettingsStore(Path(data_dir) / "settings.json")
     # settings.remote: host names of a private-network proxy that serves this app over HTTPS (e.g. `tailscale serve`),
     # as "name" or "name:port"; read here, at start. The server still listens on loopback only; the proxy connects there.
@@ -95,11 +98,12 @@ def create_app(
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
     # Imported here: each route module imports invalid() from this package.
-    from routes import channels as channels_routes, chat as chat_routes, content as content_routes, \
+    from routes import backup as backup_routes, channels as channels_routes, chat as chat_routes, content as content_routes, \
         documents as documents_routes, pages, reminders as reminders_routes, settings as settings_routes, \
         tools as tools_routes, voice as voice_routes
 
     app.include_router(content_routes.routes(content, settings, Path(data_dir), scene_changed))
+    app.include_router(backup_routes.routes(chat, content, Path(data_dir), scene_changed))
     app.include_router(chat_routes.routes(chat, content))
     app.include_router(voice_routes.routes(chat, content, settings, http))
     app.include_router(reminders_routes.routes(chat))

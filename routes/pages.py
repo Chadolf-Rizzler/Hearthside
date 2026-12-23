@@ -39,7 +39,7 @@ def routes(content: Content, settings: SettingsStore) -> APIRouter:
         return RedirectResponse("/welcome") if settings.first_launch else FileResponse(WEB_DIR / "index.html")
 
     for route, page in [("/welcome", "welcome.html"), ("/settings", "settings.html"), ("/errors", "errors.html"),
-                        ("/offline", "offline.html")]:
+                        ("/memory", "memory.html"), ("/offline", "offline.html")]:
         api.add_api_route(route, _page(page), methods=["GET"], include_in_schema=False)
 
     return api
