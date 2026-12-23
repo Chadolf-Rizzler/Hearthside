@@ -16,6 +16,7 @@ import httpx
 
 from content.loader import Content
 from core import archive
+from core.access import COOKIE, access_code
 from core.archive import MANIFEST, STAGE
 from knowledge.memory import Op
 from routes import create_app
@@ -51,7 +52,8 @@ class Backup(unittest.IsolatedAsyncioTestCase):
         self.content = Content(self.user)
         app = create_app(self.content, 4228, self.data)
         self.chat = app.state.chat
-        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:4228")
+        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:4228",
+                                      cookies={COOKIE: access_code(self.data)})
 
     async def asyncTearDown(self):
         await self.stop()

@@ -3,17 +3,24 @@
 import hashlib
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from pydantic import Field
 
 from content.loader import Content
+from content.schemas import Strict
+from core.access import COOKIE, MAX_AGE, same
 from core.settings import SettingsStore
 
 
 WEB_DIR = Path(__file__).parent.parent / "web"
 
 
-def routes(content: Content, settings: SettingsStore) -> APIRouter:
+class Unlock(Strict):
+    code: str = Field(max_length=100)
+
+
+def routes(content: Content, settings: SettingsStore, code: str) -> APIRouter:
     api = APIRouter()
 
     @api.get("/manifest.webmanifest", include_in_schema=False)
@@ -38,8 +45,16 @@ def routes(content: Content, settings: SettingsStore) -> APIRouter:
     def home():
         return RedirectResponse("/welcome") if settings.first_launch else FileResponse(WEB_DIR / "index.html")
 
+    @api.post("/api/unlock")
+    def unlock(body: Unlock, request: Request):
+        if not same(body.code, code):
+            return JSONResponse({"error": "wrong code"}, status_code=403)
+        r = Response(status_code=204)
+        r.set_cookie(COOKIE, code, max_age=MAX_AGE, httponly=True, samesite="lax", secure=request.url.scheme == "https")
+        return r
+
     for route, page in [("/welcome", "welcome.html"), ("/settings", "settings.html"), ("/errors", "errors.html"),
-                        ("/memory", "memory.html"), ("/offline", "offline.html")]:
+                        ("/memory", "memory.html"), ("/offline", "offline.html"), ("/unlock", "unlock.html")]:
         api.add_api_route(route, _page(page), methods=["GET"], include_in_schema=False)
 
     return api

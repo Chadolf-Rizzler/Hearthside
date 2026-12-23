@@ -2,11 +2,15 @@
 
 **English** · [Français](README.fr.md)
 
-Hearthside is a voice companion that runs on your own computer: an animated avatar (Live2D or VRM) you talk to, with long-term memory, reminders and scheduled tasks, search in your own documents, and MCP tools. It works with any OpenAI-compatible model server.
+**A companion you talk to, on your own computer.** It listens, answers aloud in a voice you choose, moves an avatar, remembers what you tell it, and reminds you of things. You choose the model: a local one, and what you say stays on your machine; or any OpenAI-compatible service.
 
-<!-- Screenshot: put the image at docs/screenshot.png and uncomment the line below. -->
-<!-- ![Hearthside](docs/screenshot.png) -->
-*Screenshot to come.*
+<!-- 30-second video. On GitHub, edit this file in the browser and drop the .mp4 here (10 MB at most on a free account):
+     it becomes a player. Then delete the line "Video to come". Suggested shots: say hello by voice (0-8 s), the avatar
+     answers aloud (8-15 s), "remind me tomorrow at 9" and the reminder appears (15-23 s), the Memory page (23-30 s). -->
+*30-second video to come.*
+
+- **Bring your own model server, avatar and voice.** None is included. Without an avatar and a voice clip, it is a text chat.
+- Linux, macOS, Windows. Interface in eight languages. MIT license, with [exceptions for some included and downloaded parts](THIRD_PARTY.md).
 
 ## Quick start
 
@@ -34,7 +38,7 @@ On the first visit, a welcome page takes you through five steps, each of which c
 
 - Linux, macOS or Windows. uv brings Python (3.12 or later).
 - An OpenAI-compatible model server (Ollama, llama.cpp, vLLM, LM Studio, a cloud API…). Hearthside does not ship one.
-- About 3 to 6 GB of disk for the voice models and the speech server's torch.
+- Disk, with everything installed: about 5 GB without an NVIDIA card, about 10 GB with one (torch and its CUDA libraries take 6 GB of it). Without the speech server: about 1 to 2 GB.
 
 ### Hardware
 
@@ -108,7 +112,7 @@ You can run it again safely: it only does what is missing. Model files are pinne
 
 ## Configuration
 
-Everything is set in the Settings page. Settings live in `data/settings.json` (file mode 0600). API keys and tokens are never sent to the page or logged.
+Everything is set in the Settings page. Settings live in `data/settings.json` (file mode 0600 on Linux and macOS). API keys and tokens are never sent to the page or logged.
 
 ### LLM roles
 
@@ -123,6 +127,14 @@ The same section limits how much text is sent to the model at once (`prompt_toke
 | muse | private thoughts after a silence (frequency in Settings › General: normal, rare, off) | no muse |
 | memory | writes memories in the background | no new memories |
 | embeddings | recall by meaning. "Local" runs fastembed on this machine (0.22 GB model, downloaded on first use) | keyword search only |
+
+### Tokens and cost
+
+Settings › Models › Response times and tokens lists the latest 200 calls: model, times, and the tokens sent and written when the server reports them (“–” when it does not). Background calls (memory, private thoughts, tools, tasks) are listed too. Embeddings are not counted, nor is a reply you interrupt: the server gives its count at the end.
+
+The cost appears only if you enter both prices of a role (per million tokens, in your own currency), for the calls made from then on. It is an estimate: your provider's bill may count cached tokens differently. The list is kept in `data/timings.json`, without any text.
+
+A server that refuses the request for token counts (`stream_options`) is asked again without it, and works without counts.
 
 ### Voice
 
@@ -144,7 +156,7 @@ On an NVIDIA card (Settings › Voice), it needs CUDA 12's cuBLAS and cuDNN 9. O
 
 Your turn ends after 800 ms of silence. When the recognizer is fast enough (usually on a graphics card), the transcription starts after 300 ms already; it is dropped if you go on speaking. On a slower one, usually the processor, it waits for the 800 ms: a dropped transcription would hold up the next one. The first piece of a reply may be said from its first comma, so that the voice starts sooner.
 
-Settings › Models › Response times shows, for each turn you spoke, the seconds from your last sound to the end of speech being noticed, the transcription, the model's first word and the first sound. They are kept in `data/timings.json`, without any text.
+Settings › Models › Response times and tokens shows, for each turn you spoke, the seconds from your last sound to the end of speech being noticed, the transcription, the model's first word and the first sound. See [Tokens and cost](#tokens-and-cost).
 
 ### Languages
 
@@ -185,10 +197,10 @@ The tools' settings can only be changed from this computer, not through the phon
 Ask for something no tool can do and the companion can write an MCP server for it (`server.py` and a test, standard library only):
 
 1. A model (considered role, else fast) writes it in `data/tools/<id>/`.
-2. A static check refuses `subprocess`, `eval`, `exec`, `ctypes`, `importlib`, `pickle`, `shutil`, `getattr`, `globals`, `__dict__` and the like. It is a first filter, not a boundary: the sandbox is.
-3. The test runs in a sandbox: `bwrap` on Linux, else Docker (`python:3.12-slim`). Network is open; only its own folder is visible.
-4. It waits for you. Settings › Tools and agent › Tools the companion wrote shows its full code, the test report and the Internet addresses seen in the code. Nothing runs before you click "Approve and enable".
-5. Once approved, it always runs in the same sandbox: network open, only its own folder visible, read-only. Without a working sandbox it does not start, and its state in Settings says why. If its files change after approval, it is disabled and must be written again.
+2. A static check refuses `subprocess`, `eval`, `exec`, `ctypes`, `importlib`, `pickle`, `shutil`, `getattr`, `globals`, `__dict__` and the like. It is a first filter, not a boundary.
+3. The test runs in a sandbox: `bwrap` on Linux, else Docker (`python:3.12-slim`). The network is open, this computer's own services included. Of your files it only sees its own folder; the system's programs and Python are visible, read-only.
+4. It waits for you. Settings › Tools and agent › Tools the companion wrote shows its full code, the test report and the Internet addresses seen in the code. Apart from that test, nothing runs before you click "Approve and enable".
+5. Once approved, it always runs in the same sandbox, its own folder now read-only too. Without a working sandbox it does not start, and its state in Settings says why. If its files change after approval, it is disabled and must be written again.
 
 Without `bwrap` or Docker, or without a model, the companion does not offer this.
 
@@ -217,6 +229,8 @@ tailscale serve --bg http://127.0.0.1:4228
 Use the port the launcher shows. If it changes, run this command again with the new one.
 
 Then write the proxy's host name (e.g. `mypc.your-tailnet.ts.net`) in Settings › General › Open it on the phone, and restart Hearthside. Host names are read at start. Other names are refused (DNS-rebinding protection). From the phone you can allow or refuse a tool call, but not change tools, the agent or Telegram.
+
+On its first visit the phone asks for the [access code](#privacy-and-security). An installed page may ask once more.
 
 ### Hermes agent
 
@@ -252,29 +266,35 @@ Changes are picked up live. Settings › Persona edits personas and emotions. Se
 
 **Dated events.** When a memory tells of something planned ("my interview is on the 5th"), the private thoughts (muse) hear of it once, from 9 a.m. the day after, and the companion may ask how it went. It is given at most once, even if nothing is said, and never after 30 days. Turn it off in Settings › General; it needs the memory and muse roles.
 
-**Export and restore** (Settings › General › Your data). The export is a zip with the conversation, memories, reminders and tasks, private thoughts, the scene's background and `user-content/`. It is not encrypted. It never holds the settings, keys, tokens, push subscriptions, tools, document index or models.
+**Export and restore** (Settings › General › Your data). The export is a zip with the conversation, memories, reminders and tasks, private thoughts, the scene's background and `user-content/`. It is not encrypted. It does not hold the settings, keys, tokens, push subscriptions, tools, document index or models.
 
 A restore checks the whole file first, saves the current state in `backups/` (shared with `update`, the 5 latest are kept; that copy does hold your keys), then replaces everything or nothing: if it is cut short, the next start puts everything back. Scheduled tasks come back paused, and reminders already fired but not delivered are dropped. Limits: 1.9 GB unpacked, 1 GB per file.
 
 ## Privacy and security
 
-**Stays on this machine:** `data/` (settings and keys, conversation history, `memory.db`, `documents.db`, reminders, push keys, logs), `user-content/`, your documents (indexed in place, contents never logged), speech recognition, local embeddings and reranking, the speech server.
+**Stays on this machine:** `data/` (settings and keys, conversation history, `memory.db`, `documents.db`, reminders, push keys, logs), `user-content/`, your documents (indexed in place, contents never logged), speech recognition, local embeddings and reranking, the speech server if it is the installed one.
+
+The sentences said aloud are kept out of the logs: the launcher starts the speech server without its standard output, and with fish-speech's messages limited to warnings. A `data/logs/tts.log` written by a version from before 0.2.0 may still hold some: delete it, with Hearthside stopped.
 
 **Leaves this machine:**
 
 - Your messages, memories and document excerpts, to the model servers you set. If they are remote, that is where they go.
+- The sentences to say and the reference clip, to the speech server, if you set one on another machine.
 - Telegram messages, through Telegram's servers, if you turn it on.
 - Push notifications, through the browser maker's push service (Google, Mozilla, Apple), encrypted end to end. With "Hide the text in notifications", the reminder's text is not sent.
 - Whatever an MCP server or an approved made tool does with its network access.
 - Tasks you hand to Hermes, to its URL.
-- Downloads: models from Hugging Face (installer, and fastembed on first use), torch from download.pytorch.org, packages from PyPI, the speech server from GitHub, the Docker image that made tools are tested and run in. `update` runs `git fetch`.
+- Downloads: uv from astral.sh, models from Hugging Face (installer, and fastembed or faster-whisper on first use), what GPT-SoVITS fetches itself on first use, torch from download.pytorch.org, packages from PyPI, the speech server from GitHub, the Docker image that made tools are tested and run in. `update` runs `git fetch`.
 
 **Network exposure.** The app listens on 127.0.0.1 and ::1 only, never on a public address. It checks the Host and Origin headers against a fixed allowlist, refuses cross-site writes, and refuses changes to tools, Hermes and Telegram unless the request comes from this computer.
+
+**Access code.** Hearthside only answers a browser that has the code in `data/access.key`. The launcher opens your browser with it; the browser then keeps it in a cookie, for 400 days at most. For another browser or a phone, type the code shown in the terminal. To change it and shut every browser out, stop Hearthside, delete `data/access.key` and start again.
 
 **Accepted limits:**
 
 - An MCP server's isolation hides your environment variables. It is not a sandbox: the server runs with your user's rights.
-- An approved made tool stays in its sandbox, but with network access: it can send out whatever you or the model give it. The static check is a filter, not a boundary. Read the code before you approve it.
+- **A made tool's sandbox hides your files, not your network.** Its code, from the test on, can reach the programs listening on this computer. Hearthside refuses it without the access code, but another service without a password (a model server, for example) answers it. It can also send out whatever you or the model give it. The static check does not stop this. Ask for tools only with a model you trust, and read the code before you approve it.
+- The access code does not stop a program running with your user's rights, an MCP server included: it can read `data/`. And your browser gives its cookies to every site on the same address, whatever the port: do not open the page of a local program you do not trust at `127.0.0.1`.
 - Tool calls and tasks need a quote of your words. That stops a document or a tool result from triggering a call by itself. It does not stop a model from misreading what you meant.
 
 ## Updating
@@ -317,6 +337,7 @@ Run `./hearthside.sh check` (`hearthside.bat check`) first. It lists each proble
 | No microphone button | The `voice` component is missing: `./setup/install.sh --only voice`. |
 | The companion writes but does not speak | The voice has no reference clip. Add one in Settings › Voice. |
 | Notifications cannot be turned on from the phone | Push needs HTTPS: see [Phone access](#phone-access-with-tailscale-serve). |
+| The page asks for an access code | It is shown in the terminal where Hearthside was started, and in `data/access.key`. |
 | The phone gets an "Invalid host header" error | Add the proxy's host name in Settings › General and restart. |
 | Telegram: "another program is reading this bot's messages, or a webhook is set on it" | Stop the other program, or delete the webhook. |
 | Telegram: "an allowed account has not started the bot" | Send `/start` to the bot from that account. |
@@ -326,6 +347,12 @@ Run `./hearthside.sh check` (`hearthside.bat check`) first. It lists each proble
 | `update` fails on Windows during `uv sync` | Known limit: uv cannot replace a package the update itself has loaded. It rolls back. Copy `data/` and `user-content/` somewhere safe, then run `git pull --ff-only` and `setup\install.bat`. |
 | Windows: `tesseract` not found after winget | Add `C:\Program Files\Tesseract-OCR` to PATH and open a new terminal. |
 
+### Reporting a problem
+
+`./hearthside.sh diagnose` (`hearthside.bat diagnose`) writes `hearthside-diagnostic-<date>.zip` in Hearthside's folder and lists the files in it. Nothing is sent. Attach it to your [bug report](https://github.com/Chadolf-Rizzler/Hearthside/issues/new/choose).
+
+It holds the versions, the system, the result of `check`, the settings (on, off, counts, model names; never a key, an address, a name or an id) and the end of the logs of Hearthside and the speech server. A log line is kept only if its form is known, without its variable parts. Conversations, memories, documents, keys, tokens, names and Telegram ids are left out. Look through it all the same before you attach it: a bug report is public.
+
 ## Running tests
 
 ```sh
@@ -334,8 +361,14 @@ uv run --no-sync python -m unittest discover tests
 
 The tests use `unittest` from the standard library. pytest is not a dependency. A test whose optional package is missing is skipped; so are the tests of the page's voice and of the avatar's movement (`tests/voice.mjs`, `tests/avatar.mjs`) without Node.js. The scanned-page tests need Pillow, in the `test` dependency group: `uv sync --inexact --group test` (`--inexact` keeps the components you installed).
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are in [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 [MIT](LICENSE).
 
 It covers Hearthside's own code only. The third-party files in `web/vendor/` keep their own licenses. The Live2D Cubism Core (`web/vendor/live2d/live2dcubismcore-*.min.js`) is proprietary: it falls under the [Live2D Proprietary Software License](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html), not MIT. Read it before you redistribute Hearthside or use it commercially. The weights of fish-speech 1.5, which the installer downloads, are under CC BY-NC-SA 4.0: no commercial use.
+
+[THIRD_PARTY.md](THIRD_PARTY.md) lists everything Hearthside includes or downloads, with its license.

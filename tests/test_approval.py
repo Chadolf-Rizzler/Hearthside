@@ -16,6 +16,7 @@ from actions import reminders as rem
 from actions import tools as tl
 from content.loader import Content
 from conversation.chat import Message
+from core.access import COOKIE, access_code
 from core.settings import SettingsStore, ToolServer
 from routes import create_app
 
@@ -60,7 +61,8 @@ class Approval(unittest.IsolatedAsyncioTestCase):
         self.tools = self.chat.tools
         self.addAsyncCleanup(self.chat.http.aclose)
         self.addAsyncCleanup(self.tools.close)
-        self.page, self.phone = (httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=url)
+        self.page, self.phone = (httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=url,
+                                                   cookies={COOKIE: access_code(self.data)})
                                  for url in ("http://127.0.0.1:4228", f"https://{REMOTE}"))
         self.addAsyncCleanup(self.page.aclose)
         self.addAsyncCleanup(self.phone.aclose)

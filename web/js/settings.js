@@ -27,6 +27,7 @@ function roleFieldset(role) {
   node.querySelector("[data-detect]").dataset.detect = role;
   node.querySelector("[data-same]").hidden = role === "fast";
   node.querySelector("[data-local]").hidden = role !== "embeddings";
+  node.querySelector("[data-prices]").hidden = role === "embeddings"; // its tokens are not counted
   applyText(node);
   return node;
 }
@@ -98,6 +99,7 @@ async function setupSettings() {
       field(role, "url").value = r.url;
       field(role, "model").value = r.model;
       field(role, "retries").value = r.retries;
+      for (const p of ["price_in", "price_out"]) field(role, p).value = r[p] ?? "";
       field(role, "key").value = "";
       field(role, "key").placeholder = r.has_key ? t("settings.key_saved") : "";
       field(role, "remove_key").checked = false;
@@ -175,6 +177,7 @@ async function setupSettings() {
     }
     for (const role of roles) {
       const r = { url: field(role, "url").value, model: field(role, "model").value, same_as_fast: shared(role), retries: field(role, "retries").valueAsNumber }; // timeout: kept as saved
+      for (const p of ["price_in", "price_out"]) r[p] = field(role, p).value === "" ? null : field(role, p).valueAsNumber;
       if (role === "embeddings") r.local = local(role);
       if (field(role, "remove_key").checked) r.key = "";
       else if (field(role, "key").value) r.key = field(role, "key").value; // left empty: the saved key is kept
@@ -227,9 +230,17 @@ async function showTimings() {
   table.hidden = timings.length === 0;
   const body = table.querySelector("tbody");
   body.replaceChildren();
+  const number = (v, options) => v?.toLocaleString(document.documentElement.lang || undefined, options);
+  const cost = (v) => number(v, { maximumSignificantDigits: 3 });
+  const total = (key) => timings.reduce((n, m) => n + (m[key] ?? 0), 0);
+  const priced = timings.some((m) => m.cost != null), sum = $("timings-sum");
+  sum.hidden = !timings.some((m) => m.tokens_in != null);
+  sum.textContent = t("timings.sum").replace("{sent}", number(total("tokens_in"))).replace("{written}", number(total("tokens_out")))
+    + (priced ? ` ${t("timings.cost_sum").replace("{cost}", cost(total("cost")))}` : "");
+  $("timings-cost").hidden = !priced;
   for (const m of timings) {
     const row = body.insertRow();
-    const cells = [m.at, m.role, m.model, m.first_token ?? m.first_word, m.total, m.ended, m.transcribed, m.first_sound, m.status];
+    const cells = [m.at, m.role, m.model, m.first_token ?? m.first_word, m.total, number(m.tokens_in), number(m.tokens_out), ...(priced ? [cost(m.cost)] : []), m.ended, m.transcribed, m.first_sound, m.status];
     for (const v of cells) row.insertCell().textContent = v ?? "–";
   }
 }
@@ -405,7 +416,7 @@ const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolea
 const FIELD_LABELS = {
   name: "documents.name", folders: "documents.folders", exclude: "documents.exclude", command: "tools.command", env: "tools.env", url: "hermes.url",
   key: "settings.key", token: "telegram.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
-  user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", retries: "settings.retries", stt_model: "settings.stt_model",
+  user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", retries: "settings.retries", price_in: "settings.price_in", price_out: "settings.price_out", stt_model: "settings.stt_model",
 };
 function errorLine(e) {
   const name = (e.field ?? "").split(".").filter((p) => p !== "body" && !/^\d+$/.test(p)).at(-1) ?? "";

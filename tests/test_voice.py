@@ -21,6 +21,7 @@ from channels.voice import Recognizer
 from content.loader import DEFAULTS_DIR, Content
 from content.schemas import EmotionSet
 from conversation.expression import cut_to_heard
+from core.access import COOKIE, access_code
 from routes import create_app
 
 EMOTIONS = EmotionSet.model_validate(json.loads(next((DEFAULTS_DIR / "emotions").glob("*.json")).read_text(encoding="utf-8")))
@@ -147,7 +148,7 @@ class Routes(unittest.IsolatedAsyncioTestCase):
         self.task = asyncio.create_task(self.server.serve())
         while not self.server.started:
             await asyncio.sleep(0.01)
-        self.http = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}")
+        self.http = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", cookies={COOKIE: access_code(self.path)})
 
     async def asyncTearDown(self):
         await self.http.aclose()

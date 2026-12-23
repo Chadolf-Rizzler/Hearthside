@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#070d0a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/logo.svg" type="image/svg+xml">
+<link rel="icon" href="/static/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<title>Hearthside</title>
+<script src="/static/js/theme.js"></script>
+<link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="/static/css/app.css">
+<script src="/static/js/template.js"></script>
+<script src="/static/js/page.js" defer></script>
+<script src="/static/js/unlock.js" defer></script>
+</head>
+<body class="hs-page">
+<header class="hs-head">
+  <span class="hs-brand"><i class="hs-logo" aria-hidden="true"></i><b data-i18n="app.title">Hearthside</b></span>
+</header>
+<main class="hs-doc">
+  <h1 data-i18n="unlock.title">Access code</h1>
+  <form id="unlock-form" class="hs-group">
+    <p class="hs-hint" id="unlock-help" data-i18n="unlock.help">This browser does not have access yet. The code is shown in the window where Hearthside was started, and in the file data/access.key on that computer.</p>
+    <label class="hs-field"><span data-i18n="unlock.title">Access code</span>
+      <input id="unlock-code" class="mono" required maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="unlock-help"></label>
+    <p id="unlock-error" role="alert"></p>
+    <button class="hs-btn" data-i18n="unlock.open">Open</button>
+  </form>
+</main>
+</body>
+</html>

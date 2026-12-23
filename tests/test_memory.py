@@ -10,6 +10,7 @@ from unittest import mock
 import httpx
 
 from content.loader import Content
+from core.access import COOKIE, access_code
 from knowledge import memory
 from knowledge.memory import MemoryStore, Op
 from routes import create_app
@@ -31,7 +32,8 @@ class MemoryPage(unittest.IsolatedAsyncioTestCase):
         self.path = Path(folder.name)
         app = create_app(Content(self.path / "content"), 4228, self.path)
         self.memory, self.store = app.state.chat.memory, app.state.chat.memory.store
-        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:4228")
+        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:4228",
+                                      cookies={COOKIE: access_code(self.path)})
         self.addAsyncCleanup(self.http.aclose)
         self.addAsyncCleanup(self.memory.close)
         app.state.chat.settings.update({"roles": {"embeddings": {"local": True, "model": "a"}}})

@@ -22,7 +22,7 @@ from content.loader import Content
 from knowledge.documents import Documents, DocumentStore
 from conversation.expression import ReplyParser, cut_to_heard, strip_reasoning, vocabulary
 from actions.hermes import Hermes
-from conversation.llm import LLMError, Role, stream_chat
+from conversation.llm import LLMError, Role, on_usage, stream_chat
 from knowledge.memory import Memory, MemoryStore
 from actions import reminders as rem
 from actions import tools as tl
@@ -78,6 +78,7 @@ class Chat:
         self.path, self.timings_path = Path(data_dir) / "history.json", Path(data_dir) / "timings.json"
         self.history: list[Message] = load_json(self.path, History, [])
         self.timings: deque[dict] = deque(load_json(self.timings_path, Timings, []), maxlen=200)
+        on_usage(http, self._background)
         self._task: asyncio.Task | None = None
         self._events: asyncio.Queue | None = None  # the running turn's queue
         self._started = False  # its coroutine has begun (it then always ends with a terminal event)
@@ -128,7 +129,8 @@ class Chat:
         # shortcut: rewrites the whole file per message, upgrade to an append log if histories get large
         self._save(self.path, History.dump_json(self.history))
 
-    def _record(self, role_name: str, role: Role, start: float, first: float | None, status: str) -> dict:
+    def _record(self, role_name: str, role: Role, start: float, first: float | None, status: str,
+                usage: dict) -> dict:
         timing = {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "role": role_name,
@@ -136,9 +138,17 @@ class Chat:
             "first_token": None if first is None else round(first, 3),
             "total": round(time.monotonic() - start, 3),
             "status": status,
+            **usage,
         }
+        # Counted now, not when shown: a price changed later leaves the past as it was paid.
+        if usage and None not in (role.price_in, role.price_out):
+            timing["cost"] = round((usage["tokens_in"] * role.price_in + usage["tokens_out"] * role.price_out) / 1e6, 8)
         self._keep(timing)
         return timing
+
+    def _background(self, role: Role, total: float, usage: dict) -> None:
+        """Memory writer, stewards, tasks, tool writer: calls that are no reply but use tokens all the same."""
+        self._record(f"{role._name} (background)", role, time.monotonic() - total, None, "done", usage)
 
     def _keep(self, timing: dict) -> None:
         self.timings.append(timing)
@@ -387,9 +397,9 @@ class Chat:
         History keeps the raw reply, tags included: the model keeps seeing its own format.
         A note (engine, not the person) is sent as a final user-role turn and never stored."""
         start, first, parts = time.monotonic(), None, []
-        failure, cancelled, parser = None, False, self._parser()
+        failure, cancelled, parser, usage = None, False, self._parser(), {}
         try:
-            async for text in stream_chat(self.http, role, self.prompt(note)):
+            async for text in stream_chat(self.http, role, self.prompt(note), usage):
                 if first is None:
                     first = time.monotonic() - start
                 parts.append(text)
@@ -407,15 +417,15 @@ class Chat:
             status = "interrupted" if cancelled else "error" if failure else "done"
             if parts:  # what was already shown is kept, marked if it was cut short
                 self._add("assistant", "".join(parts), interrupted=status != "done")
-            timing = self._record("fast", role, start, first, status)
+            timing = self._record("fast", role, start, first, status, usage)
         events.put_nowait({**(failure or {"type": "replied", "emotion": parser.emotion}), "timing": timing})
         return failure is None and bool(parts)
 
     async def _consider(self, events: asyncio.Queue, role: Role) -> None:
         """Drafts the considered follow-up. Its failure never affects the fast reply."""
-        start, first, parts, status = time.monotonic(), None, [], "error"
+        start, first, parts, status, usage = time.monotonic(), None, [], "error", {}
         try:
-            async for text in stream_chat(self.http, role, self.prompt(CONSIDER)):
+            async for text in stream_chat(self.http, role, self.prompt(CONSIDER), usage):
                 if first is None:
                     first = time.monotonic() - start
                 parts.append(text)
@@ -434,7 +444,7 @@ class Chat:
         except Exception:
             log.exception("considered reply failed")
         finally:
-            timing = self._record("considered", role, start, first, status)
+            timing = self._record("considered", role, start, first, status, usage)
         if status == "done":
             self._add("assistant", draft)
             self._emit(events, [e for e in parsed if e["type"] != "delta"])

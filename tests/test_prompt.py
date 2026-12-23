@@ -96,7 +96,7 @@ class Prompt(unittest.IsolatedAsyncioTestCase):
     async def test_message_too_long_alone(self):
         sent = []
 
-        async def stream(http, role, messages):
+        async def stream(http, role, messages, usage):
             sent.append(messages)
             yield "hello"
         self.room(1000)

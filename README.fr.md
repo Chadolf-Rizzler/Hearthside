@@ -2,11 +2,16 @@
 
 [English](README.md) · **Français**
 
-Hearthside est un compagnon vocal qui tourne sur votre ordinateur : un avatar animé (Live2D ou VRM) à qui vous parlez, avec une mémoire à long terme, des rappels et des tâches programmées, la recherche dans vos propres documents et des outils MCP. Il marche avec tout serveur de modèles compatible OpenAI.
+**Un compagnon à qui parler, sur votre ordinateur.** Il écoute, répond à voix haute avec la voix que vous choisissez, anime un avatar, se souvient de ce que vous lui dites et vous rappelle ce qu'il faut. Le modèle est à vous de choisir : local, et ce que vous dites reste sur la machine ; ou n'importe quel service compatible OpenAI.
 
-<!-- Capture d'écran : mettez l'image dans docs/screenshot.png et décommentez la ligne suivante. -->
-<!-- ![Hearthside](docs/screenshot.png) -->
-*Capture d'écran à venir.*
+<!-- Vidéo de 30 secondes. Sur GitHub, modifiez ce fichier dans le navigateur et déposez le .mp4 ici (10 Mo au plus avec un
+     compte gratuit) : il devient un lecteur. Puis supprimez la ligne « Vidéo à venir ». Plans proposés : dire bonjour à
+     voix haute (0-8 s), l'avatar répond (8-15 s), « rappelle-moi demain à 9 h » et le rappel apparaît (15-23 s), la page
+     Mémoire (23-30 s). -->
+*Vidéo de 30 secondes à venir.*
+
+- **Apportez votre serveur de modèles, votre avatar et votre voix.** Aucun n'est fourni. Sans avatar ni extrait de voix, c'est une conversation écrite.
+- Linux, macOS, Windows. Interface en huit langues. Licence MIT, avec des [exceptions pour certaines parties livrées ou téléchargées](THIRD_PARTY.md).
 
 ## Démarrage rapide
 
@@ -34,7 +39,7 @@ L'installateur propose d'installer [uv](https://docs.astral.sh/uv/) s'il manque.
 
 - Linux, macOS ou Windows. uv apporte Python (3.12 ou plus récent).
 - Un serveur de modèles compatible OpenAI (Ollama, llama.cpp, vLLM, LM Studio, une API en ligne…). Hearthside n'en fournit pas.
-- Environ 3 à 6 Go de disque pour les modèles de voix et le torch du serveur de voix.
+- Disque, avec tout installé : environ 5 Go sans carte NVIDIA, environ 10 Go avec (torch et ses bibliothèques CUDA en prennent 6). Sans le serveur de voix : environ 1 à 2 Go.
 
 ### Matériel
 
@@ -108,7 +113,7 @@ On peut le relancer sans risque : il ne fait que ce qui manque. Les fichiers de 
 
 ## Configuration
 
-Tout se règle dans la page des réglages. Les réglages sont dans `data/settings.json` (droits 0600). Les clés d'API et les jetons ne sont jamais envoyés à la page ni écrits dans les journaux.
+Tout se règle dans la page des réglages. Les réglages sont dans `data/settings.json` (droits 0600 sous Linux et macOS). Les clés d'API et les jetons ne sont jamais envoyés à la page ni écrits dans les journaux.
 
 ### Rôles LLM
 
@@ -123,6 +128,14 @@ La même section limite la quantité de texte envoyée au modèle en une fois (`
 | muse | pensées privées après un silence (fréquence dans Réglages › Général : normale, rare, jamais) | pas de muse |
 | mémoire (memory) | écrit les souvenirs en arrière-plan | pas de nouveaux souvenirs |
 | embeddings | rappel par le sens. « Local » fait tourner fastembed sur la machine (modèle de 0,22 Go, téléchargé au premier usage) | recherche par mots-clés seulement |
+
+### Tokens et coût
+
+Réglages › Modèles › Temps de réponse et tokens liste les 200 derniers appels : modèle, temps, et tokens envoyés et écrits quand le serveur les indique (« – » sinon). Les appels en arrière-plan (mémoire, pensées privées, outils, tâches) y sont aussi. Les embeddings ne sont pas comptés, ni une réponse que vous interrompez : le serveur donne son compte à la fin.
+
+Le coût n'apparaît que si vous saisissez les deux prix d'un rôle (par million de tokens, dans votre monnaie), pour les appels faits à partir de là. C'est une estimation : la facture de votre fournisseur peut compter autrement les tokens en cache. La liste est gardée dans `data/timings.json`, sans aucun texte.
+
+Un serveur qui refuse la demande de comptage (`stream_options`) est rappelé sans elle, et marche sans compte.
 
 ### Voix
 
@@ -144,7 +157,7 @@ Sur une carte NVIDIA (Réglages › Voix), elle demande cuBLAS pour CUDA 12 et c
 
 Votre tour se termine après 800 ms de silence. Quand la reconnaissance est assez rapide (en général sur une carte graphique), la transcription commence dès 300 ms ; elle est abandonnée si vous reprenez la parole. Sur une machine plus lente, en général le processeur, elle attend les 800 ms : une transcription abandonnée retarderait la suivante. Le premier morceau d'une réponse peut être dit dès sa première virgule, pour que la voix commence plus tôt.
 
-Réglages › Modèles › Temps de réponse montre, pour chaque tour dit à voix haute, les secondes entre votre dernier son et la fin de parole détectée, la transcription, le premier mot du modèle et le premier son. Elles sont gardées dans `data/timings.json`, sans aucun texte.
+Réglages › Modèles › Temps de réponse et tokens montre, pour chaque tour dit à voix haute, les secondes entre votre dernier son et la fin de parole détectée, la transcription, le premier mot du modèle et le premier son. Voir [Tokens et coût](#tokens-et-coût).
 
 ### Langues
 
@@ -185,10 +198,10 @@ Les réglages des outils ne se changent que depuis cet ordinateur, pas à traver
 Demandez quelque chose qu'aucun outil ne sait faire, et le compagnon peut écrire un serveur MCP pour ça (`server.py` et un test, bibliothèque standard seulement) :
 
 1. Un modèle (rôle réfléchi, sinon rapide) l'écrit dans `data/tools/<id>/`.
-2. Une vérification statique refuse `subprocess`, `eval`, `exec`, `ctypes`, `importlib`, `pickle`, `shutil`, `getattr`, `globals`, `__dict__` et leurs semblables. C'est un premier filtre, pas une barrière : la barrière est le bac à sable.
-3. Le test tourne dans un bac à sable : `bwrap` sous Linux, sinon Docker (`python:3.12-slim`). Le réseau est ouvert ; seul son propre dossier est visible.
-4. Il attend votre accord. Réglages › Outils et agent › Outils écrits par le compagnon montre son code complet, le rapport du test et les adresses Internet vues dans le code. Rien ne tourne avant que vous cliquiez sur « Approuver et activer ».
-5. Une fois approuvé, il tourne toujours dans le même bac à sable : réseau ouvert, seul son propre dossier visible, en lecture seule. Sans bac à sable utilisable il ne démarre pas, et son état dans les réglages dit pourquoi. Si ses fichiers changent après l'approbation, il est désactivé et doit être réécrit.
+2. Une vérification statique refuse `subprocess`, `eval`, `exec`, `ctypes`, `importlib`, `pickle`, `shutil`, `getattr`, `globals`, `__dict__` et leurs semblables. C'est un premier filtre, pas une barrière.
+3. Le test tourne dans un bac à sable : `bwrap` sous Linux, sinon Docker (`python:3.12-slim`). Le réseau est ouvert, y compris vers les services de cet ordinateur. De vos fichiers, il ne voit que son propre dossier ; les programmes du système et Python sont visibles, en lecture seule.
+4. Il attend votre accord. Réglages › Outils et agent › Outils écrits par le compagnon montre son code complet, le rapport du test et les adresses Internet vues dans le code. À part ce test, rien ne tourne avant que vous cliquiez sur « Approuver et activer ».
+5. Une fois approuvé, il tourne toujours dans le même bac à sable, son propre dossier étant alors lui aussi en lecture seule. Sans bac à sable utilisable il ne démarre pas, et son état dans les réglages dit pourquoi. Si ses fichiers changent après l'approbation, il est désactivé et doit être réécrit.
 
 Sans `bwrap` ni Docker, ou sans modèle, le compagnon ne le propose pas.
 
@@ -217,6 +230,8 @@ tailscale serve --bg http://127.0.0.1:4228
 Utilisez le port affiché par le lanceur. S'il change, relancez cette commande avec le nouveau.
 
 Écrivez ensuite le nom d'hôte du proxy (par exemple `monpc.votre-tailnet.ts.net`) dans Réglages › Général › L'ouvrir sur le téléphone, puis redémarrez Hearthside. Les noms sont lus au démarrage. Les autres noms sont refusés (protection contre le DNS rebinding). Depuis le téléphone, on peut autoriser ou refuser un appel d'outil, mais pas modifier les outils, l'agent ni Telegram.
+
+À sa première visite, le téléphone demande le [code d'accès](#vie-privée-et-sécurité). Une page installée peut le redemander une fois.
 
 ### Agent Hermes
 
@@ -258,23 +273,29 @@ Une restauration vérifie d'abord tout le fichier, sauvegarde l'état actuel dan
 
 ## Vie privée et sécurité
 
-**Reste sur la machine :** `data/` (réglages et clés, historique de conversation, `memory.db`, `documents.db`, rappels, clés push, journaux), `user-content/`, vos documents (indexés sur place, contenu jamais écrit dans les journaux), la reconnaissance vocale, les embeddings et le reclassement locaux, le serveur de voix.
+**Reste sur la machine :** `data/` (réglages et clés, historique de conversation, `memory.db`, `documents.db`, rappels, clés push, journaux), `user-content/`, vos documents (indexés sur place, contenu jamais écrit dans les journaux), la reconnaissance vocale, les embeddings et le reclassement locaux, le serveur de voix si c'est celui de l'installateur.
+
+Les phrases dites à voix haute restent hors des journaux : le lanceur démarre le serveur de voix sans sa sortie standard, et limite les messages de fish-speech aux avertissements. Un `data/logs/tts.log` écrit par une version d'avant la 0.2.0 peut encore en contenir : supprimez-le, Hearthside arrêté.
 
 **Quitte la machine :**
 
 - Vos messages, souvenirs et extraits de documents, vers les serveurs de modèles que vous avez réglés. S'ils sont distants, c'est là qu'ils vont.
+- Les phrases à dire et l'extrait de référence, vers le serveur de voix, si vous en réglez un sur une autre machine.
 - Les messages Telegram, par les serveurs de Telegram, si vous l'activez.
 - Les notifications push, par le service push de l'éditeur du navigateur (Google, Mozilla, Apple), chiffrées de bout en bout. Avec « Masquer le texte des notifications », le texte du rappel n'est pas envoyé.
 - Ce qu'un serveur MCP ou un outil écrit et approuvé fait avec son accès au réseau.
 - Les tâches confiées à Hermes, vers son adresse.
-- Les téléchargements : modèles depuis Hugging Face (installateur, et fastembed au premier usage), torch depuis download.pytorch.org, paquets depuis PyPI, le serveur de voix depuis GitHub, l'image Docker où les outils écrits sont testés et tournent. `update` lance `git fetch`.
+- Les téléchargements : uv depuis astral.sh, modèles depuis Hugging Face (installateur, et fastembed ou faster-whisper au premier usage), ce que GPT-SoVITS va chercher lui-même au premier usage, torch depuis download.pytorch.org, paquets depuis PyPI, le serveur de voix depuis GitHub, l'image Docker où les outils écrits sont testés et tournent. `update` lance `git fetch`.
 
 **Exposition au réseau.** L'application n'écoute que sur 127.0.0.1 et ::1, jamais sur une adresse publique. Elle vérifie les en-têtes Host et Origin avec une liste fixe, refuse les écritures venues d'un autre site, et refuse les changements d'outils, de Hermes et de Telegram sauf depuis cet ordinateur.
+
+**Code d'accès.** Hearthside ne répond qu'à un navigateur qui a le code de `data/access.key`. Le lanceur ouvre votre navigateur avec ; le navigateur le garde ensuite dans un cookie, 400 jours au plus. Pour un autre navigateur ou un téléphone, tapez le code affiché dans le terminal. Pour le changer et fermer l'accès à tous les navigateurs, arrêtez Hearthside, supprimez `data/access.key` et relancez.
 
 **Limites assumées :**
 
 - L'isolation d'un serveur MCP cache vos variables d'environnement. Ce n'est pas un bac à sable : le serveur tourne avec les droits de votre utilisateur.
-- Un outil écrit et approuvé reste dans son bac à sable, mais avec accès au réseau : il peut envoyer dehors ce que vous ou le modèle lui donnez. La vérification statique est un filtre, pas une barrière. Lisez le code avant de l'approuver.
+- **Le bac à sable d'un outil écrit cache vos fichiers, pas votre réseau.** Son code, dès le test, peut joindre les programmes qui écoutent sur cet ordinateur. Hearthside le refuse sans le code d'accès, mais un autre service sans mot de passe (un serveur de modèles, par exemple) lui répond. Il peut aussi envoyer dehors ce que vous ou le modèle lui donnez. La vérification statique ne l'empêche pas. Ne demandez des outils qu'avec un modèle de confiance, et lisez le code avant de l'approuver.
+- Le code d'accès n'arrête pas un programme lancé avec les droits de votre utilisateur, serveur MCP compris : il peut lire `data/`. Et votre navigateur donne ses cookies à tous les sites de la même adresse, quel que soit le port : n'ouvrez pas sur `127.0.0.1` la page d'un programme local en qui vous n'avez pas confiance.
 - Les appels d'outils et les tâches exigent une citation de vos mots. Cela empêche un document ou un résultat d'outil de déclencher un appel tout seul. Cela n'empêche pas un modèle de mal comprendre ce que vous vouliez.
 
 ## Mise à jour
@@ -317,6 +338,7 @@ Lancez d'abord `./hearthside.sh check` (`hearthside.bat check`). Il liste chaque
 | Pas de bouton micro | Le composant `voice` manque : `./setup/install.sh --only voice`. |
 | Le compagnon écrit mais ne parle pas | La voix n'a pas d'extrait de référence. Ajoutez-en un dans Réglages › Voix. |
 | Impossible d'activer les notifications sur le téléphone | Le push demande HTTPS : voir [Accès depuis le téléphone](#accès-depuis-le-téléphone-avec-tailscale-serve). |
+| La page demande un code d'accès | Il est affiché dans le terminal où Hearthside a été lancé, et dans `data/access.key`. |
 | Le téléphone reçoit « Invalid host header » | Ajoutez le nom d'hôte du proxy dans Réglages › Général et redémarrez. |
 | Telegram : « un autre programme lit les messages de ce bot, ou un webhook est réglé dessus » | Arrêtez l'autre programme, ou supprimez le webhook. |
 | Telegram : « un compte autorisé n'a pas démarré le bot » | Envoyez `/start` au bot depuis ce compte. |
@@ -326,6 +348,12 @@ Lancez d'abord `./hearthside.sh check` (`hearthside.bat check`). Il liste chaque
 | `update` échoue sous Windows pendant `uv sync` | Limite connue : uv ne peut pas remplacer un paquet que la mise à jour a elle-même chargé. Elle revient en arrière. Copiez `data/` et `user-content/` en lieu sûr, puis lancez `git pull --ff-only` et `setup\install.bat`. |
 | Windows : `tesseract` introuvable après winget | Ajoutez `C:\Program Files\Tesseract-OCR` au PATH et ouvrez un nouveau terminal. |
 
+### Signaler un problème
+
+`./hearthside.sh diagnose` (`hearthside.bat diagnose`) écrit `hearthside-diagnostic-<date>.zip` dans le dossier de Hearthside et liste les fichiers qu'il contient. Rien n'est envoyé. Joignez-le à votre [signalement](https://github.com/Chadolf-Rizzler/Hearthside/issues/new/choose).
+
+Il contient les versions, le système, le résultat de `check`, les réglages (activé, désactivé, nombres, noms de modèles ; jamais une clé, une adresse, un nom ni un identifiant) et la fin des journaux de Hearthside et du serveur de voix. Une ligne de journal n'est gardée que si sa forme est connue, sans ses parties variables. Conversations, souvenirs, documents, clés, jetons, noms et identifiants Telegram sont exclus. Parcourez-le quand même avant de le joindre : un signalement est public.
+
 ## Lancer les tests
 
 ```sh
@@ -334,8 +362,14 @@ uv run --no-sync python -m unittest discover tests
 
 Les tests utilisent `unittest`, de la bibliothèque standard. pytest n'est pas une dépendance. Un test dont le paquet optionnel manque est sauté ; ceux de la voix de la page et des mouvements de l'avatar (`tests/voice.mjs`, `tests/avatar.mjs`) le sont aussi sans Node.js. Les tests des pages scannées demandent Pillow, dans le groupe de dépendances `test` : `uv sync --inexact --group test` (`--inexact` garde les composants installés).
 
+## Contribuer
+
+Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais). Les changements sont dans [CHANGELOG.md](CHANGELOG.md).
+
 ## Licence
 
 [MIT](LICENSE).
 
 Elle ne couvre que le code propre à Hearthside. Les fichiers tiers de `web/vendor/` gardent leur propre licence. Le Cubism Core de Live2D (`web/vendor/live2d/live2dcubismcore-*.min.js`) est propriétaire : il relève de la [licence propriétaire de Live2D](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html), pas de MIT. Lisez-la avant de redistribuer Hearthside ou d'en faire un usage commercial. Les poids de fish-speech 1.5, que l'installateur télécharge, sont sous licence CC BY-NC-SA 4.0 : aucun usage commercial.
+
+[THIRD_PARTY.md](THIRD_PARTY.md) (en anglais) liste tout ce que Hearthside livre ou télécharge, avec sa licence.

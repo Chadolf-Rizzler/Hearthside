@@ -1,6 +1,6 @@
 @echo off
 rem Starts Hearthside and the services it uses. Installs nothing: that is setup\install.bat.
-rem   hearthside.bat [check|stop|status|update [--check] [--yes]]
+rem   hearthside.bat [check|stop|status|diagnose|update [--check] [--yes]]
 setlocal
 chcp 65001 >nul
 set "PYTHONUTF8=1"
@@ -10,8 +10,8 @@ set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 set "action=%~1"
 set "args=%*"
 if "%action%"=="" set "action=start" & set "args=start"
-for %%a in (check start stop status update) do if /i "%action%"=="%%a" goto known
-echo usage: hearthside.bat [check^|stop^|status^|update [--check] [--yes]] 1>&2
+for %%a in (check start stop status diagnose update) do if /i "%action%"=="%%a" goto known
+echo usage: hearthside.bat [check^|stop^|status^|diagnose^|update [--check] [--yes]] 1>&2
 exit /b 2
 :known
 where uv >nul 2>nul || goto missing

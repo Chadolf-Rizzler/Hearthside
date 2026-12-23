@@ -7,3 +7,5 @@ __pycache__/
 /data/
 # copies made by ./hearthside.sh update (settings.json holds API keys)
 /backups/
+# made by ./hearthside.sh diagnose
+/hearthside-diagnostic-*.zip

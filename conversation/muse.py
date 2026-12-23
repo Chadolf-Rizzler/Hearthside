@@ -140,11 +140,11 @@ class Muse:
         self._now = False
         before, role = self.chat.history[-1:], self.settings.value.roles.muse
         self.journal.seen = self._last_user()  # even if it fails: no retry loop on a broken server
-        start, status = time.monotonic(), "error"
+        start, status, usage = time.monotonic(), "error", {}
         self._event_try, events = start, self.events()
         note = "\n".join([THINK, EVENTS, *(f"- {e['event']}: {data(e['text'])}" for e in events)]) if events else THINK
         try:
-            raw = first_json("".join([t async for t in stream_chat(self.http, role, self.chat.prompt(note))]))
+            raw = first_json("".join([t async for t in stream_chat(self.http, role, self.chat.prompt(note), usage)]))
             t = Thought.model_validate(raw if isinstance(raw, dict) else {})
             status = "done"
         except asyncio.CancelledError:
@@ -157,7 +157,7 @@ class Muse:
             log.warning("muse reply unreadable")
             return None
         finally:
-            self.chat._record("muse", role, start, None, status)
+            self.chat._record("muse", role, start, None, status, usage)
             self._save()
         if not (t.thought or t.hints or t.plan or t.speak):
             log.warning("muse reply unreadable")

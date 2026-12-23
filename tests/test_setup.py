@@ -9,6 +9,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,6 +20,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from core import hearthside, ports
+from core.access import COOKIE, access_code
 from core.settings import SettingsStore
 from setup import install, launch
 from setup.messages import LANGUAGES, Messages, language, require_python
@@ -64,7 +66,7 @@ class Port(Base):
               mock.patch.object(hearthside, "create_app", lambda *a: apps.append(real(*a)) or apps[0])):
             hearthside.main()
         self.assertEqual(json.loads((self.data / "settings.json").read_text())["port"], self.free)
-        client = TestClient(apps[0], base_url=f"http://127.0.0.1:{self.free}")
+        client = TestClient(apps[0], base_url=f"http://127.0.0.1:{self.free}", cookies={COOKIE: access_code(self.data)})
         for port, status in ((self.free, 200), (self.taken, 403)):
             r = client.post("/api/chat/stop", headers={"origin": f"http://127.0.0.1:{port}"})
             self.assertEqual(r.status_code, status, port)
@@ -78,8 +80,9 @@ class Port(Base):
             self.assertEqual(SettingsStore(self.data / "settings.json").value.port, self.taken)  # check changes nothing
             self.assertEqual(launch.main(["start"]), 0)
         self.assertEqual(SettingsStore(self.data / "settings.json").value.port, self.free)
-        browser.assert_called_once_with(f"http://127.0.0.1:{self.free}/")
+        browser.assert_called_once_with(f"http://127.0.0.1:{self.free}/unlock#{access_code(self.data)}")
         self.assertIn(f"Hearthside: http://127.0.0.1:{self.free}", out.getvalue())
+        self.assertNotIn(access_code(self.data), out.getvalue())  # not a terminal: the output may be a log
 
     def test_none_free_and_already_running(self):
         with self.range(self.taken, self.taken):
@@ -126,6 +129,19 @@ class Texts(Base):
         self.assertIn("3.11.4", self.lines[0])
         self.assertIn("uv python install 3.12", self.lines[1])
         self.assertIn("./setup/install.sh", self.lines[2])
+
+
+class SpeechLog(Base):
+    def test_sentences_said_stay_out_of_the_log(self):
+        program = ("import os, sys; print('Bonjour Ana'); "
+                   "print(os.environ.get('LOGURU_LEVEL'), os.environ.get('LOGURU_DIAGNOSE'), file=sys.stderr)")
+        logs = {}
+        for name in ("tts", "other"):
+            service = launch.Service(name=name, command=[sys.executable, "-c", program])
+            launch.Launcher([service], self.data, self.lines.append).spawn(service).wait(20)
+            logs[name] = (self.data / "logs" / f"{name}.log").read_text()
+        self.assertEqual(logs["tts"].strip(), "WARNING NO")  # its errors are still written
+        self.assertIn("Bonjour Ana", logs["other"])
 
 
 class Install(Base):

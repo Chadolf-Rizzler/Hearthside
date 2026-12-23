@@ -14,6 +14,7 @@ import httpx
 
 from content import voices
 from content.loader import Content
+from core.access import COOKIE, access_code
 from routes import create_app
 
 SPEECH_SERVER = "http://127.0.0.1:9999"
@@ -51,7 +52,8 @@ class Voices(unittest.IsolatedAsyncioTestCase):
         self.app = create_app(self.content, 4228, self.path,
                               httpx.AsyncClient(transport=httpx.MockTransport(speech_server)))
         self.settings = self.path / "settings.json"
-        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(self.app), base_url="http://127.0.0.1:4228")
+        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(self.app), base_url="http://127.0.0.1:4228",
+                                      cookies={COOKIE: access_code(self.path)})
         self.addAsyncCleanup(self.http.aclose)
         await self.put_settings(tts={"url": SPEECH_SERVER})
         self.before = self.files()

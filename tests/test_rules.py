@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from actions.reminders import next_after
 from content.loader import Content
 from content.packs import PackError, _check_name, import_pack
+from core.access import COOKIE, access_code
 from core.settings import SettingsStore
 from knowledge.quotes import quoted, turn_words
 from routes import create_app
@@ -28,7 +29,8 @@ class Rules(unittest.TestCase):
         (self.tmp / "data").mkdir(exist_ok=True)
         (self.tmp / "data" / "settings.json").write_text(json.dumps({"remote": [REMOTE]}))
         app = create_app(Content(self.tmp / "content"), 4228, self.tmp / "data")
-        return TestClient(app, base_url="http://127.0.0.1:4228")  # no `with`: the background loops stay off
+        return TestClient(app, base_url="http://127.0.0.1:4228",  # no `with`: the background loops stay off
+                          cookies={COOKIE: access_code(self.tmp / "data")})
 
     def test_quote_must_come_from_this_turn(self):
         said = [("user", "remind me to call Ana"), ("assistant", "done"), ("user", "thanks")]

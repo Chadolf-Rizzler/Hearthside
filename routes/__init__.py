@@ -9,13 +9,14 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from content.loader import Content, watch
 from conversation.chat import Chat
 from core import archive
+from core.access import COOKIE, access_code, same
 from core.settings import SettingsStore
 
 # The system's table may lack these (Windows, minimal Linux): WebAssembly only compiles streamed as application/wasm.
@@ -24,6 +25,9 @@ for _type, _suffix in [("application/wasm", ".wasm"), ("text/javascript", ".mjs"
 
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# Without the access code: the page that asks for it and what it shows, and what holds nothing of the person's.
+OPEN = {"/unlock", "/api/unlock", "/health", "/offline", "/sw.js", "/manifest.webmanifest"}
+OPEN_UNDER = ("/static/", "/api/i18n/")
 # What runs programs or holds secrets: changed from this machine only, never through the phone's proxy.
 LOCAL_ONLY = ("/api/tools", "/api/hermes", "/api/telegram")  # the answers to the agent and to tool calls stay open to the phone
 
@@ -41,6 +45,7 @@ def create_app(
     # Fixed allowlist, not "Origin equals Host": a DNS-rebinding page controls both.
     allowed_origins = {f"http://{h}:{port}" for h in LOCAL_HOSTS} | {f"https://{r}" for r in remote}
     allowed_hosts = [*LOCAL_HOSTS, *(r.rsplit(":", 1)[0] if r.count(":") == 1 else r for r in remote)]
+    code = access_code(Path(data_dir))
     http = http or httpx.AsyncClient()
     chat = Chat(content, settings, http, Path(data_dir))
     scene_changed = lambda: chat.reminders.broadcast({"type": "avatar"})  # noqa: E731  the page redraws
@@ -78,16 +83,20 @@ def create_app(
 
     @app.middleware("http")
     async def same_origin_only(request: Request, call_next):
+        path = request.scope["path"]  # what the router uses; request.url is built from the Host header, which can lie
         # The event stream too: subscribing re-sends unconfirmed reminders to every open page.
-        if request.method in UNSAFE_METHODS or request.url.path == "/api/events":
+        if request.method in UNSAFE_METHODS or path == "/api/events":
             source = request.headers.get("origin") or request.headers.get("referer")
             cross_site = request.headers.get("sec-fetch-site") == "cross-site"
             if cross_site or (source and _origin(source) not in allowed_origins):
                 return JSONResponse({"error": "cross-origin request refused"}, status_code=403)
-            path = request.url.path
             if request.method in UNSAFE_METHODS and (path in LOCAL_ONLY or path.startswith("/api/tools/")) \
                     and request.url.hostname not in ("127.0.0.1", "localhost", "::1"):
                 return JSONResponse({"error": "local only"}, status_code=403)
+        if path not in OPEN and not path.startswith(OPEN_UNDER) and not same(request.cookies.get(COOKIE, ""), code):
+            if path.startswith("/api/"):
+                return JSONResponse({"error": "locked"}, status_code=401)
+            return RedirectResponse("/unlock", status_code=303)
         return await call_next(request)
 
     @app.exception_handler(RequestValidationError)
@@ -111,7 +120,7 @@ def create_app(
     app.include_router(tools_routes.routes(chat, settings))
     app.include_router(channels_routes.routes(chat, settings))
     app.include_router(settings_routes.routes(chat, content, settings, http, scene_changed))
-    app.include_router(pages.routes(content, settings))
+    app.include_router(pages.routes(content, settings, code))
     app.mount("/static", StaticFiles(directory=pages.WEB_DIR), name="static")
     return app
 

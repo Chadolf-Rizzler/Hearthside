@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as the README or the page says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Do not paste keys, tokens, `data/settings.json`, raw logs or conversations.
+        You can write in English or French.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what you expected. Copy the exact message if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      placeholder: |
+        1. Open Settings › Voice
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Linux, Windows, macOS (Apple Silicon), macOS (Intel)]
+    validations:
+      required: true
+  - type: input
+    id: servers
+    attributes:
+      label: Model server and speech server
+      placeholder: Ollama with llama3.2, fish-speech
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Diagnostic file
+      description: |
+        Run `./hearthside.sh diagnose` (`hearthside.bat diagnose` on Windows), look through the zip, then drop it here.
+        If the command itself fails, paste its message.
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before sending
+      options:
+        - label: I looked through what I attach, and it holds nothing private.
+          required: true

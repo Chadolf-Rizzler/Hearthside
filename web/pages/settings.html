@@ -195,9 +195,11 @@
       </div>
       <div class="hs-group">
         <details class="hs-fold">
-          <summary data-i18n="timings.title">Response times</summary>
+          <summary data-i18n="timings.title">Response times and tokens</summary>
+          <p class="hs-hint" data-i18n="timings.usage_help">Tokens are the ones the server reports; “–” when it reports none. Embeddings are not counted. The cost appears for calls made after you enter both prices of a role, in your own currency.</p>
           <p class="hs-hint" data-i18n="timings.voice_help">The "voice" lines are the turns you spoke: their times are counted from your last sound.</p>
           <p class="hs-hint" id="timings-none" data-i18n="timings.none" hidden>No replies yet.</p>
+          <p id="timings-sum" hidden></p>
           <div class="hs-scroll">
             <table class="hs-table" id="timings" hidden>
               <thead><tr>
@@ -206,6 +208,9 @@
                 <th scope="col" data-i18n="timings.model">Model</th>
                 <th scope="col" data-i18n="timings.first">First words (s)</th>
                 <th scope="col" data-i18n="timings.total">Total (s)</th>
+                <th scope="col" data-i18n="timings.sent">Tokens sent</th>
+                <th scope="col" data-i18n="timings.written">Tokens written</th>
+                <th scope="col" data-i18n="timings.cost" id="timings-cost">Cost</th>
                 <th scope="col" data-i18n="timings.ended">End of speech noticed (s)</th>
                 <th scope="col" data-i18n="timings.transcribed">Transcribed (s)</th>
                 <th scope="col" data-i18n="timings.sound">First sound (s)</th>
@@ -235,6 +240,12 @@
             <button type="button" class="hs-btn" data-detect data-i18n="settings.detect">Detect models</button></span></label>
         <label class="hs-field"><span data-i18n="settings.retries">New attempts after a passing failure</span>
           <input data-field="retries" type="number" min="0" max="5" step="1"></label>
+        <div data-prices>
+          <label class="hs-field"><span data-i18n="settings.price_in">Price of a million tokens sent (optional)</span>
+            <input data-field="price_in" type="number" min="0" max="1000000" step="any"></label>
+          <label class="hs-field"><span data-i18n="settings.price_out">Price of a million tokens written (optional)</span>
+            <input data-field="price_out" type="number" min="0" max="1000000" step="any"></label>
+        </div>
       </div>
     </template>
 

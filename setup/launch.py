@@ -4,6 +4,7 @@
   ./hearthside.sh          clean up, check, start in order, watch (Ctrl-C stops all)
   ./hearthside.sh stop     stops a running launcher (or what a crashed one left)
   ./hearthside.sh status
+  ./hearthside.sh diagnose a zip for a bug report, without anything private (diagnose.py)
   ./hearthside.sh update   [--check] [--yes] brings this copy up to date (update.py)
 
 Other services (a model server, the speech server) are machine configuration, not content: they are
@@ -56,6 +57,7 @@ except ImportError:  # an install from before psutil: ./hearthside.sh never sync
     _say.show(Check("error", _say("old_install"), INSTALL, LAUNCH))
     sys.exit(1)
 
+from core.access import access_code
 from core.atomic import atomic_write
 from core.paths import CONTENT_DIR, DATA_DIR, PORT, PROJECT
 from core.ports import LAST_PORT, find_port, is_hearthside, save_port
@@ -65,6 +67,9 @@ from setup.install import components
 
 Arg = Annotated[str, StringConstraints(min_length=1, max_length=4096)]
 MAX_RESTARTS, RESTART_WINDOW = 5, 600.0
+# The speech servers write the sentences they say: GPT-SoVITS on its standard output, fish-speech through loguru at the
+# INFO level (and the values of variables in its errors). The person's conversation stays out of the logs.
+QUIET = {"LOGURU_LEVEL": "WARNING", "LOGURU_DIAGNOSE": "NO"}
 HEALTH_FAILURES = 3  # health checks missed in a row before a restart
 
 
@@ -319,9 +324,11 @@ class Launcher:
     def spawn(self, s: Service) -> subprocess.Popen:
         self.logs.mkdir(parents=True, exist_ok=True)
         log = open(self.logs / f"{s.name}.log", "ab")
+        speech = s.name == "tts"
         try:
-            proc = subprocess.Popen(s.command, cwd=s.cwd or None, env={**os.environ, **s.env}, stdin=subprocess.DEVNULL,
-                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
+            proc = subprocess.Popen(s.command, cwd=s.cwd or None, env={**os.environ, **(QUIET if speech else {}), **s.env},
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL if speech else log, stderr=log,
+                                    start_new_session=os.name != "nt",
                                     creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0)
         finally:
             log.close()
@@ -479,7 +486,7 @@ def banner(*lines: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog=LAUNCH, description="Start, watch and stop Hearthside.")
-    p.add_argument("action", choices=["check", "start", "stop", "status", "update"])
+    p.add_argument("action", choices=["check", "start", "stop", "status", "diagnose", "update"])
     p.add_argument("--check", action="store_true", help="update: only say whether there is one (exit 2: yes)")
     p.add_argument("--yes", action="store_true", help="update: do not ask")
     a = p.parse_args(argv)
@@ -488,6 +495,9 @@ def main(argv: list[str] | None = None) -> int:
     if a.action == "update":
         from setup.update import update
         return update(PROJECT, data_dir, content_dir, check=a.check, yes=a.yes)
+    if a.action == "diagnose":
+        from setup.diagnose import diagnose
+        return diagnose(PROJECT, data_dir, content_dir, say)
     if a.action == "status":
         status(data_dir)
         return 0
@@ -529,8 +539,10 @@ def main(argv: list[str] | None = None) -> int:
     if not launcher.start_all():
         return 1
     moved = [say("port_taken", port=saved_port, new=port)] if port != saved_port else []
-    print(banner(f"Hearthside: http://127.0.0.1:{port}", *moved, say("ctrl_c")))
-    webbrowser.open(f"http://127.0.0.1:{port}/")  # no browser (a server, a service): returns False, nothing else
+    code = access_code(data_dir)
+    shown = [say("access_code", code=code)] if sys.stdout.isatty() else []  # a service's output is a log
+    print(banner(f"Hearthside: http://127.0.0.1:{port}", *moved, *shown, say("ctrl_c")))
+    webbrowser.open(f"http://127.0.0.1:{port}/unlock#{code}")  # no browser (a server, a service): returns False, nothing else
     launcher.watch()
     launcher.stop_all()
     return 0

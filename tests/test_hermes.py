@@ -13,6 +13,7 @@ import httpx
 
 from actions import hermes as hm
 from content.loader import Content
+from core.access import COOKIE, access_code
 from routes import create_app
 
 KEY = "hermes-secret"
@@ -103,7 +104,8 @@ class Agent(unittest.IsolatedAsyncioTestCase):
             return []
         self.chat.speak = speak
         self.chat.reminders.forward = mock.AsyncMock()
-        self.page = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:4228")
+        self.page = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:4228",
+                                      cookies={COOKIE: access_code(self.data)})
         self.addAsyncCleanup(self.page.aclose)
 
     async def ask(self, text="Range mes photos"):

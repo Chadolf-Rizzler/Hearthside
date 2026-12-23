@@ -6,7 +6,8 @@ import itertools
 import json
 import logging
 import random
-from collections.abc import AsyncIterator
+import weakref
+from collections.abc import AsyncIterator, Callable
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
@@ -25,6 +26,9 @@ class Role(Strict):
     timeout: float = Field(120.0, gt=0, le=600)  # whole request, first token to last
     same_as_fast: bool = False  # optional roles: url and key copied from the fast role (settings.Roles)
     retries: int = Field(2, ge=0, le=5)  # new attempts after a passing failure, within timeout
+    # What the person pays per million tokens, sent and written, in their own currency. None: no cost is shown.
+    price_in: float | None = Field(None, ge=0, le=1_000_000, allow_inf_nan=False)
+    price_out: float | None = Field(None, ge=0, le=1_000_000, allow_inf_nan=False)
     _name: str = PrivateAttr("")  # for the log only, set by settings.Roles
 
     @field_validator("url")
@@ -39,6 +43,8 @@ class Role(Strict):
 log = logging.getLogger(__name__)
 
 TRANSIENT = {429, 500, 502, 503, 504}
+_no_usage: set[tuple[str, str]] = set()  # (url, model) whose server refused stream_options, until the next start
+_listeners: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()  # client -> who counts its background calls
 
 
 class LLMError(Exception):
@@ -129,18 +135,50 @@ async def embed(http: httpx.AsyncClient, role: Role, texts: list[str]) -> list[l
         return vectors
 
 
-async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict]) -> AsyncIterator[str]:
+def on_usage(http: httpx.AsyncClient, listener: Callable[[Role, float, dict], None]) -> None:
+    """`listener` (a method) is told of each call through `http` whose caller does not count its tokens itself:
+    the role, how long it took, the tokens. So no background call is missed, and none has to know about it."""
+    _listeners[http] = weakref.WeakMethod(listener)
+
+
+def _tokens(chunk: dict) -> dict:
+    """{"tokens_in", "tokens_out"} if this chunk gives them, else {}."""
+    given = chunk.get("usage")
+    if not isinstance(given, dict):
+        return {}
+    tokens = {"tokens_in": given.get("prompt_tokens"), "tokens_out": given.get("completion_tokens")}
+    return tokens if all(type(n) is int and n >= 0 for n in tokens.values()) else {}
+
+
+async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict], usage: dict | None = None) -> AsyncIterator[str]:
     """Yields text deltas of one streamed chat completion. Tried again only before its first delta:
-    after that the person has seen part of the reply."""
+    after that the person has seen part of the reply. `usage` receives the tokens, if the server gives them."""
+    start, used = asyncio.get_running_loop().time(), {} if usage is None else usage
+    try:
+        async for text in _stream(http, role, messages, used):
+            yield text
+    finally:
+        listener = _listeners[http]() if usage is None and used and http in _listeners else None
+        if listener:
+            listener(role, asyncio.get_running_loop().time() - start, used)
+
+
+async def _stream(http: httpx.AsyncClient, role: Role, messages: list[dict], used: dict) -> AsyncIterator[str]:
     if not role.url or not role.model:
         raise LLMError("not_configured")
     body = {"model": role.model, "messages": messages, "stream": True}
+    server = role.url, role.model
+    if server not in _no_usage:
+        body["stream_options"] = {"include_usage": True}  # the tokens come in a last chunk
     async with _errors(role) as deadline:
-        for attempt in itertools.count(1):
+        attempt, refused = 1, False
+        while True:
             sent = False
             try:
                 async with http.stream("POST", f"{role.url}/chat/completions", json=body, **_request_args(role)) as r:
                     r.raise_for_status()
+                    if refused:
+                        _no_usage.add(server)
                     async for line in r.aiter_lines():
                         if not line.startswith("data:"):
                             continue
@@ -150,6 +188,7 @@ async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict])
                         chunk = json.loads(data)
                         if "error" in chunk:
                             raise LLMError("server_error")
+                        used.update(_tokens(chunk))
                         choices = chunk.get("choices") or [{}]
                         text = (choices[0].get("delta") or {}).get("content")
                         if text:
@@ -157,5 +196,14 @@ async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict])
                             yield text
                 return
             except httpx.HTTPError as e:
+                status = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else 0
+                # Maybe refused for stream_options: once more without it, at once. A 500 may also be a passing
+                # failure, so it is not held against the server.
+                if "stream_options" in body and (
+                        status == 500 or (status >= 400 and status not in TRANSIENT | {401, 403})):
+                    del body["stream_options"]
+                    refused = status != 500
+                    continue
                 if sent or not await _pause(role, attempt, e, deadline):
                     raise
+                attempt += 1
