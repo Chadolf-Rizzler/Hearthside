@@ -76,7 +76,6 @@ def create_app(
         await asyncio.wait([scanner])
         chat.documents.store.close()
         await chat.reminders.close()
-        chat.vision.close()
         await chat.stop()
         await chat.memory.close()
         await http.aclose()
@@ -113,13 +112,12 @@ def create_app(
     # Imported here: each route module imports invalid() from this package.
     from routes import backup as backup_routes, channels as channels_routes, chat as chat_routes, content as content_routes, \
         documents as documents_routes, pages, reminders as reminders_routes, settings as settings_routes, \
-        tools as tools_routes, vision as vision_routes, voice as voice_routes
+        tools as tools_routes, voice as voice_routes
 
     app.include_router(content_routes.routes(content, settings, Path(data_dir), scene_changed))
     app.include_router(backup_routes.routes(chat, content, Path(data_dir), scene_changed))
     app.include_router(chat_routes.routes(chat, content))
     app.include_router(voice_routes.routes(chat, content, settings, http))
-    app.include_router(vision_routes.routes(chat, settings))
     app.include_router(reminders_routes.routes(chat))
     app.include_router(documents_routes.routes(chat, settings))
     app.include_router(tools_routes.routes(chat, settings))

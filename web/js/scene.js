@@ -53,7 +53,7 @@ window.Scene = (() => {
     const core = model.internalModel.coreModel;
     const mouthIds = a.lipsync.length ? a.lipsync : ["ParamMouthOpenY"];
     const channels = ["smile", "eyes", "brows", "blush"];
-    let mouth = 0, face = {}, attitude = ATTITUDES.idle, last = state.view;
+    let mouth = 0, shape = null, face = {}, attitude = ATTITUDES.idle, last = state.view;
     const held = Object.fromEntries(Object.keys(ATTITUDES.thinking).map((id) => [id, 0]));
     const shown = Object.fromEntries(channels.map((c) => [c, 0]));
     // After motions and expressions, before the model is drawn: the voice and the face win.
@@ -65,6 +65,7 @@ window.Scene = (() => {
         if (Math.abs(held[id]) > 0.01) core.addParameterValueById(id, held[id]);
       }
       if (mouth > 0.02) for (const id of mouthIds) core.setParameterValueById(id, mouth);
+      if (shape) core.addParameterValueById("ParamMouthForm", mouth * 0.6 * (shape.ih + shape.ee / 2 - shape.ou - shape.oh / 2)); // lips spread or rounded
     });
     const place = (v) => {
       last = v;
@@ -83,7 +84,7 @@ window.Scene = (() => {
         if (mo) { const i = mo.lastIndexOf(":"); model.motion(mo.slice(0, i), Number(mo.slice(i + 1)), MotionPriority.NORMAL); }
       },
       state(name) { attitude = ATTITUDES[name]; },
-      mouth(v) { mouth = v; }, // the vowels are for VRM: Cubism's standard mouth only opens
+      mouth(v, vowels) { mouth = v; shape = vowels; },
       destroy() { app.destroy(false, { children: true, texture: true, baseTexture: true }); },
     };
   }
@@ -143,10 +144,14 @@ window.Scene = (() => {
   let subtitleTimer = 0, bubbleTimer = 0;
 
   const RATE = 10000, FPS = 60; // 5 kHz of sound holds the formants that tell vowels apart
+  const RANGE = 24; // decibels from a closed mouth to a wide one
+  const SHARP = 24; // how much the nearest vowel wins over the others
   const WINDOW = 300, ORDER = 12; // 30 ms of sound, two poles per formant
   const HZ = Array.from({ length: 80 }, (_, i) => 200 + i * 40); // where the spectrum is looked at
   const WAVES = HZ.map((f) => Array.from({ length: ORDER + 1 }, (_, k) => [Math.cos(2 * Math.PI * f * k / RATE), Math.sin(2 * Math.PI * f * k / RATE)]));
-  const VOWELS = { aa: [800, 1350], ih: [320, 2700], ou: [355, 960], ee: [500, 1900], oh: [540, 900] }; // first two formants, between a man's and a woman's
+  // The first two formants of each mouth shape, between a man's and a woman's. "ou" and "oh" are often said further forward
+  // (English "you", French "tu", "home"): the lips are as round, the second formant is higher.
+  const VOWELS = { aa: [[800, 1300]], ih: [[310, 2600]], ou: [[370, 900], [310, 1650]], ee: [[480, 2100]], oh: [[530, 900], [430, 1250]] };
 
   // The vowel around sample `at`: linear prediction gives the voice tract's resonances, compared with those of each vowel.
   function vowels(data, at) {
@@ -168,22 +173,45 @@ window.Scene = (() => {
     const f1 = Math.min(peaks[0] ?? 500, 1000), f2 = peaks.find((f) => f > Math.max(f1 + 150, 650)) ?? f1 + 400;
     const out = {};
     let total = 0;
-    for (const [name, [v1, v2]] of Object.entries(VOWELS)) total += out[name] = Math.exp(-12 * (Math.log(f1 / v1) ** 2 + Math.log(f2 / v2) ** 2)) + 1e-9;
+    for (const [name, forms] of Object.entries(VOWELS)) {
+      const far = Math.min(...forms.map(([v1, v2]) => Math.log(f1 / v1) ** 2 + 2 * Math.log(f2 / v2) ** 2));
+      total += out[name] = Math.exp(-SHARP * far) + 1e-9;
+    }
     for (const name in out) out[name] /= total;
     return out;
   }
 
-  // For each 60th of a second: how open the mouth is, and its vowel.
+  // Each value with its neighbours, the near ones counting more; `weights`: how much each frame has to say.
+  function smooth(values, radius, weights = null) {
+    return values.map((_, i) => {
+      let sum = 0, total = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const w = values[i + k] === undefined ? 0 : (1 + Math.cos(Math.PI * k / (radius + 1))) * (weights?.[i + k] ?? 1);
+        sum += w * (values[i + k] ?? 0);
+        total += w;
+      }
+      return total ? sum / total : 0;
+    });
+  }
+
+  // For each 60th of a second: how open the mouth is, and its vowel. The whole sentence is known before it plays, so each
+  // frame is smoothed with what comes next, without the delay of a live analysis.
   function lips(data) {
-    const step = RATE / FPS, env = [];
+    const step = RATE / FPS, loud = [];
+    let low = 0;
     for (let i = 0; i < data.length; i += step) {
       const from = Math.floor(i), to = Math.min(Math.floor(i + step), data.length);
       let sum = 0;
-      for (let j = from; j < to; j++) sum += data[j] * data[j];
-      env.push(Math.sqrt(sum / step));
+      for (let j = from; j < to; j++) { low += 0.4 * (data[j] - low); sum += low * low; } // the voice, not the hiss of "s" and "ch"
+      loud.push(10 * Math.log10(sum / step + 1e-12));
     }
-    const peak = env.reduce((m, v) => Math.max(m, v), 0) || 1;
-    return env.map((v, i) => ({ open: Math.min(1, v / (peak * 0.7)), vowels: vowels(data, Math.floor((i + 0.5) * step)) }));
+    // In decibels under the loud syllables of this sentence, as an ear hears it: a soft voice moves the lips as well.
+    const top = Math.max(-45, [...loud].sort((a, b) => a - b)[Math.floor(loud.length * 0.95)] ?? 0);
+    const open = smooth(loud.map((db) => Math.min(1, Math.max(0, (db - top + RANGE) / RANGE))), 2);
+    const heard = loud.map((_, i) => vowels(data, Math.floor((i + 0.5) * step)));
+    const names = Object.keys(VOWELS), energy = open.map((v) => v * v + 1e-6);
+    const shapes = Object.fromEntries(names.map((name) => [name, smooth(heard.map((v) => v[name]), 5, energy)]));
+    return open.map((v, i) => ({ open: v < 0.05 ? 0 : v, vowels: Object.fromEntries(names.map((name) => [name, shapes[name][i]])) }));
   }
 
   const decode = async (blob) => (await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
@@ -346,15 +374,15 @@ window.Scene = (() => {
       row.dataset.emotion = id;
       const name = document.createElement("th");
       name.scope = "row";
-      name.textContent = id;
+      name.textContent = t(`emotion.${id}`);
       row.append(name);
       for (const [kind, names] of [["expressions", a.expressions], ["motions", a.motions]]) {
         const resolved = a.mapping[kind][id];
-        const auto = resolved.from === "manual" ? "" : `${resolved.name ? a.labels[resolved.name] ?? resolved.name : t("scene.map_none")}${resolved.from.startsWith("register:") ? ` ← ${resolved.from.slice(9)}` : ""}`;
+        const auto = resolved.from === "manual" ? "" : a.labels[resolved.name] ?? resolved.name ?? t("scene.map_none");
         const manual = a.manual[kind][id];
         const select = document.createElement("select");
         select.dataset.kind = kind;
-        select.setAttribute("aria-label", `${id}: ${t(`scene.map_${kind}`)}`);
+        select.setAttribute("aria-label", `${name.textContent}: ${t(`scene.map_${kind}`)}`);
         select.append(new Option(`${t("scene.map_auto")}${auto ? ` (${auto})` : ""}`, "\u0000", false, manual === undefined),
           new Option(t("scene.map_none"), "", false, manual === ""),
           ...names.map((n) => new Option(a.labels[n] ? `${n} — ${a.labels[n]}` : n, n, false, manual === n)));

@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from core.atomic import atomic_write
-from content.loader import CATEGORIES, Content, read_item
+from content.loader import CATEGORIES, USER_CATEGORIES, Content, read_item
 from content.schemas import Issue
 
 MANIFEST = "pack.json"
@@ -37,7 +37,7 @@ def _issues(issues: list[Issue]) -> PackError:
 
 def export_pack(content: Content, name: str, selection: list[str] | None = None) -> bytes:
     """`selection` holds "category/id" strings; None exports every valid user item."""
-    chosen = [f"{c}/{i}" for c in CATEGORIES for i in content.items.get(c, {})] if selection is None else selection
+    chosen = [f"{c}/{i}" for c in USER_CATEGORIES for i in content.items.get(c, {})] if selection is None else selection
     unknown = [s for s in chosen if s.partition("/")[2] not in content.items.get(s.partition("/")[0], {})]
     if unknown:
         raise PackError(404, {"unknown": unknown})
@@ -104,7 +104,7 @@ def import_pack(content: Content, data: bytes, overwrite: bool = False) -> dict:
     problems, files, total = [], {}, 0
     for info in entries:
         name = info.filename
-        if name == MANIFEST:
+        if name == MANIFEST or name.startswith("emotions/"):  # an emotion set, from an older version: no longer used
             continue
         if problem := _check_name(name):
             problems.append(Issue(name, "(path)", problem))

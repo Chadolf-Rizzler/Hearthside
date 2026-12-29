@@ -31,12 +31,14 @@ from conversation.muse import Muse
 from core.settings import SettingsStore
 from channels.push import Push
 from channels.telegram import Telegram
-from channels.vision import Vision
 
 log = logging.getLogger(__name__)
 
+# Most sent to the model per reply, in estimated tokens (see size): the estimate runs high, which leaves room for the
+# reply in an 8192-token window.
+PROMPT_TOKENS = 8000
 CONTEXT_MESSAGES = 40  # recent messages sent as is; older ones reach the model through memory recall
-# Events besides expression.TERMINAL: delta, emotion, sound, language (see expression.py), replied, considered,
+# Events besides expression.TERMINAL: delta, emotion, language (see expression.py), replied, considered,
 # reminders (changes made), turn (a new companion message starts in the same stream)
 PASS = "[PASS]"
 # Engine mechanism, not identity: how the considered role is asked for a follow-up. Sent as a final
@@ -102,10 +104,6 @@ class Chat:
         self.reminders.channels = [page_visible, self.push, self.telegram, page_hidden]
         self.reminders.relay = self.telegram.relay
         self._recalled: list[str] = []  # this turn's memory, documents and reminders notes, shared by both stages
-        # What the camera shows, for this turn's stages only. Not in _recalled: the muse reads that one after the turn, and
-        # its journal is a file.
-        self.sight = ""
-        self.vision = Vision(settings, http, self)
         self._remind = False  # the reply asked the engine to change reminders ([remind])
         self._tool = False  # the reply asked the engine to call a tool ([tool])
         self.via = "page"  # where the person's last message came from: tool results answer there
@@ -147,9 +145,6 @@ class Chat:
             "status": status,
             **usage,
         }
-        # Counted now, not when shown: a price changed later leaves the past as it was paid.
-        if usage and None not in (role.price_in, role.price_out):
-            timing["cost"] = round((usage["tokens_in"] * role.price_in + usage["tokens_out"] * role.price_out) / 1e6, 8)
         self._keep(timing)
         return timing
 
@@ -183,16 +178,16 @@ class Chat:
         return "\n\n".join(p for p in parts if p)
 
     def prompt(self, note: str = "") -> list[dict]:
-        """What the model is sent, within settings.prompt_tokens. `note` (engine, not the person) is a final
+        """What the model is sent, within PROMPT_TOKENS. `note` (engine, not the person) is a final
         user-role turn. Raises LLMError("too_long") if the person's last message cannot fit."""
-        system, notes = self.system(), [n for n in (*self._recalled, self.sight) if n]
+        system, notes = self.system(), [n for n in self._recalled if n]
         window = self.history[-CONTEXT_MESSAGES:]
         if all(m.role != "user" for m in window):  # their last message stays, however many came after it
             window = [*[m for m in self.history if m.role == "user"][-1:], *window]
         said = [(m.role, strip_reasoning(m.said) if m.role == "assistant" else m.content) for m in window]
         said = [(role, text) for role, text in said if text]  # empty: a follow-up never spoken
         last = max((i for i, (role, _) in enumerate(said) if role == "user"), default=None)
-        limit, required = self.settings.value.prompt_tokens, size(system)
+        limit, required = PROMPT_TOKENS, size(system)
         if note:
             required += size(note)
         if last is not None:
@@ -280,7 +275,6 @@ class Chat:
     def _start(self, coro, events: asyncio.Queue) -> None:
         self._started, self._events = False, events
         self._task = asyncio.create_task(coro)
-        self.vision.give_way()
 
     async def _spontaneous(self, events: asyncio.Queue, note: str) -> None:
         self._started = True
@@ -343,7 +337,6 @@ class Chat:
                     notes.append(found)
             notes += [self.reminders.note(), self.tools.note(), self.muse.note()]
             self._recalled = notes
-            self.sight = self.vision.note() if self.via == "page" else ""
             # No considered stage after an empty reply: its instruction would follow the user's message.
             if await self._fast(events, roles.fast) and roles.considered.url and roles.considered.model:
                 await self._consider(events, roles.considered)
@@ -357,8 +350,6 @@ class Chat:
         except asyncio.CancelledError:
             events.put_nowait({"type": "interrupted"})
             raise
-        finally:
-            self.sight = ""
 
     async def _steward(self, events: asyncio.Queue, role: Role) -> None:
         """After the reply (it never waits for tools): the reminder changes it announced."""

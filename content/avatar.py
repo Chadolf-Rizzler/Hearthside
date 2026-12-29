@@ -1,4 +1,4 @@
-"""Avatars: emotion mapping with completion, the scene's view of an avatar, import and removal.
+"""Avatars: emotion mapping, the scene's view of an avatar, import and removal.
 
 The page draws; the engine says what the model offers (content.inspect_avatar), which expression
 and motion each emotion uses, and keeps the files. Import is a trust boundary like a pack's."""
@@ -31,22 +31,14 @@ def _match(words: list[str], names: list[str], labels: dict[str, str]) -> str | 
 
 def resolve(names: list[str], manual: dict[str, str], emotions: EmotionSet,
             labels: dict[str, str] | None = None) -> dict[str, dict]:
-    """emotion -> {"name": model name or None, "from": "manual" | "auto" | "register:<emotion>" | "none"}.
-    An emotion the model lacks borrows from another emotion of its register, in the register's order."""
-    direct = {}
-    for e in emotions.emotions:
-        if e.id in manual and (manual[e.id] == "" or manual[e.id] in names):
-            direct[e.id] = {"name": manual[e.id] or None, "from": "manual"}
-        elif name := _match([w.lower() for w in (e.id, e.expression) if w], names, labels or {}):
-            direct[e.id] = {"name": name, "from": "auto"}
+    """emotion -> {"name": model name or None, "from": "manual" | "auto" | "none"}. None: the face is drawn."""
     out = {}
     for e in emotions.emotions:
-        if e.id in direct:
-            out[e.id] = direct[e.id]
-            continue
-        sibling = next((s for members in emotions.registers.values() if e.id in members
-                        for s in members if s != e.id and (direct.get(s) or {}).get("name")), None)
-        out[e.id] = {"name": direct[sibling]["name"], "from": f"register:{sibling}"} if sibling else {"name": None, "from": "none"}
+        if e.id in manual and (manual[e.id] == "" or manual[e.id] in names):
+            out[e.id] = {"name": manual[e.id] or None, "from": "manual"}
+        else:
+            name = _match([e.id, *e.words], names, labels or {})
+            out[e.id] = {"name": name, "from": "auto" if name else "none"}
     return out
 
 

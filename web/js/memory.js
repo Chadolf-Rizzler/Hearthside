@@ -1,4 +1,4 @@
-// The memory page: what the companion remembers, to search, correct and forget. Loaded by memory.html only.
+// Settings › Memory: what the companion remembers, to search, correct and forget. Loaded by settings.html only.
 // Memories and quotes are data: textContent only.
 let memories = [];
 
@@ -39,7 +39,7 @@ function memoryForm(m, close) {
   const row = el("div", "hs-row"), actions = el("div", "hs-row");
   row.append(field("memory.kind", kind), field("memory.basis", basis), field("memory.event", event));
   actions.append(Object.assign(el("button", "hs-btn hs-primary", t("memory.save")), { type: "submit" }), actionButton(t("memory.cancel"), close));
-  form.append(field("memory.text", text), row, el("p", "hs-hint", t("memory.correct_help")), actions);
+  form.append(field("memory.text", text), row, actions);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     text.value = text.value.trim();
@@ -108,5 +108,11 @@ window.setupMemory = async () => {
   const filters = $("memory-filters");
   filters.addEventListener("input", drawMemories);
   filters.addEventListener("submit", (e) => e.preventDefault());
-  await loadMemories();
+  const shown = () => { // read once the section is opened: the list may be long
+    if (location.hash !== "#memoire") return;
+    removeEventListener("hashchange", shown);
+    return loadMemories();
+  };
+  addEventListener("hashchange", shown);
+  await shown();
 };

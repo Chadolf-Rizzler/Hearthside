@@ -63,7 +63,7 @@ def _own(content: Content, voice_id: str) -> Path:
 
 def save_voice(content: Content, name: str, text: str, wav: bytes, replace: bool) -> str:
     """Writes the voice and returns its id. `wav` comes from check_clip. A name already used needs `replace`,
-    which drops the old voice's clips, per emotion ones included."""
+    which drops the old voice's files."""
     root = content.content_dir / "voices"
     voice_id = _named(content, name)
     if voice_id and not replace:

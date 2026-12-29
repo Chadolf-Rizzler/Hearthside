@@ -23,25 +23,24 @@ class EmbeddingsRole(Role):
     local: bool = False  # fastembed on this machine (knowledge/embeddings.py): no server, url and key unused
 
 
-class VisionRole(Role):
-    # Seconds between two pictures sent, at least. None: 1 if the server is this computer, else 5 (channels/vision.py).
-    interval: Literal[1, 3, 5, 10] | None = None
-
-
 class Roles(Strict):
     fast: Role = Field(default_factory=Role)
     considered: Role = Field(default_factory=Role)
     muse: Role = Field(default_factory=Role)
     memory: Role = Field(default_factory=Role)
     embeddings: EmbeddingsRole = Field(default_factory=EmbeddingsRole)  # recall by meaning; optional
-    vision: VisionRole = Field(default_factory=VisionRole)  # describes the camera's pictures; optional
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed(cls, data):
+        return {k: v for k, v in data.items() if k != "vision"} if isinstance(data, dict) else data
 
     @model_validator(mode="after")
     def _share_fast(self):
         for name in Roles.model_fields:
             getattr(self, name)._name = name
         # Copied at every load and save: a new fast address or key reaches them, and readers need nothing.
-        for role in (self.considered, self.muse, self.memory, self.embeddings, self.vision):
+        for role in (self.considered, self.muse, self.memory, self.embeddings):
             if role.same_as_fast:
                 role.url, role.key = self.fast.url, self.fast.key
         return self
@@ -119,16 +118,13 @@ RemoteHost = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]([a-z0-9.-]*[a-
 
 
 # Settings is strict: a field no longer used goes in REMOVED, so older files are read, not quarantined.
-REMOVED = ("style", "ui_language", "relationship")
+REMOVED = ("style", "ui_language", "relationship", "prompt_tokens")
 
 
 class Settings(Strict):
     personality: str = "default"
     speech_language: str = "en"  # the one language: the companion's, and the page's; the model can switch it ([lang:..])
     roles: Roles = Field(default_factory=Roles)
-    # Most sent to the model per reply, in estimated tokens (chat.size). The default suits a 4096-token window: the
-    # estimate runs high, which leaves room for the reply.
-    prompt_tokens: int = Field(4000, ge=1000, le=1_000_000)
     user_name: str = Field("", max_length=100)
     # IANA name. Empty: the system's. Checked on PUT, not here: a bad value must not quarantine the file.
     timezone: str = Field("", max_length=64)

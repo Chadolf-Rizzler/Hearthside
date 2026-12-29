@@ -22,7 +22,7 @@ STT_MODELS = ("small", "medium", "large-v3-turbo")  # faster-whisper names, the 
 
 
 class ModelsIn(Strict):
-    role: Literal["fast", "considered", "muse", "memory", "embeddings", "vision"] = "fast"
+    role: Literal["fast", "considered", "muse", "memory", "embeddings"] = "fast"
     url: str = ""  # empty: the role's saved address
     key: str | None = None  # None: the role's saved key, only if the address is the saved one
 

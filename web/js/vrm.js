@@ -5,9 +5,11 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "/static/vendor/vrm/three-vrm-3.6.1.module.min.js";
 import { createMotion, mouthWeights } from "/static/js/vrm-motion.js";
 
-// A face from user-content/emotions drawn with the standard VRM expressions, for a model without its own.
+const LAUGH = 0.45; // "happy" at 1 is a laugh in most models, eyes shut and mouth wide open: too much for a face that lasts
+
+// An emotion's face (setup/defaults/emotions) drawn with the standard VRM expressions, for a model without its own.
 const faceWeights = (f) => ({
-  happy: Math.max(f.smile ?? 0, 0),
+  happy: Math.max(f.smile ?? 0, 0) * LAUGH,
   sad: Math.max(-(f.smile ?? 0), 0) * (1 - Math.max(-(f.brows ?? 0), 0)),
   angry: Math.max(-(f.brows ?? 0), 0) * ((f.smile ?? 0) <= 0 ? 1 : 0),
   surprised: Math.max(f.eyes ?? 0, 0) * Math.max(f.brows ?? 0, 0),
@@ -53,7 +55,7 @@ export default async function vrm(canvas, a) {
   const expr = model.expressionManager;
   const has = (name) => Boolean(expr?.getExpression(name));
   const draws = (name) => Boolean(expr?.getExpression(name)?.binds.length); // VRM 0.x files list all the vowels, some of them empty
-  let target = {}, mouth = 0, shape = null, last = null, nextBlink = 2, blinking = -1;
+  let target = {}, mouth = 0, talk = 0, shape = null, last = null, speaking = false, nextBlink = 2, blinking = -1;
   const shown = {}, lips = {};
 
   const clock = new THREE.Clock();
@@ -76,9 +78,11 @@ export default async function vrm(canvas, a) {
     looked.position.y += motion.gaze.y * distance;
     looked.updateMatrixWorld(); // not in the scene: nothing else does it
     if (expr) {
+      talk += ((speaking ? 1 : 0) - talk) * Math.min(1, dt * 6);
+      const share = 1 - 0.4 * talk; // of the emotion: the voice takes the mouth over
       for (const name of new Set([...Object.keys(shown), ...Object.keys(target)])) {
         shown[name] = (shown[name] ?? 0) + ((target[name] ?? 0) - (shown[name] ?? 0)) * Math.min(1, dt * 8);
-        if (has(name)) expr.setValue(name, shown[name]);
+        if (has(name)) expr.setValue(name, shown[name] * share);
       }
       if (now > nextBlink && blinking < 0) blinking = 0;
       if (blinking >= 0) { // 150 ms closed and open again, every 2 to 6 s
@@ -86,9 +90,9 @@ export default async function vrm(canvas, a) {
         if (has("blink")) expr.setValue("blink", Math.sin(Math.min(blinking / 0.15, 1) * Math.PI));
         if (blinking >= 0.15) { blinking = -1; nextBlink = now + 2 + Math.random() * 4; }
       }
-      for (const [name, w] of Object.entries(mouthWeights(mouth, shape, draws))) {
-        lips[name] = (lips[name] ?? 0) + (w - (lips[name] ?? 0)) * Math.min(1, dt * 25); // one vowel melts into the next
-        if (has(name)) expr.setValue(name, Math.max(lips[name], shown[name] ?? 0)); // an emotion may be mapped to a vowel
+      for (const [name, w] of Object.entries(mouthWeights(mouth * 0.9, shape, draws))) {
+        lips[name] = (lips[name] ?? 0) + (w - (lips[name] ?? 0)) * Math.min(1, dt * 50); // already smooth in the frames: only softens a voice cut off
+        if (has(name)) expr.setValue(name, Math.max(lips[name], (shown[name] ?? 0) * share)); // an emotion may be mapped to a vowel
       }
     }
     model.update(dt);
@@ -112,10 +116,10 @@ export default async function vrm(canvas, a) {
     resize() { if (last) place(last); },
     emotion(id, avatar) {
       const name = avatar.mapping.expressions[id]?.name;
-      motion.emotion(id, avatar.faces[id]);
-      target = name ? { [name]: 1 } : faceWeights(avatar.faces[id] ?? {});
+      motion.emotion(id);
+      target = name ? { [name]: name === "happy" ? LAUGH : 1 } : faceWeights(avatar.faces[id] ?? {});
     },
-    state: motion.state,
+    state(name) { speaking = name === "speaking"; motion.state(name); },
     mouth(v, vowels) { mouth = v; shape = vowels; },
     destroy() {
       renderer.setAnimationLoop(null);

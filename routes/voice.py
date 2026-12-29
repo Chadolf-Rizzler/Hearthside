@@ -1,4 +1,4 @@
-"""Voice: one sentence to speech, one utterance to text, the page's speaking signal, sound effects."""
+"""Voice: one sentence to speech, one utterance to text, the page's speaking signal."""
 
 import asyncio
 import tempfile
@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import Base64Bytes, Field, StringConstraints, ValidationError
 
 from conversation.chat import Chat
@@ -27,7 +27,6 @@ Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 
 class SayIn(Strict):
     text: Words
-    emotion: str = Field("", max_length=64)
 
 
 class TimingIn(Strict):
@@ -71,7 +70,7 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
         """One sentence of the reply as WAV. Errors are codes: the page then just stays silent."""
         try:
             s = settings.value
-            audio = await synthesize(http, s.tts, content, s.voice, req.text, req.emotion, s.tts_engine, s.speech_language)
+            audio = await synthesize(http, s.tts, content, s.voice, req.text, s.tts_engine, s.speech_language)
         except VoiceError as e:
             return JSONResponse({"code": e.code}, status_code=e.status)
         return Response(audio, media_type="audio/wav", headers={"cache-control": "no-store"})
@@ -184,11 +183,5 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
         except (ClipError, OSError) as e:
             return refused(e)
         return voice_list()
-
-    @api.get("/api/sounds/{name}")
-    def sound(name: str):
-        rel = content.get("emotions").sounds.get(name, "")
-        path = content.asset("emotions", "default", rel)
-        return FileResponse(path) if path else Response(status_code=404)
 
     return api

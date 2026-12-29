@@ -13,9 +13,13 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import Field, PrivateAttr, field_validator
+from pydantic import Field, PrivateAttr, field_validator, model_validator
 
 from content.schemas import Strict
+
+
+RETRIES = 2  # new attempts after a passing failure, within the role's timeout
+REMOVED = ("retries", "price_in", "price_out")  # a role's old fields: older settings files are read, not quarantined
 
 
 class Role(Strict):
@@ -25,11 +29,12 @@ class Role(Strict):
     model: str = ""
     timeout: float = Field(120.0, gt=0, le=600)  # whole request, first token to last
     same_as_fast: bool = False  # optional roles: url and key copied from the fast role (settings.Roles)
-    retries: int = Field(2, ge=0, le=5)  # new attempts after a passing failure, within timeout
-    # What the person pays per million tokens, sent and written, in their own currency. None: no cost is shown.
-    price_in: float | None = Field(None, ge=0, le=1_000_000, allow_inf_nan=False)
-    price_out: float | None = Field(None, ge=0, le=1_000_000, allow_inf_nan=False)
     _name: str = PrivateAttr("")  # for the log only, set by settings.Roles
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed(cls, data):
+        return {k: v for k, v in data.items() if k not in REMOVED} if isinstance(data, dict) else data
 
     @field_validator("url")
     @classmethod
@@ -75,13 +80,13 @@ async def _pause(role: Role, attempt: int, e: httpx.HTTPError, deadline: float) 
     status = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None
     passing = status in TRANSIENT if status else isinstance(
         e, (httpx.ConnectTimeout, httpx.NetworkError, httpx.RemoteProtocolError))
-    if not passing or attempt > role.retries:
+    if not passing or attempt > RETRIES:
         return False
     delay = _delay(attempt, e)
     if asyncio.get_running_loop().time() + delay >= deadline:
         return False
     log.warning("model role %s: %s, attempt %d of %d in %.1fs",
-                role._name or "?", status or type(e).__name__, attempt + 1, role.retries + 1, delay)
+                role._name or "?", status or type(e).__name__, attempt + 1, RETRIES + 1, delay)
     await asyncio.sleep(delay)  # cancelled with the turn: a new message or a cut-in stops the wait too
     return True
 
@@ -150,13 +155,13 @@ def _tokens(chunk: dict) -> dict:
     return tokens if all(type(n) is int and n >= 0 for n in tokens.values()) else {}
 
 
-async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict], usage: dict | None = None,
-                      max_tokens: int | None = None) -> AsyncIterator[str]:
+async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict],
+                      usage: dict | None = None) -> AsyncIterator[str]:
     """Yields text deltas of one streamed chat completion. Tried again only before its first delta:
     after that the person has seen part of the reply. `usage` receives the tokens, if the server gives them."""
     start, used = asyncio.get_running_loop().time(), {} if usage is None else usage
     try:
-        async for text in _stream(http, role, messages, used, max_tokens):
+        async for text in _stream(http, role, messages, used):
             yield text
     finally:
         listener = _listeners[http]() if usage is None and used and http in _listeners else None
@@ -164,13 +169,10 @@ async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict],
             listener(role, asyncio.get_running_loop().time() - start, used)
 
 
-async def _stream(http: httpx.AsyncClient, role: Role, messages: list[dict], used: dict,
-                  max_tokens: int | None) -> AsyncIterator[str]:
+async def _stream(http: httpx.AsyncClient, role: Role, messages: list[dict], used: dict) -> AsyncIterator[str]:
     if not role.url or not role.model:
         raise LLMError("not_configured")
     body = {"model": role.model, "messages": messages, "stream": True}
-    if max_tokens:
-        body["max_tokens"] = max_tokens
     server = role.url, role.model
     if server not in _no_usage:
         body["stream_options"] = {"include_usage": True}  # the tokens come in a last chunk

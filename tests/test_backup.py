@@ -127,6 +127,16 @@ class Backup(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(secret.encode(), blob, name)
         self.assertClean()
 
+    async def test_an_older_export_with_an_emotion_set(self):
+        old = self.rezip(await self.export(), {"user-content/emotions/default.json": b"{}"})
+        path = self.path / "old.zip"
+        path.write_bytes(old)
+        archive.unpack(path, self.data, self.user)
+        self.assertFalse((self.user / STAGE / "new" / "emotions").exists())
+        self.assertTrue((self.user / STAGE / "new" / "voices" / "default.json").is_file())
+        archive.recover(self.data, self.user)
+        self.assertClean()
+
     async def test_export_does_not_carry_forgotten_memories(self):
         mid = self.remember("xylophone " * 50)
         for i in range(20):

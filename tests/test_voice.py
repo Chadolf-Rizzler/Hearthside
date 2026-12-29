@@ -20,7 +20,7 @@ import uvicorn
 from channels.voice import Recognizer
 from content.loader import DEFAULTS_DIR, Content
 from content.schemas import EmotionSet
-from conversation.expression import cut_to_heard
+from conversation.expression import ReplyParser, cut_to_heard
 from core.access import COOKIE, access_code
 from routes import create_app
 
@@ -33,6 +33,26 @@ class Page(unittest.TestCase):
         r = subprocess.run(["node", "--test", str(Path(__file__).with_name("voice.mjs"))], capture_output=True, text=True,
                            encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class Emotions(unittest.TestCase):
+    def events(self, *chunks):
+        parser = ReplyParser(EMOTIONS, [])
+        out = [e for c in chunks for e in parser.feed(c)] + parser.feed("", final=True)
+        return parser, [e["emotion"] for e in out if e["type"] == "emotion"]
+
+    def test_first_tag_told_then_changes_only(self):
+        parser, told = self.events("[neu", "tral] Hi. [joy] Oh! [joy] Yes. [sadness] No.")
+        self.assertEqual(told, ["neutral", "joy", "sadness"])  # neutral too: the avatar may still show the last reply's
+        self.assertEqual((" ".join(parser.text.split()), parser.emotion), ("Hi. Oh! Yes. No.", "sadness"))
+        parser, told = self.events("Hi.")
+        self.assertEqual((told, parser.emotion), ([], "neutral"))
+
+    def test_other_names_and_sounds(self):
+        for tag, expected in (("pride", "joy"), ("amusement", "teasing"), ("emotion: Angry", "worry"), ("suprise", "surprise"),
+                              ("xyzzy", "neutral")):
+            self.assertEqual(self.events(f"[{tag}] Hi.")[1], [expected], tag)
+        self.assertEqual(self.events("Ha {laugh} yes.")[0].text, "Ha  yes.")  # never read out
 
 
 class Heard(unittest.TestCase):

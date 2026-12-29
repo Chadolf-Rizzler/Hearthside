@@ -1,7 +1,7 @@
 // --- voice ----------------------------------------------------------------
 // The page owns the audio. Voice on/off, volume and devices are per browser (device ids are), so
 // they live in localStorage. Speech never gates the text: a failed sentence is just not heard.
-const prefs = Object.assign({ speak: true, volume: 80, mic: "", speaker: "", camera: "" },
+const prefs = Object.assign({ speak: true, volume: 80, mic: "", speaker: "" },
   JSON.parse(localStorage.getItem("hearthside.voice") || "{}"));
 const savePrefs = () => localStorage.setItem("hearthside.voice", JSON.stringify(prefs));
 // changed on the settings page while this one is open
@@ -18,21 +18,19 @@ const LONGEST = 300; // characters without punctuation before cutting anyway: af
 const longCut = (text) => Math.max(...[" ", "，", "、", "；"].map((c) => text.lastIndexOf(c, LONGEST))) + 1 || LONGEST;
 
 const speaker = { queue: [], audio: null, held: false, controller: new AbortController(),
-  pending: "", pendingMsg: null, emotion: "", msg: null, heard: "", off: false };
+  pending: "", pendingMsg: null, msg: null, heard: "", off: false };
 
 const speaking = () => Boolean(speaker.audio || speaker.queue.length);
 
 function fetchItem(item) {
   item.started = true;
   const { signal } = speaker.controller;
-  const req = item.sound
-    ? fetch(`/api/sounds/${encodeURIComponent(item.sound)}`, { signal })
-    : fetch("/api/voice/say", { method: "POST", signal, headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: item.text, emotion: item.emotion }) });
+  const req = fetch("/api/voice/say", { method: "POST", signal, headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: item.text }) });
   item.blob = req.then(async (r) => {
     if (r.ok) return r.blob();
-    if (!item.sound) voiceStatus(`voice.error.${(await r.json().catch(() => ({}))).code ?? "network"}`);
-    return null; // a sound effect without a recording is silent
+    voiceStatus(`voice.error.${(await r.json().catch(() => ({}))).code ?? "network"}`);
+    return null;
   }).catch(() => null);
 }
 
@@ -45,7 +43,7 @@ function pump() {
     speaker.queue.shift();
     if (!blob) { pump(); return; }
     if (item.msg !== speaker.msg) { speaker.msg = item.msg; speaker.heard = ""; }
-    if (item.text) speaker.heard += `${item.text} `; // started counts as heard: cut mid-sentence
+    speaker.heard += `${item.text} `; // started counts as heard: cut mid-sentence
     const audio = speaker.audio = new Audio(URL.createObjectURL(blob));
     audio.volume = prefs.volume / 100;
     const next = () => {
@@ -87,7 +85,7 @@ function speakItem(item) {
 function sentence(text) {
   if (!text.trim()) return;
   if (speaker.pendingMsg) speaker.pendingMsg.begun = true;
-  speakItem({ text: text.trim(), emotion: speaker.emotion, msg: speaker.pendingMsg });
+  speakItem({ text: text.trim(), msg: speaker.pendingMsg });
 }
 
 function flushSpeech() {

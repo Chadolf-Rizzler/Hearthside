@@ -11,21 +11,13 @@ export const LIMITS = { lean: [-0.15, 0.2], side: [-0.1, 0.1], nod: [-0.25, 0.35
 // Added to the rest pose. `arms`: both; `hand`: one of them, either side.
 export const POSES = {
   neutral: {},
-  content: { tilt: 0.06, nod: -0.03 },
   tender: { tilt: 0.14, nod: 0.05, lean: 0.03, arms: { fwd: 0.15, flex: 1.05, tuck: 0.6 } },
-  thoughtful: { tilt: 0.1, turn: 0.12, nod: 0.07, hand: { fwd: 0.35, flex: 1.6, tuck: 0.5 } },
   joy: { nod: -0.08, lean: -0.04, shrug: 0.1, arms: { down: -0.1, fwd: 0.25, flex: 1.6, tuck: 0.45 } },
-  amusement: { tilt: 0.12, nod: 0.08, lean: 0.05, shrug: 0.12, hand: { fwd: 0.4, flex: 1.9, tuck: 0.5 } },
-  excitement: { nod: -0.1, lean: 0.04, shrug: 0.15, arms: { down: -0.25, fwd: 0.3, flex: 1.9, tuck: 0.2 } },
-  pride: { nod: -0.12, lean: -0.08, shrug: 0.05, arms: { down: -0.06, fwd: -0.15, flex: 0.2 } },
   curiosity: { tilt: 0.2, lean: 0.1, turn: 0.08, hand: { fwd: 0.1, flex: 0.9, tuck: 0.3 } },
   surprise: { nod: -0.08, lean: -0.1, shrug: 0.2, arms: { down: -0.25, fwd: 0.2, flex: 1.35 } },
   teasing: { tilt: 0.14, turn: 0.16, side: 0.05, hand: { down: -0.1, flex: 1.2 } },
   sadness: { nod: 0.24, lean: 0.09, shrug: -0.08, arms: { fwd: 0.1, flex: 0.1 } },
-  wistful: { nod: 0.08, turn: 0.18, tilt: 0.1 },
   worry: { nod: 0.08, lean: 0.06, tilt: 0.06, shrug: 0.08, arms: { fwd: 0.3, flex: 1.5, tuck: 0.6 } },
-  tired: { nod: 0.2, tilt: 0.13, lean: 0.08, shrug: -0.1 },
-  annoyance: { turn: 0.14, nod: 0.05, lean: -0.05, shrug: 0.1, arms: { down: -0.08, fwd: -0.05, flex: 0.3 } },
   embarrassment: { nod: 0.17, turn: 0.15, tilt: 0.09, shrug: 0.15, arms: { fwd: 0.2, flex: 0.95, tuck: 0.7 } },
 };
 
@@ -35,18 +27,6 @@ const STATES = {
   thinking: { tilt: 0.1, turn: 0.14, nod: -0.05, hand: { fwd: 0.45, flex: 1.95, tuck: 0.35 } },
   speaking: { lean: 0.02, arms: { fwd: 0.08, flex: 0.4, tuck: 0.05 } },
 };
-
-// An emotion the person made has no pose of its own: the nearest one, by its face.
-export function poseOf(id, face = {}) {
-  if (POSES[id]) return POSES[id];
-  const { smile = 0, eyes = 0, brows = 0 } = face;
-  if (brows > 0.7 && eyes > 0.5) return POSES.surprise;
-  if (smile > 0.7) return POSES.joy;
-  if (smile > 0.2) return POSES.content;
-  if (brows < -0.7) return POSES.annoyance;
-  if (smile < -0.2) return POSES.sadness;
-  return eyes < -0.5 ? POSES.tired : POSES.neutral;
-}
 
 // { lean, ..., lDown, lFwd, ..., rDown, ... }; mirrored: the other hand, the head the other way.
 function flat(pose, mirror) {
@@ -69,7 +49,7 @@ export function createMotion(random = Math.random) {
   for (const k in emotion) { at[k] = ARM[k.slice(1)] ?? 0; speed[k] = 0; }
 
   return {
-    emotion(id, face) { mirror = random() < 0.5; emotion = flat(poseOf(id, face), mirror); nextGain = now; },
+    emotion(id) { mirror = random() < 0.5; emotion = flat(POSES[id] ?? {}, mirror); nextGain = now; },
     state(name) { if (name === state) return; state = name; nextNod = now + between(1, 2); lookEnd = 0; nextLook = now + between(0.3, 1); },
     // `still` (prefers-reduced-motion): smaller poses, reached as softly, then nothing moves but the face.
     update(dt, mouth, still) {
@@ -121,12 +101,14 @@ export function createMotion(random = Math.random) {
   };
 }
 
+const JAW = 0.35; // share of "aa" in every vowel: the other shapes of most models move the lips but leave the teeth together
+
 // The five mouth shapes of a sound, for a model that has only some of them: the others open "aa".
 export function mouthWeights(open, shape, has) {
-  const out = { aa: open * (shape?.aa ?? 1) };
+  const out = { aa: open * (JAW + (1 - JAW) * (shape?.aa ?? 1)) };
   for (const v of ["ih", "ou", "ee", "oh"]) {
     const w = open * (shape?.[v] ?? 0);
-    if (has(v)) out[v] = w; else out.aa += w;
+    if (has(v)) out[v] = w; else out.aa += w * (1 - JAW);
   }
   return out;
 }

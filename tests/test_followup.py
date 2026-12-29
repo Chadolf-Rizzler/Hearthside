@@ -33,7 +33,8 @@ class FollowUp(unittest.IsolatedAsyncioTestCase):
                          httpx.AsyncClient(transport=httpx.MockTransport(server)))
         self.chat, self.muse, self.store = app.state.chat, app.state.chat.muse, app.state.chat.memory.store
         self.addAsyncCleanup(self.chat.memory.close)
-        role = {"url": "http://127.0.0.1:9/v1", "model": "m", "retries": 0}
+        role = {"url": "http://127.0.0.1:9/v1", "model": "m"}
+        self.enterContext(mock.patch("conversation.llm.RETRIES", 0))
         self.chat.settings.update({"timezone": "UTC", "roles": {"muse": role, "fast": role}})
         self.now = datetime.now(timezone.utc).replace(hour=12)
         self.chat._add("user", SAID)

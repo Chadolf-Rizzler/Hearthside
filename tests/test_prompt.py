@@ -11,7 +11,7 @@ from content.loader import Content
 from conversation import chat as chat_module
 from conversation.chat import Message, size
 from conversation.llm import LLMError
-from core.settings import Settings, SettingsStore
+from core.settings import Settings, SettingsStore, migrate
 from routes import create_app
 
 AT = "2026-01-01T00:00:00+00:00"
@@ -32,7 +32,9 @@ class Prompt(unittest.IsolatedAsyncioTestCase):
 
     def room(self, tokens):
         """Leaves this much for everything but the instructions."""
-        self.chat.settings.update({"prompt_tokens": size(self.system) + tokens})
+        patcher = mock.patch.object(chat_module, "PROMPT_TOKENS", size(self.system) + tokens)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def total(self, prompt):
         return sum(size(m["content"]) for m in prompt)
@@ -52,7 +54,7 @@ class Prompt(unittest.IsolatedAsyncioTestCase):
         prompt = self.chat.prompt()
         self.assertEqual(prompt[0]["content"], self.system)  # the prefix servers cache
         self.assertEqual([m["content"][:2] for m in prompt[1:]], ["4 ", "5 ", "la"])  # "3 ", a reply, cannot lead
-        self.assertLessEqual(self.total(prompt), self.chat.settings.value.prompt_tokens)
+        self.assertLessEqual(self.total(prompt), chat_module.PROMPT_TOKENS)
         self.assertEqual(len(self.chat.history), 7)
 
     def test_chinese_japanese_korean_weigh_more(self):
@@ -91,7 +93,7 @@ class Prompt(unittest.IsolatedAsyncioTestCase):
         prompt = self.chat.prompt()
         self.assertEqual(prompt[1], {"role": "user", "content": "last"})
         self.assertIn("49 word", prompt[2]["content"])
-        self.assertLessEqual(self.total(prompt), self.chat.settings.value.prompt_tokens)
+        self.assertLessEqual(self.total(prompt), chat_module.PROMPT_TOKENS)
 
     async def test_message_too_long_alone(self):
         sent = []
@@ -131,9 +133,15 @@ class Prompt(unittest.IsolatedAsyncioTestCase):
 
     def test_old_settings_load(self):
         path = self.data / "old.json"
-        path.write_text(json.dumps({"user_name": "A"}))
-        value = SettingsStore(path).value
-        self.assertEqual((value.user_name, value.prompt_tokens), ("A", Settings().prompt_tokens))
+        role = {"url": "http://x/v1", "key": "k", "model": "m", "retries": 3, "price_in": 1.0, "price_out": None}
+        path.write_text(json.dumps({"user_name": "A", "prompt_tokens": 9000, "tts": {"url": "http://t", "retries": 1},
+                                    "roles": {"fast": role, "vision": {**role, "interval": 5}}}))
+        value = SettingsStore(path).value  # with fields since removed
+        self.assertEqual((value.user_name, value.tts.url, value.roles.fast.key), ("A", "http://t", "k"))
+        self.assertEqual(json.loads(value.model_dump_json()), json.loads(Settings.model_validate(value.model_dump()).model_dump_json()))
+        self.assertNotIn("vision", value.model_dump()["roles"])
+        self.assertTrue(migrate(path))
+        self.assertNotIn("retries", path.read_text())
 
 
 if __name__ == "__main__":

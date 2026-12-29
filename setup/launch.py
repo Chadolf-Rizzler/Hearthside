@@ -238,7 +238,7 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
     out.append(Check("warn", say("content_bad", errors=errors, warnings=len(content.issues) - errors)) if content.issues
                else Check("ok", say("content_ok")))
     served = {urlsplit(s.health).netloc for s in services if s.health}  # started by the launcher: not up yet
-    for name in ("fast", "considered", "muse", "memory", "embeddings", "vision"):
+    for name in ("fast", "considered", "muse", "memory", "embeddings"):
         role = getattr(settings.roles, name)
         if getattr(role, "local", False):  # fastembed: the embeddings component's line
             continue

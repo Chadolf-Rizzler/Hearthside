@@ -44,16 +44,13 @@ class VoiceError(Exception):
 
 
 async def synthesize(http: httpx.AsyncClient, server: Role, content: Content, voice_id: str,
-                     text: str, emotion: str, engine: str = "fish-speech", language: str = "en") -> bytes:
-    """One sentence as WAV, in the voice's clip for `emotion` (else its main reference)."""
+                     text: str, engine: str = "fish-speech", language: str = "en") -> bytes:
+    """One sentence as WAV, in the voice of its reference recording."""
     if not server.url:
         raise VoiceError("tts_not_configured", 503)
     voice: Voice = content.get("voices", voice_id)
-    clip = voice.clip(emotion) if voice else None
+    clip = voice.reference if voice else None
     path = clip and content.asset("voices", voice_id, clip.audio)
-    if not path and voice and clip is not voice.reference and voice.reference:
-        clip = voice.reference  # the emotion's clip is missing: the main one beats silence
-        path = content.asset("voices", voice_id, clip.audio)
     if not path:
         raise VoiceError("no_voice", 503)
     return await imitate(http, server, path, clip.text, text, engine, language)

@@ -15,7 +15,7 @@ uv sync --inexact --group test        # Pillow, for the scanned-page tests
 uv run --no-sync python -m unittest discover tests
 ```
 
-Node.js is needed for the tests of the page's voice, of its camera and of the avatar's movement; without it they are skipped.
+Node.js is needed for the tests of the page's voice and of the avatar's movement; without it they are skipped.
 
 ## Change the code
 
@@ -35,7 +35,7 @@ Node.js is needed for the tests of the page's voice, of its camera and of the av
 | `conversation/` | turns, model client, private thoughts |
 | `knowledge/` | memory, documents, embeddings |
 | `actions/` | tools, reminders and tasks, Hermes, Home Assistant |
-| `channels/` | voice, camera, Telegram, push |
+| `channels/` | voice, Telegram, push |
 | `content/` | avatars, voices, personas, packs |
 | `core/` | settings, files, start |
 | `routes/` | the web API |

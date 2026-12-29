@@ -62,7 +62,7 @@ class LogFilter:
 
     def __init__(self, project: Path, speech_dir: str = ""):
         self.roots = [(project, CODE)] + ([(Path(speech_dir), ())] if speech_dir else [])
-        self.words = {"fast", "considered", "muse", "memory", "embeddings", "vision", "reminder", "tool"}  # values shown as they are
+        self.words = {"fast", "considered", "muse", "memory", "embeddings", "reminder", "tool"}  # values shown as they are
         self.errors = {n for n, v in vars(builtins).items() if isinstance(v, type) and issubclass(v, BaseException)}
         self.modules = {*sys.stdlib_module_names, *importlib.metadata.packages_distributions(), *CODE,
                         "hearthside", "tools", "fish_speech", "torch", "torchaudio", "transformers"}
@@ -183,19 +183,17 @@ def settings_report(s: Settings) -> dict:
     """Field by field: a new setting is left out until it is added here."""
     def role(r: Role) -> dict:
         return {"server": address(r.url), "ends_with_v1": r.url.endswith("/v1"), "has_key": bool(r.key), "model": model(r.model),
-                "timeout": r.timeout, "retries": r.retries, "same_as_fast": r.same_as_fast,
-                "has_prices": None not in (r.price_in, r.price_out)}
+                "timeout": r.timeout, "same_as_fast": r.same_as_fast}
 
     default = Settings()
     whisper = next((k for k in WHISPERS if s.stt_model.endswith(k)), "")
     return {
         "roles": {name: role(getattr(s.roles, name)) for name in type(s.roles).model_fields},
         "embeddings_local": s.roles.embeddings.local,
-        "vision_interval": s.roles.vision.interval,
         "tts": {"server": address(s.tts.url), "has_key": bool(s.tts.key), "engine": s.tts_engine},
         "speech_language": s.speech_language if re.fullmatch("[a-z]{2}", s.speech_language) else HIDDEN,
         "stt_model": whisper or (s.stt_model if f"whisper-{s.stt_model}" in WHISPERS else "custom"),
-        **{k: getattr(s, k) for k in ("prompt_tokens", "stt_device", "rerank", "muse_frequency", "event_followup",
+        **{k: getattr(s, k) for k in ("stt_device", "rerank", "muse_frequency", "event_followup",
                                       "notify_hide_text", "port", "welcomed")},
         **{k: "default" if getattr(s, k) == getattr(default, k) else "custom" for k in ("personality", "voice", "avatar")},
         "timezone_set": bool(s.timezone),

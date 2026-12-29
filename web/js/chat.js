@@ -31,18 +31,22 @@ const MODEL_ERRORS = ["not_configured", "unreachable", "timeout", "auth", "http"
 
 function onEvent(ev, msg) {
   if (ev.type === "delta") { if (awaited === msg) awaited = null; mark(msg.clock, "first_word"); msg.body.textContent += ev.text; window.Scene?.bubble(msg.body.textContent); speakText(msg, ev.text); return; }
-  if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; flushSpeech(); speaker.emotion = ev.emotion; window.Scene?.emotion(ev.emotion); return; }
-  if (ev.type === "sound") { flushSpeech(); speakItem({ sound: ev.sound, msg }); return; }
+  if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; window.Scene?.emotion(ev.emotion); return; }
   if (ev.type === "language") return;
   msg.li.removeAttribute("aria-busy");
   flushSpeech();
   window.Scene?.bubble(msg.body.textContent, true);
-  if (ev.type === "replied") { msg.replied = true; msg.note.textContent = timingText(ev.timing); problem("model", null); }
+  if (ev.type === "replied") {
+    msg.replied = true;
+    if (msg.li.dataset.emotion !== ev.emotion) window.Scene?.emotion(ev.emotion); // no tag: the last reply's face goes
+    msg.note.textContent = timingText(ev.timing);
+    problem("model", null);
+  }
   if (ev.type === "considered") {
     const m = addMessage("assistant", ev.text);
     m.silent = msg.silent;
     m.note.textContent = timingText(ev.timing);
-    m.li.dataset.emotion = speaker.emotion = ev.emotion;
+    m.li.dataset.emotion = ev.emotion;
     window.Scene?.emotion(ev.emotion);
     window.Scene?.bubble(ev.text, true);
     speakText(m, ev.text);

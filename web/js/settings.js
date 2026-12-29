@@ -13,11 +13,6 @@ function fillSelect(select, options, current) {
 function roleFieldset(role) {
   const node = $("role-template").content.cloneNode(true);
   node.querySelector("[data-role-legend]").textContent = t(`settings.role.${role}`);
-  if (role === "muse" || role === "vision") {
-    const note = node.querySelector("[data-role-note]");
-    note.hidden = false;
-    note.textContent = t(`settings.role_${role}`);
-  }
   for (const el of node.querySelectorAll("[data-field]")) {
     el.id = `${role}-${el.dataset.field}`;
     el.name = `${role}.${el.dataset.field}`;
@@ -27,8 +22,6 @@ function roleFieldset(role) {
   node.querySelector("[data-detect]").dataset.detect = role;
   node.querySelector("[data-same]").hidden = role === "fast";
   node.querySelector("[data-local]").hidden = role !== "embeddings";
-  node.querySelector("[data-vision]").hidden = role !== "vision";
-  node.querySelector("[data-prices]").hidden = role === "embeddings"; // its tokens are not counted
   applyText(node);
   return node;
 }
@@ -48,7 +41,6 @@ async function setupSettings() {
     document.querySelector(`[data-detect="${role}"]`).hidden = local(role);
   };
   $("roles").replaceChildren(...roles.map(roleFieldset));
-  fillCameras();
   const personality = form.elements.personality;
 
   let language, settings;
@@ -72,7 +64,6 @@ async function setupSettings() {
     if (form.elements.user_gender) form.elements.user_gender.value = s.user_gender;
     if (form.elements.notify_hide_text) form.elements.notify_hide_text.checked = s.notify_hide_text;
     if (form.elements.rerank) form.elements.rerank.checked = s.rerank;
-    if (form.elements.prompt_tokens) form.elements.prompt_tokens.value = s.prompt_tokens;
     fillSelect(form.speech_language, s.languages, s.speech_language);
     language = s.speech_language;
     if (form.elements.muse_frequency) form.elements.muse_frequency.value = s.muse_frequency;
@@ -100,15 +91,12 @@ async function setupSettings() {
       const r = s.roles[role];
       field(role, "url").value = r.url;
       field(role, "model").value = r.model;
-      field(role, "retries").value = r.retries;
-      for (const p of ["price_in", "price_out"]) field(role, p).value = r[p] ?? "";
       field(role, "key").value = "";
       field(role, "key").placeholder = r.has_key ? t("settings.key_saved") : "";
       field(role, "remove_key").checked = false;
       $(`${role}-remove_key`).closest("[data-key-remove]").hidden = !r.has_key;
       field(role, "same_as_fast").checked = r.same_as_fast;
       if (role === "embeddings") field(role, "local").checked = r.local;
-      if (role === "vision") field(role, "interval").value = r.interval ?? "";
       showServer(role);
     }
     markClean(form);
@@ -149,18 +137,6 @@ async function setupSettings() {
     status.textContent = `${data.models.length} ${t("settings.models_found")}`;
   });
 
-  document.querySelector("#roles [data-vision]:not([hidden]) [data-vision-test]")?.addEventListener("click", async (e) => {
-    const out = e.target.parentElement.querySelector("[data-vision-status]");
-    const server = shared("vision") ? "fast" : "vision";
-    const body = { role: server, url: field(server, "url").value, model: field("vision", "model").value };
-    if (field(server, "key").value) body.key = field(server, "key").value;
-    e.target.disabled = true;
-    out.textContent = t("camera.testing");
-    const { ok, data } = await sendJSON("POST", "/api/vision/test", body).catch(() => ({ data: { code: "network" } }));
-    e.target.disabled = false;
-    out.textContent = ok ? t("camera.test_ok").replace("{seconds}", data.seconds) : data.code ? cameraError(data) : invalid(data);
-  });
-
   const save = async (patch) => {
     let res = await sendJSON("PUT", "/api/settings", patch);
     if (res.status === 409 && confirm(t("settings.busy"))) res = await sendJSON("PUT", "/api/settings?force=1", patch);
@@ -178,7 +154,6 @@ async function setupSettings() {
     if (form.elements.user_gender) patch.user_gender = form.elements.user_gender.value;
     if (form.elements.notify_hide_text) patch.notify_hide_text = form.elements.notify_hide_text.checked;
     if (form.elements.rerank) patch.rerank = form.elements.rerank.checked;
-    if (form.elements.prompt_tokens) patch.prompt_tokens = form.elements.prompt_tokens.valueAsNumber;
     if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
     if (form.elements.event_followup) patch.event_followup = form.elements.event_followup.checked;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
@@ -191,10 +166,8 @@ async function setupSettings() {
       Object.assign(patch, { voice: e.voice.value, tts_engine: e.tts_engine.value, stt_model: e.stt_model.value || "small", stt_device: e.stt_device.value });
     }
     for (const role of roles) {
-      const r = { url: field(role, "url").value, model: field(role, "model").value, same_as_fast: shared(role), retries: field(role, "retries").valueAsNumber }; // timeout: kept as saved
-      for (const p of ["price_in", "price_out"]) r[p] = field(role, p).value === "" ? null : field(role, p).valueAsNumber;
+      const r = { url: field(role, "url").value, model: field(role, "model").value, same_as_fast: shared(role) }; // timeout: kept as saved
       if (role === "embeddings") r.local = local(role);
-      if (role === "vision") r.interval = Number(field(role, "interval").value) || null;
       if (field(role, "remove_key").checked) r.key = "";
       else if (field(role, "key").value) r.key = field(role, "key").value; // left empty: the saved key is kept
       patch.roles[role] = r;
@@ -249,17 +222,14 @@ async function showTimings() {
   table.hidden = timings.length === 0;
   const body = table.querySelector("tbody");
   body.replaceChildren();
-  const number = (v, options) => v?.toLocaleString(document.documentElement.lang || undefined, options);
-  const cost = (v) => number(v, { maximumSignificantDigits: 3 });
+  const number = (v) => v?.toLocaleString(document.documentElement.lang || undefined);
   const total = (key) => timings.reduce((n, m) => n + (m[key] ?? 0), 0);
-  const priced = timings.some((m) => m.cost != null), sum = $("timings-sum");
+  const sum = $("timings-sum");
   sum.hidden = !timings.some((m) => m.tokens_in != null);
-  sum.textContent = t("timings.sum").replace("{sent}", number(total("tokens_in"))).replace("{written}", number(total("tokens_out")))
-    + (priced ? ` ${t("timings.cost_sum").replace("{cost}", cost(total("cost")))}` : "");
-  $("timings-cost").hidden = !priced;
+  sum.textContent = t("timings.sum").replace("{sent}", number(total("tokens_in"))).replace("{written}", number(total("tokens_out")));
   for (const m of timings) {
     const row = body.insertRow();
-    const cells = [m.at, m.role, m.model, m.first_token ?? m.first_word, m.total, number(m.tokens_in), number(m.tokens_out), ...(priced ? [cost(m.cost)] : []), m.ended, m.transcribed, m.first_sound, m.status];
+    const cells = [m.at, m.role, m.model, m.first_token ?? m.first_word, m.total, number(m.tokens_in), number(m.tokens_out), m.ended, m.transcribed, m.first_sound, m.status];
     for (const v of cells) row.insertCell().textContent = v ?? "–";
   }
 }
@@ -273,7 +243,7 @@ async function setupPacks() {
     const li = document.createElement("li");
     const label = document.createElement("label");
     const box = Object.assign(document.createElement("input"), { type: "checkbox", value: item, checked: true });
-    label.append(box, ` ${item.startsWith("emotions/") ? t("emotions.title") : name} (${item})`); // an emotion set has no name
+    label.append(box, ` ${name} (${item})`);
     li.append(label);
     list.append(li);
   }
@@ -348,7 +318,7 @@ function setupBackup() {
   });
 }
 
-// --- persona and emotions ---------------------------------------------------
+// --- persona ----------------------------------------------------------------
 // The editor shows the persona picked in the Personality list; the page's Save button writes it.
 async function setupPersona() {
   const form = $("persona-form");
@@ -401,35 +371,6 @@ async function setupPersona() {
   });
 }
 
-// Id, description given to the model and expression word; the face, sounds and registers stay in the file.
-async function setupEmotions() {
-  const form = $("emotions-form");
-  if (!form) return;
-  const body = $("emotions-rows");
-  const row = (e = { id: "", description: "", expression: "" }) => {
-    const tr = document.createElement("tr");
-    for (const [k, max] of [["id", 40], ["description", 300], ["expression", 100]]) {
-      // data-key, not name: a control named "id" would shadow the form's own id property
-      const input = Object.assign(document.createElement("input"), { type: "text", value: e[k], maxLength: max });
-      input.dataset.key = k;
-      input.setAttribute("aria-label", t(`emotions.${k}`));
-      tr.insertCell().append(input);
-    }
-    tr.insertCell().append(actionButton(t("emotions.remove"), () => { tr.remove(); recheck(form); }));
-    return tr;
-  };
-  const show = (rows) => { body.replaceChildren(...rows.map((e) => row(e))); markClean(form); };
-  try { show(await getJSON("/api/emotions")); } catch { return; }
-  $("emotions-add").addEventListener("click", () => { body.append(row()); recheck(form); body.lastElementChild.querySelector("input").focus(); });
-  form.hsSave = async () => {
-    const emotions = [...body.rows].map((tr) => Object.fromEntries([...tr.querySelectorAll("input")].map((i) => [i.dataset.key, i.value.trim()])));
-    const res = await sendJSON("PUT", "/api/emotions", { emotions });
-    if (!res.ok) { showFieldErrors($("emotions-errors"), res); return; }
-    show(res.data);
-    $("emotions-errors").replaceChildren();
-  };
-}
-
 // --- documents ------------------------------------------------------------
 const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolean);
 
@@ -437,7 +378,7 @@ const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolea
 const FIELD_LABELS = {
   name: "documents.name", folders: "documents.folders", exclude: "documents.exclude", command: "tools.command", env: "tools.env", url: "hermes.url",
   key: "settings.key", token: "telegram.token", "home.token": "home.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
-  user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", retries: "settings.retries", price_in: "settings.price_in", price_out: "settings.price_out", stt_model: "settings.stt_model", prompt_tokens: "settings.prompt_tokens",
+  user_name: "settings.user_name", text: "persona.text", remote: "settings.remote", model: "settings.model", stt_model: "settings.stt_model",
 };
 function errorLine(e) {
   const name = (e.field ?? "").split(".").filter((p) => p !== "body" && !/^\d+$/.test(p)).at(-1) ?? "";

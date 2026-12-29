@@ -22,11 +22,11 @@
 <script src="/static/js/chat.js" defer></script>
 <script src="/static/js/speech.js" defer></script>
 <script src="/static/js/listen.js" defer></script>
-<script src="/static/js/camera.js" defer></script>
 <script src="/static/js/voice-maker.js" defer></script>
 <script src="/static/js/reminders.js" defer></script>
 <script src="/static/js/settings.js" defer></script>
 <script src="/static/js/connections.js" defer></script>
+<script src="/static/js/memory.js" defer></script>
 <script src="/static/js/app.js" defer></script>
 <script src="/static/js/scene.js" defer></script>
 </head>
@@ -41,7 +41,7 @@
   <button type="button" class="hs-btn" id="update-apply" data-i18n="app.update_apply">Update now</button></p>
 
 <!-- the settings the server keeps: fields anywhere on the page join it with form="settings-form"; the Save button sends them -->
-<form id="settings-form" data-roles="fast considered muse memory embeddings vision" data-done="" novalidate hidden></form>
+<form id="settings-form" data-roles="fast considered muse memory embeddings" data-done="" novalidate hidden></form>
 
 <main class="hs-settings">
   <nav class="hs-snav" id="sections" aria-labelledby="settings-title">
@@ -57,7 +57,7 @@
       <li><a href="#telegram" data-i18n="settings.s.telegram">Telegram</a></li>
       <li><a href="#maison" data-i18n="settings.s.home">Home Assistant</a></li>
       <li><a href="#apparence" data-i18n="settings.s.appearance">Appearance</a></li>
-      <li><a href="/memory" data-i18n="memory.title">Memory</a></li>
+      <li><a href="#memoire" data-i18n="memory.title">Memory</a></li>
     </ul>
   </nav>
 
@@ -90,7 +90,7 @@
       <div class="hs-group">
         <details class="hs-fold">
           <summary data-i18n="settings.remote_title">Open it on the phone</summary>
-          <p class="hs-hint" data-i18n="settings.remote_help">Hearthside only listens on this computer. To open it on the phone, serve it over HTTPS on your private network (for example with tailscale serve), then write that address's name here. Taken into account at the next start.</p>
+          <p class="hs-hint" data-i18n="settings.remote_help">Used at the next start.</p>
           <label class="hs-field"><span data-i18n="settings.remote">Proxy address names, separated by commas</span>
             <input type="text" id="remote" name="remote" form="settings-form" autocomplete="off" spellcheck="false" placeholder="pc.tailnet.ts.net"></label>
         </details>
@@ -118,7 +118,7 @@
       </div>
       <div class="hs-group">
         <h3 data-i18n="backup.title">Your data</h3>
-        <p class="hs-hint" data-i18n="backup.help">The export holds the conversation, memories, reminders, private thoughts and your customized files, readable by anyone who has it. Settings, keys, tokens, tools and models are not in it.</p>
+        <p class="hs-hint" data-i18n="backup.help">Without settings or keys. Anyone who has the file can read it.</p>
         <div class="hs-row">
           <button type="button" class="hs-btn" id="backup-export" data-i18n="backup.export">Export everything</button>
           <label class="hs-btn"><span data-i18n="backup.restore">Restore an export</span>
@@ -172,18 +172,6 @@
           <ul class="errors" id="persona-errors"></ul>
         </form>
       </div>
-      <form class="hs-group" id="emotions-form" novalidate>
-        <h3 data-i18n="emotions.title">Emotions</h3>
-        <div class="hs-scroll">
-          <table class="hs-table">
-            <thead><tr><th scope="col" data-i18n="emotions.id">Id</th><th scope="col" data-i18n="emotions.description">Description</th>
-              <th scope="col" data-i18n="emotions.expression">Expression</th><th scope="col"><span class="u-sr" data-i18n="emotions.remove">Remove</span></th></tr></thead>
-            <tbody id="emotions-rows"></tbody>
-          </table>
-        </div>
-        <button type="button" class="hs-btn" id="emotions-add" data-i18n="emotions.add">Add an emotion</button>
-        <ul class="errors" id="emotions-errors"></ul>
-      </form>
     </section>
 
     <section class="hs-section" id="modeles" aria-labelledby="modeles-h">
@@ -191,15 +179,8 @@
       <h2 id="modeles-h" data-i18n="settings.s.models">Models</h2>
       <div class="hs-group" id="roles"></div>
       <div class="hs-group">
-        <label class="hs-field"><span data-i18n="settings.prompt_tokens">Most text sent to the model at once (tokens, estimated)</span>
-          <input type="number" id="prompt_tokens" name="prompt_tokens" form="settings-form" min="1000" max="1000000" step="1" aria-describedby="prompt-tokens-help"></label>
-        <p class="hs-hint" id="prompt-tokens-help" data-i18n="settings.prompt_tokens_help">Keep it below the model's context window, to leave room for the reply. Past it, the oldest messages are left out of what is sent; the saved conversation does not change.</p>
-      </div>
-      <div class="hs-group">
         <details class="hs-fold">
           <summary data-i18n="timings.title">Response times and tokens</summary>
-          <p class="hs-hint" data-i18n="timings.usage_help">Tokens are the ones the server reports; “–” when it reports none. Embeddings are not counted. The cost appears for calls made after you enter both prices of a role, in your own currency.</p>
-          <p class="hs-hint" data-i18n="timings.voice_help">The "voice" lines are the turns you spoke: their times are counted from your last sound.</p>
           <p class="hs-hint" id="timings-none" data-i18n="timings.none" hidden>No replies yet.</p>
           <p id="timings-sum" hidden></p>
           <div class="hs-scroll">
@@ -212,7 +193,6 @@
                 <th scope="col" data-i18n="timings.total">Total (s)</th>
                 <th scope="col" data-i18n="timings.sent">Tokens sent</th>
                 <th scope="col" data-i18n="timings.written">Tokens written</th>
-                <th scope="col" data-i18n="timings.cost" id="timings-cost">Cost</th>
                 <th scope="col" data-i18n="timings.ended">End of speech noticed (s)</th>
                 <th scope="col" data-i18n="timings.transcribed">Transcribed (s)</th>
                 <th scope="col" data-i18n="timings.sound">First sound (s)</th>
@@ -227,8 +207,7 @@
     <template id="role-template">
       <div class="hs-role">
         <p class="hs-role-name" data-role-legend></p>
-        <p class="hs-hint" data-role-note hidden></p>
-        <label class="hs-check" data-local hidden><input type="checkbox" data-field="local"> <span data-i18n="settings.embeddings_local">On this computer (no server; the model, 220 MB, is downloaded on first use)</span></label>
+        <label class="hs-check" data-local hidden><input type="checkbox" data-field="local"> <span data-i18n="settings.embeddings_local">On this computer (downloads 220 MB)</span></label>
         <label class="hs-check" data-same hidden><input type="checkbox" data-field="same_as_fast"> <span data-i18n="settings.same_as_fast">Same address and key as Fast reply</span></label>
         <div data-own-server>
           <label class="hs-field"><span data-i18n="settings.url">Server address (with /v1)</span>
@@ -240,24 +219,6 @@
         <label class="hs-field"><span data-i18n="settings.model">Model</span>
           <span class="hs-row"><input data-field="model" type="text">
             <button type="button" class="hs-btn" data-detect data-i18n="settings.detect">Detect models</button></span></label>
-        <label class="hs-field"><span data-i18n="settings.retries">New attempts after a passing failure</span>
-          <input data-field="retries" type="number" min="0" max="5" step="1"></label>
-        <div data-vision hidden>
-          <label class="hs-field"><span data-i18n="camera.interval">Time between two pictures, at least</span>
-            <select data-field="interval">
-              <option value="" data-i18n="camera.interval_auto">Automatic (1 s on this computer, 5 s elsewhere)</option>
-              <option value="1">1 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option>
-            </select></label>
-          <label class="hs-field"><span data-i18n="camera.title">Camera</span><select data-camera></select></label>
-          <button type="button" class="hs-btn" data-vision-test data-i18n="hermes.test">Test</button>
-          <p class="hs-hint" data-vision-status role="status" aria-live="polite"></p>
-        </div>
-        <div data-prices>
-          <label class="hs-field"><span data-i18n="settings.price_in">Price of a million tokens sent (optional)</span>
-            <input data-field="price_in" type="number" min="0" max="1000000" step="any"></label>
-          <label class="hs-field"><span data-i18n="settings.price_out">Price of a million tokens written (optional)</span>
-            <input data-field="price_out" type="number" min="0" max="1000000" step="any"></label>
-        </div>
       </div>
     </template>
 
@@ -362,12 +323,11 @@
       <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
       <h2 id="documents-h" data-i18n="settings.s.documents">Documents</h2>
       <div class="hs-group">
-        <p class="hs-hint" data-i18n="documents.help">Folders used to answer.</p>
         <p class="hs-hint warning" id="documents-tools" hidden></p>
         <ul id="collections"></ul>
         <button type="button" class="hs-btn" id="documents-scan" data-i18n="documents.scan">Rescan now</button>
         <p class="hs-hint" id="documents-status" role="status" aria-live="polite"></p>
-        <label class="hs-check"><input type="checkbox" name="rerank" form="settings-form"> <span data-i18n="documents.rerank">Rerank the passages found (finer, slower; downloads 0.6 GB the first time)</span></label>
+        <label class="hs-check"><input type="checkbox" name="rerank" form="settings-form"> <span data-i18n="documents.rerank">Rerank the passages found (downloads 0.6 GB)</span></label>
       </div>
       <form class="hs-group" id="collection-add" novalidate>
         <h3 data-i18n="documents.add_button">Add</h3>
@@ -387,11 +347,9 @@
       <h2 id="outils-h" data-i18n="settings.s.tools">Tools and agent</h2>
       <div class="hs-group">
         <h3 data-i18n="tools.title">Tools</h3>
-        <p class="hs-hint" data-i18n="tools.help">Programs the companion can use (MCP servers).</p>
-        <p class="hs-hint" data-i18n="tools.mode.help">Ask: each call waits for your click on the main page. Automatic: it runs as soon as you ask for it, and scheduled tasks can use it.</p>
+        <p class="hs-hint" data-i18n="tools.mode.help">Automatic: runs without asking you, in scheduled tasks too.</p>
         <ul id="tool-servers"></ul>
         <h4 data-i18n="tools.made.title">Tools the companion wrote</h4>
-        <p class="hs-hint" data-i18n="tools.made.help">Written when you ask for one, checked and tested in a sandbox. Nothing runs before you approve it.</p>
         <ul id="tool-made"></ul>
         <details class="hs-fold">
           <summary data-i18n="tools.add_button">Add</summary>
@@ -410,7 +368,6 @@
       </div>
       <form class="hs-group" id="hermes-form" novalidate>
         <h3 data-i18n="hermes.title">Agent (Hermes)</h3>
-        <p class="hs-hint" data-i18n="hermes.help">An external agent to hand tasks to.</p>
         <label class="hs-check"><input type="checkbox" name="enabled"> <span data-i18n="hermes.enabled">Enabled</span></label>
         <label class="hs-field"><span data-i18n="hermes.url">Address</span>
           <input type="url" id="hermes-url" name="url" maxlength="500" placeholder="http://127.0.0.1:8642"></label>
@@ -422,7 +379,6 @@
       </form>
       <div class="hs-group" id="tasks">
         <h3 data-i18n="tasks.title">Scheduled tasks</h3>
-        <p class="hs-hint" data-i18n="tasks.help">What the companion does by itself at a set time, with your tools. Ask for one in the conversation.</p>
         <p class="hs-hint" id="tasks-none" data-i18n="tasks.none">No tasks.</p>
         <ul id="task-list"></ul>
       </div>
@@ -438,7 +394,7 @@
       <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
       <h2 id="telegram-h" data-i18n="settings.s.telegram">Telegram</h2>
       <form class="hs-group" id="telegram-form" novalidate>
-        <p class="hs-hint" data-i18n="telegram.help">Chat from Telegram.</p>
+        <p class="hs-hint" data-i18n="telegram.help">Create a bot with @BotFather and paste its token.</p>
         <p class="hs-hint warning" id="telegram-state" role="status" aria-live="polite"></p>
         <p class="hs-hint" id="telegram-refused" hidden><span data-i18n="telegram.refused">Not allowed, sent a message:</span> <span id="telegram-refused-who"></span>
           <button type="button" class="hs-btn" id="telegram-allow" data-i18n="telegram.allow">Allow this account</button></p>
@@ -460,7 +416,7 @@
       <h2 id="maison-h" data-i18n="settings.s.home">Home Assistant</h2>
       <p class="hs-hint" id="home-local" data-i18n="home.local_only" hidden>These settings only open on the computer where Hearthside runs.</p>
       <form class="hs-group" id="home-form" novalidate>
-        <p class="hs-hint" data-i18n="home.help">Read and control your devices through Home Assistant.</p>
+        <p class="hs-hint" data-i18n="home.help">In Home Assistant, create a user who is not an administrator, then a long-lived access token for them.</p>
         <p class="hs-hint" id="home-state" role="status" aria-live="polite"></p>
         <label class="hs-check"><input type="checkbox" name="enabled"> <span data-i18n="hermes.enabled">Enabled</span></label>
         <label class="hs-field"><span data-i18n="hermes.url">Address</span>
@@ -469,11 +425,15 @@
           <input type="password" id="home-token" name="token" autocomplete="off" maxlength="1000"></label>
         <button type="button" class="hs-btn" id="home-test" data-i18n="hermes.test">Test</button>
         <p class="hs-hint" id="home-status" role="status" aria-live="polite"></p>
-        <h3 data-i18n="home.devices">Allowed devices</h3>
-        <p class="hs-hint" data-i18n="home.devices_help">None is allowed until you tick it.</p>
-        <p class="hs-hint warning" data-i18n="home.warning">Do not allow a plug that powers a heater, a medical device or safety equipment.</p>
-        <p class="hs-hint" id="home-none" data-i18n="home.none">Save the address and the token, then test to list the devices.</p>
-        <ul id="home-devices"></ul>
+        <div class="hs-sub">
+          <p class="hs-hint" id="home-none" data-i18n="home.none">Save the address and the token, then test to list the devices.</p>
+          <div id="home-allowed" hidden>
+            <h3 data-i18n="home.devices">Allowed devices</h3>
+            <p class="hs-hint" data-i18n="tools.mode.help">Automatic: runs without asking you, in scheduled tasks too.</p>
+            <p class="hs-hint warning" data-i18n="home.warning">Do not allow a plug that powers a heater, a medical device or safety equipment.</p>
+            <ul id="home-devices"></ul>
+          </div>
+        </div>
         <ul class="errors" id="home-errors"></ul>
       </form>
     </section>
@@ -491,7 +451,7 @@
       </div>
       <div class="hs-group">
         <details class="hs-fold">
-          <summary data-i18n="template.custom_hint">Or write your own template in CSS. It stays in this browser.</summary>
+          <summary data-i18n="template.custom_hint">Your own template in CSS</summary>
           <label class="hs-field"><span data-i18n="template.name">Template name</span>
             <input type="text" id="templateName" autocomplete="off" maxlength="80"></label>
           <div class="hs-row">
@@ -510,6 +470,35 @@
           </div>
         </details>
       </div>
+    </section>
+
+    <section class="hs-section" id="memoire" aria-labelledby="memoire-h">
+      <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
+      <h2 id="memoire-h" data-i18n="memory.title">Memory</h2>
+      <form class="hs-group hs-row" id="memory-filters" role="search">
+        <label class="hs-field"><span data-i18n="memory.search">Search</span>
+          <input type="search" name="search" maxlength="200" autocomplete="off"></label>
+        <label class="hs-field"><span data-i18n="memory.kind">Type</span>
+          <select name="kind">
+            <option value="" data-i18n="memory.all">All</option>
+            <option value="preference" data-i18n="memory.kind.preference">Preference</option>
+            <option value="relation" data-i18n="memory.kind.relation">Relationship</option>
+            <option value="project" data-i18n="memory.kind.project">Project</option>
+            <option value="change" data-i18n="memory.kind.change">Change</option>
+            <option value="moment" data-i18n="memory.kind.moment">Shared moment</option>
+            <option value="other" data-i18n="memory.kind.other">Other</option>
+          </select></label>
+        <label class="hs-field"><span data-i18n="memory.basis">Basis</span>
+          <select name="basis">
+            <option value="" data-i18n="memory.all">All</option>
+            <option value="fact" data-i18n="memory.basis.fact">Fact</option>
+            <option value="hypothesis" data-i18n="memory.basis.hypothesis">Hypothesis</option>
+            <option value="roleplay" data-i18n="memory.basis.roleplay">Roleplay</option>
+            <option value="companion" data-i18n="memory.basis.companion">Companion</option>
+          </select></label>
+      </form>
+      <p class="hs-hint" id="memory-count" role="status" aria-live="polite"></p>
+      <ul class="hs-memories" id="memory-list"></ul>
     </section>
   </div>
 </main>

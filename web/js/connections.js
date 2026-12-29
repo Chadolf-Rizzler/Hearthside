@@ -247,6 +247,7 @@ async function setupHome() {
     const others = found.filter((e) => !allowed.has(e.id));
     list.replaceChildren(...data.entities.map((e) => homeDevice(e, true)), ...others.map((e) => homeDevice(e, false)));
     $("home-none").hidden = list.children.length > 0;
+    $("home-allowed").hidden = !list.children.length;
     markClean(form);
   };
   const save = async () => {

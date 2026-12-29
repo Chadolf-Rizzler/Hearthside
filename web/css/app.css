@@ -51,6 +51,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-glass { background: var(--hs-glass); border: 1px solid var(--hs-line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .hs-hint { margin: 0 0 12px; color: var(--hs-muted); font-size: 15px; }
 .hs-hint:empty { display: none; }
+.hs-btn + .hs-hint { margin-top: 10px; }
 .hs-empty { margin: 0; color: var(--hs-muted); text-align: center; }
 .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px; }
 
@@ -209,17 +210,6 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-send.hs-busy .hs-when-busy { display: block; }
 #chat-input { flex: 1; min-width: 0; height: 48px; padding: 0 18px; border: 1px solid var(--hs-line-2); border-radius: 999px; background: var(--hs-field); color: var(--hs-text); font: 500 17px var(--hs-font); }
 
-/* ── the camera ── */
-.hs-cam { position: absolute; top: 60px; left: 12px; z-index: 6; width: clamp(150px, 32%, 220px); padding: 8px 12px; border-radius: 14px; font-size: 14px; }
-.hs-cam p { margin: 0; }
-.hs-cam-state { max-height: 4.2em; overflow: auto; overflow-wrap: anywhere; }
-.hs-cam:has(#camera-on:not([hidden])) .hs-cam-state::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--hs-err); }
-#camera-state { font-weight: 700; }
-#camera-preview { display: block; width: 100%; margin: 6px 0; border-radius: 10px; cursor: grab; touch-action: none; transform: scaleX(-1); }
-#camera-preview.hs-back { transform: none; }
-#camera-preview.hs-min { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; } /* not display: none, some browsers then stop its frames */
-#camera-move { cursor: grab; touch-action: none; }
-
 /* a phone: the scene on top, the thread under it, the field at the bottom */
 @media (max-width: 899px) {
   .hs-home { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--hs-scene-h, clamp(170px, 36dvh, 420px)) 16px minmax(0, 1fr); padding: 8px 8px 0; }
@@ -285,7 +275,8 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-section > h2 { margin: 6px 0 16px; font-size: 28px; }
 .hs-back { display: none; }
 .hs-group { margin: 0 0 16px; padding: 18px; border: 1px solid var(--hs-line); border-radius: 16px; background: var(--hs-panel); }
-.hs-group > h3 { margin: 0 0 12px; font-size: 19px; }
+.hs-group > h3, .hs-sub h3 { margin: 0 0 12px; font-size: 19px; }
+.hs-sub { margin-top: 24px; } /* a part that follows a button */
 .hs-group > :last-child { margin-bottom: 0; }
 .hs-preview { height: 300px; margin: 0 0 14px; border: 1px solid var(--hs-line); }
 #avatar-emotions:has(#avatar-mapping[hidden]) { display: none; } /* no avatar, or nothing to map */
@@ -294,6 +285,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 #settings-status:empty { display: none; }
 .hs-savebar { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 80; display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; }
 .hs-savebar #settings-status { position: static; }
+.hs-settings:has(#memoire:target) ~ .hs-savebar { display: none; } /* a memory has its own Save button */
 .hs-ask { padding: 0; border: 0; background: none; color: var(--hs-text); }
 .hs-ask::backdrop { background: rgb(0 0 0 / .7); }
 .hs-ask .hs-row { justify-content: center; }
@@ -361,8 +353,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 #hello-reply { font-family: var(--hs-font-say); white-space: pre-wrap; }
 .hs-welcome-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
-/* ── the memory page ── */
-.hs-memory { max-width: 760px; }
+/* ── settings › memory ── */
 .hs-memories { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .hs-memories > li { padding: 16px 18px; border: 1px solid var(--hs-line); border-radius: 16px; background: var(--hs-panel); overflow-wrap: anywhere; }
 .hs-memories blockquote { margin: 0 0 12px; padding: 2px 0 2px 14px; border-left: 3px solid var(--hs-line-2); white-space: pre-wrap; }

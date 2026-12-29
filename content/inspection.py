@@ -88,7 +88,7 @@ def inspect_live2d(folder: Path, rel: str) -> ModelInfo:
                          if isinstance(g, dict) and g.get("Name") == "LipSync" and isinstance(g.get("Ids"), list)
                          and all(isinstance(i, str) for i in g["Ids"])), [])
     if not info.expressions:
-        warn("FileReferences.Expressions", "no expressions: faces are drawn from user-content/emotions")
+        warn("FileReferences.Expressions", "no expressions: faces are drawn by the app")
     if info.idle is None:
         warn("FileReferences.Motions", "no idle motion: breathing and blinking only")
     if not info.lipsync:
@@ -141,7 +141,7 @@ def inspect_vrm(folder: Path, rel: str) -> ModelInfo:
     info.expressions = [n for n in names if n not in VRM_MECHANICS]
     info.lipsync = ["aa"] if "aa" in names else []
     if not info.expressions:
-        info.issues.append(("model.expressions", "no expressions: faces are drawn from user-content/emotions", "warning"))
+        info.issues.append(("model.expressions", "no expressions: faces are drawn by the app", "warning"))
     if not info.lipsync:
         info.issues.append(("model.expressions.aa", "no 'aa' mouth shape: the mouth does not move", "warning"))
     if "blink" not in names:
@@ -158,7 +158,7 @@ def inspect_avatar(folder: Path, avatar) -> ModelInfo:
 def check_avatars(root: Path, avatars: dict[str, BaseModel], emotions: EmotionSet | None) -> list[Issue]:
     """A model that cannot be drawn is an error and the item is dropped (the scene falls back);
     a missing expression, motion or file is a warning."""
-    issues, known = [], {e.id for e in emotions.emotions} if emotions else set()
+    issues, known = [], {n for e in emotions.emotions for n in (e.id, *e.also)} if emotions else set()
     for avatar_id, avatar in list(avatars.items()):
         file = str(root / "avatars" / f"{avatar_id}.json")
         info = inspect_avatar(root / "avatars" / avatar_id, avatar)

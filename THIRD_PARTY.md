@@ -31,7 +31,7 @@ The license texts are in [`web/vendor/LICENSES.txt`](web/vendor/LICENSES.txt).
 | Silero VAD (model) | 6.3 | MIT |
 | Fonts: Baloo 2, Cormorant Garamond, Fraunces, Inter, JetBrains Mono, Plus Jakarta Sans, Rajdhani, Space Grotesk | Latin subsets | SIL OFL 1.1 |
 | Default avatar, Vita (`setup/defaults/avatars/default/vita.vrm`): a VRoid Studio sample model by pixiv, from [vrm-samples](https://github.com/madjin/vrm-samples/tree/master/vroid/beta), its textures made smaller | beta sample | CC0 1.0, stated in the file |
-| Default voice, Caro (`setup/defaults/voices/default/caro.wav`): Caro Davy reading for LibriVox, from [Voice-Zero](https://github.com/OwenTyme/voice-zero) through [Kyutai's TTS voices](https://huggingface.co/kyutai/tts-voices), its volume evened out | | CC0 1.0 |
+| Default voice, Vita's (`setup/defaults/voices/default/caro.wav`): Caro Davy reading for LibriVox, from [Voice-Zero](https://github.com/OwenTyme/voice-zero) through [Kyutai's TTS voices](https://huggingface.co/kyutai/tts-voices), its volume evened out | | CC0 1.0 |
 
 No language model is included. The avatars and voices you import have their own licenses.
 

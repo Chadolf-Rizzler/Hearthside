@@ -75,12 +75,8 @@ class Retries(unittest.IsolatedAsyncioTestCase):
     async def test_retries_counted(self):
         http, calls = client(httpx.Response(502))
         with self.assertRaises(LLMError):
-            await chat(http, Role(**ROLE, retries=3))
-        self.assertEqual(len(calls), 4)
-        http, calls = client(httpx.Response(502))
-        with self.assertRaises(LLMError):
-            await chat(http, Role(**ROLE, retries=0))
-        self.assertEqual(len(calls), 1)
+            await chat(http, Role(**ROLE))
+        self.assertEqual(len(calls), 1 + llm.RETRIES)
 
     async def test_retry_after(self):
         self.patcher.stop()
@@ -124,8 +120,8 @@ class Retries(unittest.IsolatedAsyncioTestCase):
 
         http = httpx.AsyncClient(transport=httpx.MockTransport(slow))
         start = time.monotonic()
-        with self.assertRaises(LLMError) as e:
-            await chat(http, Role(**ROLE, timeout=0.5, retries=5))
+        with self.assertRaises(LLMError), mock.patch.object(llm, "RETRIES", 5):
+            await chat(http, Role(**ROLE, timeout=0.5))
         self.assertLess(time.monotonic() - start, 0.6)
 
     async def test_log_has_no_key(self):
@@ -173,7 +169,7 @@ class Usage(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(status) if calls[-1] else httpx.Response(200, content=DELTA)
 
             http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
-            role = Role(**ROLE, retries=0)
+            role = Role(**ROLE)
             self.assertEqual(await chat(http, role), "hi")
             self.assertEqual(calls, [True, False])
             self.assertEqual(await chat(http, role), "hi")
@@ -185,7 +181,7 @@ class Usage(unittest.IsolatedAsyncioTestCase):
             await chat(http, Role(**ROLE))
         self.assertTrue(all(b"stream_options" in c.content for c in calls))
 
-    async def test_kept_with_the_times_and_cost_only_with_prices(self):
+    async def test_kept_with_the_times(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             http, _ = client(httpx.Response(200, content=USAGE))
@@ -203,14 +199,9 @@ class Usage(unittest.IsolatedAsyncioTestCase):
                 store.update({"roles": {"fast": ROLE}})
                 row = await turn()
                 self.assertEqual((row["tokens_in"], row["tokens_out"]), (1000, 20))
-                self.assertNotIn("cost", row)
-                store.update({"roles": {"fast": {"price_in": 3}}})
-                self.assertNotIn("cost", await turn())  # one price is not enough
-                store.update({"roles": {"fast": {"price_out": 15.0}}})
-                self.assertAlmostEqual((await turn())["cost"], 0.0033)
             await chat(http, store.value.roles.fast)  # a background call: nobody passes `usage`
             row = chat_.timings[-1]
-            self.assertEqual((row["role"], row["tokens_in"], row["cost"]), ("fast (background)", 1000, 0.0033))
+            self.assertEqual((row["role"], row["tokens_in"]), ("fast (background)", 1000))
             self.assertNotIn("bonjour", (tmp / "data" / "timings.json").read_text())
 
 

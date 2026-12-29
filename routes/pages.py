@@ -53,8 +53,12 @@ def routes(content: Content, settings: SettingsStore, code: str) -> APIRouter:
         r.set_cookie(COOKIE, code, max_age=MAX_AGE, httponly=True, samesite="lax", secure=request.url.scheme == "https")
         return r
 
+    @api.get("/memory", include_in_schema=False)
+    def memory():
+        return RedirectResponse("/settings#memoire")  # it was a page of its own: kept for bookmarks
+
     for route, page in [("/welcome", "welcome.html"), ("/settings", "settings.html"), ("/errors", "errors.html"),
-                        ("/memory", "memory.html"), ("/offline", "offline.html"), ("/unlock", "unlock.html")]:
+                        ("/offline", "offline.html"), ("/unlock", "unlock.html")]:
         api.add_api_route(route, _page(page), methods=["GET"], include_in_schema=False)
 
     return api

@@ -64,7 +64,7 @@ function showNotice(ev) {
 let events = null;
 let inactive = false; // another tab took over
 
-// One page at a time: a second tab takes over, the first lets go of the microphone, the camera, the voice and the
+// One page at a time: a second tab takes over, the first lets go of the microphone, the voice and the
 // event stream (two pages would show every reminder twice). A browser does not let a page close a tab it did not open.
 function singleTab() {
   if (!$("messages") || !window.BroadcastChannel) return;
@@ -75,7 +75,6 @@ function singleTab() {
     channel.close();
     inactive = true;
     stopListening();
-    window.stopCamera?.();
     stopSpeaking();
     events?.close();
     window.Scene?.stop();

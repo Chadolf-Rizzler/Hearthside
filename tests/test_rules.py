@@ -1,5 +1,6 @@
 """The rules a regression would break silently: run with `uv run --no-sync python -m unittest discover tests`."""
 
+import hashlib
 import io
 import json
 import tempfile
@@ -7,11 +8,13 @@ import unittest
 import zipfile
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
 from actions.reminders import next_after
-from content.loader import Content
+from content.avatar import describe
+from content.loader import OLD_DEFAULTS, Content
 from content.packs import PackError, _check_name, import_pack
 from core.access import COOKIE, access_code
 from core.settings import SettingsStore
@@ -53,6 +56,22 @@ class Rules(unittest.TestCase):
         self.assertEqual(e.exception.status, 422)
         self.assertFalse((self.tmp / "evil.json").exists())
 
+    def test_older_packs_and_voices_still_load(self):
+        content = Content(self.tmp / "content")
+        voice = {"name": "Lea", "per_emotion": {"joy": {"audio": "joy.wav", "text": "Oh !"}}}
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("emotions/default.json", json.dumps({"emotions": [{"id": "bliss", "sound": "laugh"}], "sounds": {"laugh": ""}}))
+            zf.writestr("voices/lea.json", json.dumps(voice))
+        self.assertEqual(import_pack(content, buf.getvalue())["imported"], ["voices/lea.json"])
+        self.assertFalse((self.tmp / "content" / "emotions").exists())
+        self.assertEqual((content.get("voices", "lea").name, content.issues), ("Lea", []))
+        avatar = self.tmp / "content" / "avatars" / "default.json"
+        avatar.write_text(json.dumps({**json.loads(avatar.read_text()), "expressions": {"pride": "happy", "joy": "relaxed"}}))
+        content.reload()  # a correction for an emotion that is gone: ignored, not a problem to report
+        self.assertEqual(content.issues, [])
+        self.assertEqual(describe(content, "default")["mapping"]["expressions"]["joy"], {"name": "relaxed", "from": "manual"})
+
     def test_monthly_on_the_31st(self):
         anchor = datetime(2027, 1, 31, 9, 0)
         self.assertEqual(next_after(anchor, "monthly", datetime(2027, 2, 1)), datetime(2027, 2, 28, 9, 0))
@@ -89,7 +108,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(client.put("/api/settings", json={"city": "Lyon"}).json()["city"], "Lyon")
         self.assertEqual(json.loads((self.tmp / "data" / "settings.json").read_text())["city"], "Lyon")
 
-    def test_persona_and_emotions_editing(self):
+    def test_persona_editing(self):
         client = self.app()
         r = client.post("/api/personalities", json={"name": "Ana Bell", "gender": "female", "text": "You are Ana."}).json()
         self.assertEqual(r["id"], "ana-bell")
@@ -100,16 +119,6 @@ class Rules(unittest.TestCase):
         self.assertIn("The person is a man.", system)
         self.assertEqual(client.put("/api/personalities/ana-bell", json={"name": "Ana", "text": "You are Ana, still."}).status_code, 200)
         self.assertEqual(client.delete("/api/personalities/default").status_code, 400)  # the fallback stays
-        rows = client.get("/api/emotions").json()
-        rows[0]["description"] = "edited"
-        rows.append({"id": "calm", "description": "at peace", "expression": ""})
-        self.assertEqual(client.put("/api/emotions", json={"emotions": rows}).status_code, 200)
-        saved = json.loads((self.tmp / "content" / "emotions" / "default.json").read_text())
-        joy = next(e for e in saved["emotions"] if e["id"] == "joy")
-        self.assertEqual(joy["sound"], "laugh")  # what the table does not show is kept
-        self.assertEqual(saved["emotions"][0]["description"], "edited")
-        dup = client.put("/api/emotions", json={"emotions": [rows[0], rows[0]]})
-        self.assertEqual(dup.status_code, 422)
         self.assertEqual(client.delete("/api/personalities/ana-bell").status_code, 200)
         self.assertEqual(client.get("/api/settings").json()["personality"], "default")  # it was the one in use
 
@@ -126,13 +135,20 @@ class Rules(unittest.TestCase):
 
     def test_untouched_old_defaults_get_the_current_ones(self):
         user = self.tmp / "content"
-        for kind, old in (("avatars", {"name": "No avatar", "type": "live2d"}), ("voices", {"name": "No voice"})):
+        for kind, old in (("avatars", {"name": "No avatar", "type": "live2d"}), ("voices", OLD_DEFAULTS["voices"][1])):
             (user / kind).mkdir(parents=True)
             (user / kind / "default.json").write_text(json.dumps(old))
+        (user / "personalities").mkdir()
+        persona = user / "personalities" / "default.md"
+        persona.write_bytes(b"old\r\ntext\r\n")  # as git writes it on Windows
+        self.enterContext(mock.patch.dict(OLD_DEFAULTS, personalities=(hashlib.sha256(b"old\ntext\n").hexdigest(),)))
         (user / "avatars" / "none.json").write_text('{"name": "Mine", "type": "live2d"}')
         content = Content(user)
         self.assertEqual(content.issues, [])
         self.assertTrue(content.asset("avatars", "default", content.get("avatars").model))
+        self.assertEqual({content.get(c).name for c in ("avatars", "voices", "personalities")}, {"Vita"})  # one character
+        persona.write_text("---\nname: Zoe\n---\nMine.")
+        self.assertEqual(Content(user).get("personalities").name, "Zoe")
         self.assertEqual(content.get("avatars", "none").name, "Mine")  # the person's own file is kept
         edited = {"name": "My own", "type": "live2d"}
         (user / "avatars" / "default.json").write_text(json.dumps(edited))
@@ -155,7 +171,7 @@ class Rules(unittest.TestCase):
             seen.update(url=str(request.url), body=json.loads(request.content))
             return httpx.Response(200, content=b"RIFF....WAVE")
         http = httpx.AsyncClient(transport=httpx.MockTransport(answer))
-        audio = asyncio.run(synthesize(http, Role(url="http://127.0.0.1:9880"), content, "v", "Salut", "neutral", "gpt-sovits", "fr"))
+        audio = asyncio.run(synthesize(http, Role(url="http://127.0.0.1:9880"), content, "v", "Salut", "gpt-sovits", "fr"))
         self.assertTrue(audio.startswith(b"RIFF"))
         self.assertEqual(seen["url"], "http://127.0.0.1:9880/tts")
         self.assertEqual((seen["body"]["text_lang"], seen["body"]["prompt_text"]), ("auto", "Bonjour."))  # French: not GPT-SoVITS's

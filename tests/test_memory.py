@@ -109,7 +109,8 @@ class MemoryPage(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.db.execute("SELECT count(*) FROM embeddings").fetchone()[0], 0)
 
     async def test_page_is_served(self):
-        self.assertIn("memory-list", (await self.http.get("/memory")).text)
+        self.assertIn("memory-list", (await self.http.get("/settings")).text)
+        self.assertEqual((await self.http.get("/memory")).headers["location"], "/settings#memoire")
 
 
 class OlderFile(unittest.TestCase):

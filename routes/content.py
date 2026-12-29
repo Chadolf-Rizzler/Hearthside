@@ -1,7 +1,6 @@
-"""Content: diagnostics, reload, translations, the scene's background, avatars, personas, emotions, packs."""
+"""Content: diagnostics, reload, translations, the scene's background, avatars, personas, packs."""
 
 import asyncio
-import json
 import re
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
@@ -14,7 +13,7 @@ from pydantic import Field, StringConstraints, ValidationError
 from content.avatar import describe, import_avatar, remove_avatar, save_mapping
 from core.atomic import atomic_write
 from content.loader import USER_CATEGORIES, Content
-from content.schemas import IMAGE_SUFFIXES, EmotionSet, Gender, Strict, TagId
+from content.schemas import IMAGE_SUFFIXES, Gender, Strict
 from content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from core.settings import SettingsStore
 
@@ -30,16 +29,6 @@ class PersonaIn(Strict):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\r\n]*$")]
     gender: Gender = ""
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20000)]
-
-
-class EmotionRow(Strict):
-    id: TagId
-    description: str = Field("", max_length=300)
-    expression: str = Field("", max_length=100)
-
-
-class EmotionsIn(Strict):
-    emotions: list[EmotionRow] = Field(min_length=1, max_length=100)
 
 
 PERSONA_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -215,39 +204,10 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
         content.reload()
         return persona_list()
 
-    # --- emotions: the set's id, description and expression word; face, sounds and registers are kept ---
-    @api.get("/api/emotions")
-    def emotions():
-        return [{"id": e.id, "description": e.description, "expression": e.expression or ""}
-                for e in content.get("emotions", "default").emotions]
-
-    @api.put("/api/emotions")
-    async def emotions_save(body: EmotionsIn):
-        if len({r.id for r in body.emotions}) != len(body.emotions):
-            return invalid([{"loc": ("emotions",), "msg": "each emotion id once", "type": "value_error"}])
-        path = content.content_dir / "emotions" / "default.json"
-        source = path if path.is_file() else content.defaults_dir / "emotions" / "default.json"
-        data = json.loads(source.read_text(encoding="utf-8"))
-        old = {e["id"]: e for e in data.get("emotions", [])}
-        # Written even when empty (null): a cleared expression must not come back from the built-in set.
-        data["emotions"] = [{**old.get(r.id, {}), "id": r.id, "description": r.description, "expression": r.expression or None}
-                            for r in body.emotions]
-        try:
-            EmotionSet.model_validate(data)
-        except ValidationError as e:
-            return invalid(e.errors())
-        try:
-            atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2))
-        except OSError:
-            return JSONResponse({"error": "cannot save the emotions"}, status_code=500)
-        content.reload()
-        scene_changed()  # the avatar's expressions follow the emotions
-        return emotions()
-
     @api.get("/api/packs/items")
     def pack_items():
-        # Languages ship with the app (setup/defaults), never in user-content: a pack cannot carry them.
-        return [{"item": f"{c}/{i}", "name": getattr(item, "name", i)}
+        # Languages and emotions ship with the app (setup/defaults), never in user-content: a pack cannot carry them.
+        return [{"item": f"{c}/{i}", "name": item.name}
                 for c in USER_CATEGORIES for i, item in content.items.get(c, {}).items()]
 
     @api.get("/api/packs/export")

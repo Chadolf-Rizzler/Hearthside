@@ -53,33 +53,21 @@ FaceChannel = Literal["smile", "eyes", "brows", "blush"]
 class Emotion(Strict):
     id: TagId
     description: str = ""  # shown to the model next to the id
-    expression: str | None = None  # a word to look for in an avatar's expression and motion names
+    words: list[str] = []  # looked for in an avatar's expression and motion names, the best first
+    also: list[TagId] = []  # other tags taken for this one: what models write, the ids of older versions
     # Drawn on an avatar that has no expression for this emotion: -1..1 (eyes: -1 closed, 1 wide).
     face: dict[FaceChannel, Annotated[float, Field(ge=-1, le=1)]] = {}
-    voice: str | None = None
-    sound: str | None = None
 
 
 class EmotionSet(Strict):
+    """The app's own (setup/defaults/emotions), the first one being the default: not in user-content."""
     emotions: Annotated[list[Emotion], Field(min_length=1)]
-    registers: dict[str, list[str]] = {}
-    sounds: dict[TagId, Asset] = {}  # empty file: declared, no recording yet
-
-    def assets(self):
-        return {f"sounds.{k}": v for k, v in self.sounds.items()}
 
     @model_validator(mode="after")
-    def _check_references(self):
-        ids = [e.id for e in self.emotions]
-        for i, e in enumerate(self.emotions):
-            if ids.index(e.id) != i:
-                raise ValueError(f"emotions.{i}.id: duplicate emotion '{e.id}'")
-            if e.sound and e.sound not in self.sounds:
-                raise ValueError(f"emotions.{i}.sound: unknown sound '{e.sound}'")
-        for reg, members in self.registers.items():
-            for i, m in enumerate(members):
-                if m not in ids:
-                    raise ValueError(f"registers.{reg}.{i}: unknown emotion '{m}'")
+    def _check_names(self):
+        names = [n for e in self.emotions for n in (e.id, *e.also)]
+        if twice := {n for n in names if names.count(n) > 1}:
+            raise ValueError(f"emotions: there twice: {', '.join(sorted(twice))}")
         return self
 
 
@@ -118,14 +106,14 @@ class Clip(Strict):
 class Voice(Strict):
     name: NonEmpty
     reference: Clip | None = None  # None: no voice, the companion only writes
-    per_emotion: dict[TagId, Clip] = {}  # an emotion without its own clip uses the reference
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed(cls, data):  # a clip per emotion: in files of older versions, no longer used
+        return {k: v for k, v in data.items() if k != "per_emotion"} if isinstance(data, dict) else data
 
     def assets(self):
-        clips = {"reference": self.reference, **{f"per_emotion.{k}": c for k, c in self.per_emotion.items()}}
-        return {f"{k}.audio": c.audio for k, c in clips.items() if c}
-
-    def clip(self, emotion: str) -> Clip | None:
-        return self.per_emotion.get(emotion) or self.reference
+        return {"reference.audio": self.reference.audio} if self.reference else {}
 
 
 @dataclass(frozen=True)
