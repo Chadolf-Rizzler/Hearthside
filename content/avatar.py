@@ -164,7 +164,7 @@ def user_item(content: Content, avatar_id: str) -> Path | None:
 
 def remove_avatar(content: Content, avatar_id: str) -> bool:
     item = user_item(content, avatar_id)
-    if not item:
+    if not item or avatar_id == "default":  # the built-in one stays: the scene falls back to it
         return False
     item.unlink()
     shutil.rmtree(item.with_suffix(""), ignore_errors=True)

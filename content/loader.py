@@ -197,6 +197,10 @@ def fill_emotions(emotions: dict[str, EmotionSet], builtins: dict[str, EmotionSe
         emotions[set_id] = user.model_copy(update={"emotions": filled})
 
 
+# The built-in avatar and voice before they had files: a copy nobody edited gets the current ones.
+OLD_DEFAULTS = {"avatars": {"name": "No avatar", "type": "live2d"}, "voices": {"name": "No voice"}}
+
+
 class Content:
     def __init__(self, content_dir: Path, defaults_dir: Path = DEFAULTS_DIR):
         self.content_dir, self.defaults_dir = Path(content_dir), Path(defaults_dir)
@@ -213,12 +217,26 @@ class Content:
     def _seed(self) -> None:
         """A missing category folder is (re)created from the defaults: deleting it resets it."""
         for c in USER_CATEGORIES:
-            target = self.content_dir / c
-            if not target.exists():
-                try:
-                    shutil.copytree(self.defaults_dir / c, target)
-                except OSError as e:
-                    log.warning("cannot create %s: %s", target, e.strerror)
+            source, target = self.defaults_dir / c, self.content_dir / c
+            try:
+                if not target.exists():
+                    shutil.copytree(source, target)
+                elif c in OLD_DEFAULTS and self._untouched(target / "default.json", OLD_DEFAULTS[c]):
+                    for new in source.iterdir():
+                        if new.is_dir():
+                            shutil.copytree(new, target / new.name, dirs_exist_ok=True)
+                        elif not (target / new.name).exists():
+                            shutil.copyfile(new, target / new.name)
+                    shutil.copyfile(source / "default.json", target / "default.json")  # last: cut short, it is done again
+            except OSError as e:
+                log.warning("cannot create %s: %s", target, e.strerror)
+
+    @staticmethod
+    def _untouched(path: Path, old: dict) -> bool:
+        try:
+            return json.loads(path.read_bytes()) == old
+        except (OSError, ValueError):  # removed or broken: the person's to repair
+            return False
 
     def _snapshot(self) -> tuple:
         stamp = []

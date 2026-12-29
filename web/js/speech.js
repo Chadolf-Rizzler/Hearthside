@@ -1,7 +1,7 @@
 // --- voice ----------------------------------------------------------------
 // The page owns the audio. Voice on/off, volume and devices are per browser (device ids are), so
 // they live in localStorage. Speech never gates the text: a failed sentence is just not heard.
-const prefs = Object.assign({ speak: true, volume: 80, mic: "", speaker: "" },
+const prefs = Object.assign({ speak: true, volume: 80, mic: "", speaker: "", camera: "" },
   JSON.parse(localStorage.getItem("hearthside.voice") || "{}"));
 const savePrefs = () => localStorage.setItem("hearthside.voice", JSON.stringify(prefs));
 // changed on the settings page while this one is open

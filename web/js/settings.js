@@ -13,10 +13,10 @@ function fillSelect(select, options, current) {
 function roleFieldset(role) {
   const node = $("role-template").content.cloneNode(true);
   node.querySelector("[data-role-legend]").textContent = t(`settings.role.${role}`);
-  if (role === "muse") {
+  if (role === "muse" || role === "vision") {
     const note = node.querySelector("[data-role-note]");
     note.hidden = false;
-    note.textContent = t("settings.role_muse");
+    note.textContent = t(`settings.role_${role}`);
   }
   for (const el of node.querySelectorAll("[data-field]")) {
     el.id = `${role}-${el.dataset.field}`;
@@ -27,6 +27,7 @@ function roleFieldset(role) {
   node.querySelector("[data-detect]").dataset.detect = role;
   node.querySelector("[data-same]").hidden = role === "fast";
   node.querySelector("[data-local]").hidden = role !== "embeddings";
+  node.querySelector("[data-vision]").hidden = role !== "vision";
   node.querySelector("[data-prices]").hidden = role === "embeddings"; // its tokens are not counted
   applyText(node);
   return node;
@@ -47,6 +48,7 @@ async function setupSettings() {
     document.querySelector(`[data-detect="${role}"]`).hidden = local(role);
   };
   $("roles").replaceChildren(...roles.map(roleFieldset));
+  fillCameras();
   const personality = form.elements.personality;
 
   let language, settings;
@@ -106,6 +108,7 @@ async function setupSettings() {
       $(`${role}-remove_key`).closest("[data-key-remove]").hidden = !r.has_key;
       field(role, "same_as_fast").checked = r.same_as_fast;
       if (role === "embeddings") field(role, "local").checked = r.local;
+      if (role === "vision") field(role, "interval").value = r.interval ?? "";
       showServer(role);
     }
     markClean(form);
@@ -146,6 +149,18 @@ async function setupSettings() {
     status.textContent = `${data.models.length} ${t("settings.models_found")}`;
   });
 
+  document.querySelector("#roles [data-vision]:not([hidden]) [data-vision-test]")?.addEventListener("click", async (e) => {
+    const out = e.target.parentElement.querySelector("[data-vision-status]");
+    const server = shared("vision") ? "fast" : "vision";
+    const body = { role: server, url: field(server, "url").value, model: field("vision", "model").value };
+    if (field(server, "key").value) body.key = field(server, "key").value;
+    e.target.disabled = true;
+    out.textContent = t("camera.testing");
+    const { ok, data } = await sendJSON("POST", "/api/vision/test", body).catch(() => ({ data: { code: "network" } }));
+    e.target.disabled = false;
+    out.textContent = ok ? t("camera.test_ok").replace("{seconds}", data.seconds) : data.code ? cameraError(data) : invalid(data);
+  });
+
   const save = async (patch) => {
     let res = await sendJSON("PUT", "/api/settings", patch);
     if (res.status === 409 && confirm(t("settings.busy"))) res = await sendJSON("PUT", "/api/settings?force=1", patch);
@@ -179,6 +194,7 @@ async function setupSettings() {
       const r = { url: field(role, "url").value, model: field(role, "model").value, same_as_fast: shared(role), retries: field(role, "retries").valueAsNumber }; // timeout: kept as saved
       for (const p of ["price_in", "price_out"]) r[p] = field(role, p).value === "" ? null : field(role, p).valueAsNumber;
       if (role === "embeddings") r.local = local(role);
+      if (role === "vision") r.interval = Number(field(role, "interval").value) || null;
       if (field(role, "remove_key").checked) r.key = "";
       else if (field(role, "key").value) r.key = field(role, "key").value; // left empty: the saved key is kept
       patch.roles[role] = r;
@@ -203,6 +219,9 @@ async function setupSettings() {
       const dirty = [...document.querySelectorAll("form[data-dirty]")].filter((f) => f !== form);
       await Promise.all(dirty.map((f) => f.hsSave()));
       await save(patchOf());
+      // The settings' own "Saved." must not cover a form that was refused.
+      const refused = dirty.filter((f) => f.isConnected && "dirty" in f.dataset);
+      if (refused.length) status.textContent = `${t("settings.invalid")} ${refused.map((f) => f.querySelector(".errors")?.textContent ?? "").join(" ; ")}`;
     };
     saveAll.addEventListener("click", saveEverything);
     // A link out of the page with unsaved changes asks first, in the page's own dialog.
@@ -376,7 +395,9 @@ async function setupPersona() {
     const res = await sendJSON("DELETE", `/api/personalities/${form.dataset.id}`);
     if (!res.ok) { showFieldErrors(errors, res); return; }
     list = res.data;
+    const settings = $("settings-form"), dirty = "dirty" in settings.dataset;
     pick("default");
+    if (!dirty) markClean(settings); // it was the one in use: the server went back to the default
   });
 }
 
@@ -416,7 +437,7 @@ const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolea
 const FIELD_LABELS = {
   name: "documents.name", folders: "documents.folders", exclude: "documents.exclude", command: "tools.command", env: "tools.env", url: "hermes.url",
   key: "settings.key", token: "telegram.token", "home.token": "home.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
-  user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", retries: "settings.retries", price_in: "settings.price_in", price_out: "settings.price_out", stt_model: "settings.stt_model",
+  user_name: "settings.user_name", text: "persona.text", id: "emotions.id", description: "emotions.description", expression: "emotions.expression", remote: "settings.remote", model: "settings.model", retries: "settings.retries", price_in: "settings.price_in", price_out: "settings.price_out", stt_model: "settings.stt_model", prompt_tokens: "settings.prompt_tokens",
 };
 function errorLine(e) {
   const name = (e.field ?? "").split(".").filter((p) => p !== "body" && !/^\d+$/.test(p)).at(-1) ?? "";

@@ -84,6 +84,20 @@ class Port(Base):
         self.assertIn(f"Hearthside: http://127.0.0.1:{self.free}", out.getvalue())
         self.assertNotIn(access_code(self.data), out.getvalue())  # not a terminal: the output may be a log
 
+    def test_page_opens_before_the_optional_services(self):
+        def service(name, **more):
+            return {"name": name, "command": [sys.executable], **more}
+        (self.data / "launcher.json").write_text(json.dumps({"services": [
+            service("tts", optional=True), service("needed", optional=True), service("model", needs=["needed"])]}))
+        events = []
+        with (self.range(self.free, self.free), mock.patch.multiple(launch, DATA_DIR=self.data, CONTENT_DIR=self.content),
+              mock.patch.object(launch.Launcher, "start", lambda _, s: events.append(s.name) or True),
+              mock.patch.object(launch.Launcher, "watch"), mock.patch.object(launch.signal, "signal"),
+              mock.patch.object(launch.webbrowser, "open", lambda url: events.append("page")),
+              contextlib.redirect_stdout(io.StringIO())):
+            self.assertEqual(launch.main(["start"]), 0)
+        self.assertEqual(events, ["needed", "model", "hearthside", "page", "tts"])
+
     def test_none_free_and_already_running(self):
         with self.range(self.taken, self.taken):
             self.assertEqual(ports.find_port(self.taken), 0)

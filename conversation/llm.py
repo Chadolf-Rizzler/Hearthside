@@ -150,12 +150,13 @@ def _tokens(chunk: dict) -> dict:
     return tokens if all(type(n) is int and n >= 0 for n in tokens.values()) else {}
 
 
-async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict], usage: dict | None = None) -> AsyncIterator[str]:
+async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict], usage: dict | None = None,
+                      max_tokens: int | None = None) -> AsyncIterator[str]:
     """Yields text deltas of one streamed chat completion. Tried again only before its first delta:
     after that the person has seen part of the reply. `usage` receives the tokens, if the server gives them."""
     start, used = asyncio.get_running_loop().time(), {} if usage is None else usage
     try:
-        async for text in _stream(http, role, messages, used):
+        async for text in _stream(http, role, messages, used, max_tokens):
             yield text
     finally:
         listener = _listeners[http]() if usage is None and used and http in _listeners else None
@@ -163,10 +164,13 @@ async def stream_chat(http: httpx.AsyncClient, role: Role, messages: list[dict],
             listener(role, asyncio.get_running_loop().time() - start, used)
 
 
-async def _stream(http: httpx.AsyncClient, role: Role, messages: list[dict], used: dict) -> AsyncIterator[str]:
+async def _stream(http: httpx.AsyncClient, role: Role, messages: list[dict], used: dict,
+                  max_tokens: int | None) -> AsyncIterator[str]:
     if not role.url or not role.model:
         raise LLMError("not_configured")
     body = {"model": role.model, "messages": messages, "stream": True}
+    if max_tokens:
+        body["max_tokens"] = max_tokens
     server = role.url, role.model
     if server not in _no_usage:
         body["stream_options"] = {"include_usage": True}  # the tokens come in a last chunk

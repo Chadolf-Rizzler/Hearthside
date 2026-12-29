@@ -238,7 +238,7 @@ def preflight(services: list[Service], data_dir: Path, content_dir: Path, port: 
     out.append(Check("warn", say("content_bad", errors=errors, warnings=len(content.issues) - errors)) if content.issues
                else Check("ok", say("content_ok")))
     served = {urlsplit(s.health).netloc for s in services if s.health}  # started by the launcher: not up yet
-    for name in ("fast", "considered", "muse", "memory", "embeddings"):
+    for name in ("fast", "considered", "muse", "memory", "embeddings", "vision"):
         role = getattr(settings.roles, name)
         if getattr(role, "local", False):  # fastembed: the embeddings component's line
             continue
@@ -376,10 +376,10 @@ class Launcher:
         (self.run_dir / f"{name}.pid").unlink(missing_ok=True)
 
     # --- all ---
-    def start_all(self) -> bool:
+    def start_all(self, services: list[Service]) -> bool:
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self._record("launcher", os.getpid(), cmdline(os.getpid()) or [])
-        for s in self.services:
+        for s in services:
             if self.stopping:
                 return False
             if not self.start(s):
@@ -520,7 +520,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     running = bool(launcher_running(data_dir))
     port = saved_port if running else find_port(saved_port)
-    services = [*mine, app_service(port)]
+    # The optional ones last: the page does not wait for a speech server that takes minutes to load.
+    services = [*(s for s in mine if not s.optional), app_service(port), *(s for s in mine if s.optional)]
     if not report(preflight(services, data_dir, content_dir, port, running, say, saved_port), say=say):
         return 1
     if a.action == "check":
@@ -536,13 +537,17 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGINT, on_signal)
     if hasattr(signal, "SIGBREAK"):  # Windows: Ctrl-Break
         signal.signal(signal.SIGBREAK, on_signal)
-    if not launcher.start_all():
+    services = order(services)
+    page = next(i for i, s in enumerate(services) if s.name == "hearthside") + 1
+    if not launcher.start_all(services[:page]):
         return 1
     moved = [say("port_taken", port=saved_port, new=port)] if port != saved_port else []
     code = access_code(data_dir)
     shown = [say("access_code", code=code)] if sys.stdout.isatty() else []  # a service's output is a log
     print(banner(f"Hearthside: http://127.0.0.1:{port}", *moved, *shown, say("ctrl_c")))
     webbrowser.open(f"http://127.0.0.1:{port}/unlock#{code}")  # no browser (a server, a service): returns False, nothing else
+    # shortcut: nothing is restarted until these are up; start them from watch() if that matters
+    launcher.start_all(services[page:])
     launcher.watch()
     launcher.stop_all()
     return 0

@@ -1,1 +1,5 @@
-{"name": "No avatar", "type": "live2d"}
+{
+  "name": "Vita",
+  "type": "vrm",
+  "model": "vita.vrm"
+}

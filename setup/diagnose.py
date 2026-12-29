@@ -62,7 +62,7 @@ class LogFilter:
 
     def __init__(self, project: Path, speech_dir: str = ""):
         self.roots = [(project, CODE)] + ([(Path(speech_dir), ())] if speech_dir else [])
-        self.words = {"fast", "considered", "muse", "memory", "embeddings", "reminder", "tool"}  # values shown as they are
+        self.words = {"fast", "considered", "muse", "memory", "embeddings", "vision", "reminder", "tool"}  # values shown as they are
         self.errors = {n for n, v in vars(builtins).items() if isinstance(v, type) and issubclass(v, BaseException)}
         self.modules = {*sys.stdlib_module_names, *importlib.metadata.packages_distributions(), *CODE,
                         "hearthside", "tools", "fish_speech", "torch", "torchaudio", "transformers"}
@@ -191,6 +191,7 @@ def settings_report(s: Settings) -> dict:
     return {
         "roles": {name: role(getattr(s.roles, name)) for name in type(s.roles).model_fields},
         "embeddings_local": s.roles.embeddings.local,
+        "vision_interval": s.roles.vision.interval,
         "tts": {"server": address(s.tts.url), "has_key": bool(s.tts.key), "engine": s.tts_engine},
         "speech_language": s.speech_language if re.fullmatch("[a-z]{2}", s.speech_language) else HIDDEN,
         "stt_model": whisper or (s.stt_model if f"whisper-{s.stt_model}" in WHISPERS else "custom"),

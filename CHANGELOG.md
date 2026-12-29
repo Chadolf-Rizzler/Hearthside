@@ -10,14 +10,16 @@ Meant to be 0.2.0, the first public version.
 
 - Conversation in two stages with any OpenAI-compatible model server; a new message or your voice interrupts the reply.
 - Voice: speech recognition with faster-whisper, synthesis with fish-speech 1.5 or GPT-SoVITS v2, voices made on the page from a short recording.
+- Webcam: a vision model you choose describes what the camera shows, and the companion can speak of it. Off by default; pictures and descriptions are never saved.
 - Live2D and VRM avatars, with a pose per emotion and lip movement for VRM.
+- A default avatar and a default voice, both CC0. An installation whose default ones were never edited gets them at the next start; "No avatar" can still be chosen.
 - Long-term memory with quotes, and a page to search, correct and forget; private thoughts; follow-up on dated events.
 - Reminders and scheduled tasks; search in your own documents.
 - MCP tools, asked before each call unless you set them to automatic; tools the companion writes and you approve; Hermes agent.
 - Home Assistant: reads and controls the devices you tick; each action asks first, unless you set a lamp or a plug to automatic.
 - Telegram, installable page, push notifications, phone access through a private-network proxy.
 - Export and restore of everything, packs, eight languages.
-- Installer, launcher and `update` for Linux, macOS and Windows.
+- Installer, launcher and `update` for Linux, macOS and Windows. The page opens without waiting for the speech server.
 - `diagnose`: a zip for bug reports, without conversations, keys or names.
 - Tokens sent and written, listed with the response times when the server reports them, and their cost if you enter your prices.
 - List of third-party licenses (`THIRD_PARTY.md`, `web/vendor/LICENSES.txt`).
@@ -29,6 +31,8 @@ Meant to be 0.2.0, the first public version.
 
 ### Fixed
 
+- Settings: "Saved." no longer hides a persona, emotion or connection that was refused; removing the persona or avatar in use goes back to the default one.
+- Console template: the speech bubble is readable over the avatar.
 - README: disk space needed, what the sandbox of made tools does and does not protect.
 
 ### Known limits

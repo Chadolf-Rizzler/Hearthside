@@ -209,7 +209,7 @@ class Voices(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(self.settings.read_text())["voice"], "default")
         self.assertEqual(self.files(), self.before)
         self.assertFalse((self.voices / "lea").exists())
-        self.assertFalse((await self.http.get("/api/voice")).json()["voice"])
+        self.assertTrue((await self.http.get("/api/voice")).json()["voice"])  # the default one speaks
         self.assertEqual((await self.http.delete("/api/voices/default")).status_code, 404)
 
 

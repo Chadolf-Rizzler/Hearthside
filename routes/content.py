@@ -146,6 +146,8 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
     async def avatar_remove(avatar_id: str):
         try:
             removed = remove_avatar(content, avatar_id)
+            if removed and settings.value.avatar == avatar_id:
+                settings.update({"avatar": "default"})
         except OSError:
             return JSONResponse({"error": "cannot remove the avatar's files"}, status_code=500)
         scene_changed()
@@ -200,12 +202,14 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
         return persona_list()
 
     @api.delete("/api/personalities/{pid}")
-    def persona_remove(pid: str):
+    async def persona_remove(pid: str):
         # The built-in one stays: every other persona falls back to it.
         if pid == "default" or not PERSONA_ID.match(pid) or not (personas / f"{pid}.md").is_file():
             return JSONResponse({"error": "cannot remove this persona"}, status_code=400)
         try:
             (personas / f"{pid}.md").unlink()
+            if settings.value.personality == pid:
+                settings.update({"personality": "default"})
         except OSError:
             return JSONResponse({"error": "cannot remove the persona"}, status_code=500)
         content.reload()

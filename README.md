@@ -9,7 +9,7 @@
      answers aloud (8-15 s), "remind me tomorrow at 9" and the reminder appears (15-23 s), the Memory page (23-30 s). -->
 *30-second video to come.*
 
-- **Bring your own model server, avatar and voice.** None is included. Without an avatar and a voice clip, it is a text chat.
+- **Bring your own model server.** None is included. A default avatar (Vita) and a default voice (Caro) are, both [CC0](THIRD_PARTY.md); replace them with your own.
 - Linux, macOS, Windows. Interface in eight languages. MIT license, with [exceptions for some included and downloaded parts](THIRD_PARTY.md).
 
 ## Quick start
@@ -98,10 +98,11 @@ You can run it again safely: it only does what is missing. Model files are pinne
 ## Features
 
 - [Two-stage conversation](#llm-roles): a fast reply, then an optional considered follow-up. A new message preempts the reply in progress; you can interrupt.
-- [Separate model roles](#llm-roles): fast, considered, muse, memory, embeddings, each with its own server, key and model.
+- [Separate model roles](#llm-roles): fast, considered, muse, memory, embeddings, vision, each with its own server, key and model.
 - [Long-term memory](#llm-roles): SQLite with FTS5. Each memory cites exact quotes of the conversation. The [Memory page](#memory-and-your-data) searches, corrects and forgets them, and everything can be exported and restored.
 - [Private thoughts ("muse")](#llm-roles): a background thinker that keeps a journal and may speak first after a silence.
 - [Voice](#voice): speech recognition with faster-whisper, speech detection in the browser (Silero VAD), synthesis with fish-speech or GPT-SoVITS from a reference recording.
+- [Webcam](#camera): what the camera shows, described by a vision model and joined to your messages. Off unless you set it up.
 - [Eight languages](#languages): English, French, Spanish, Brazilian Portuguese, Russian, Japanese, Korean, Simplified Chinese.
 - [Reference documents](#documents): your folders, indexed in place.
 - [MCP tools](#mcp-tools), including [tools the companion writes](#tools-the-companion-writes) and you approve.
@@ -128,10 +129,11 @@ The same section limits how much text is sent to the model at once (`prompt_toke
 | muse | private thoughts after a silence (frequency in Settings › General: normal, rare, off) | no muse |
 | memory | writes memories in the background | no new memories |
 | embeddings | recall by meaning. "Local" runs fastembed on this machine (0.22 GB model, downloaded on first use) | keyword search only |
+| vision | describes what the [camera](#camera) shows | no camera button |
 
 ### Tokens and cost
 
-Settings › Models › Response times and tokens lists the latest 200 calls: model, times, and the tokens sent and written when the server reports them (“–” when it does not). Background calls (memory, private thoughts, tools, tasks) are listed too. Embeddings are not counted, nor is a reply you interrupt: the server gives its count at the end.
+Settings › Models › Response times and tokens lists the latest 200 calls: model, times, and the tokens sent and written when the server reports them (“–” when it does not). Background calls (memory, private thoughts, tools, tasks) are listed too; the camera's descriptions make one line each time you turn the camera off. Embeddings are not counted, nor is a reply you interrupt: the server gives its count at the end.
 
 The cost appears only if you enter both prices of a role (per million tokens, in your own currency), for the calls made from then on. It is an estimate: your provider's bill may count cached tokens differently. The list is kept in `data/timings.json`, without any text.
 
@@ -139,9 +141,9 @@ A server that refuses the request for token counts (`stream_options`) is asked a
 
 ### Voice
 
-Settings › Voice. The speech server's address is set by the installer (`http://127.0.0.1:8080` for fish-speech, `:9880` for GPT-SoVITS). The launcher starts it from `data/launcher.json`.
+Settings › Voice. The speech server's address is set by the installer (`http://127.0.0.1:8080` for fish-speech, `:9880` for GPT-SoVITS). The launcher starts it from `data/launcher.json`. A service marked `optional` there, as the speech server is, starts after the page has opened: the voice may come a few minutes later, when the terminal shows `tts: ready`.
 
-A voice is a reference WAV clip and its exact transcript, optionally one clip per emotion. The server imitates it. The default voice has no clip: until you add one, the companion only writes.
+A voice is a reference WAV clip and its exact transcript, optionally one clip per emotion. The server imitates it. The default voice, Caro, was recorded in English: in another language it may keep an accent.
 
 **Create a voice** (in Settings › Voice, and on the welcome page's voice step): name it, record about 10 seconds or import a WAV, correct the transcript, confirm that the person recorded agrees, listen to a trial, then save. The voice is used at once. Without the `voice` component, the text is typed by hand. The microphone needs `localhost` or HTTPS; importing works everywhere.
 
@@ -158,6 +160,28 @@ On an NVIDIA card (Settings › Voice), it needs CUDA 12's cuBLAS and cuDNN 9. O
 Your turn ends after 800 ms of silence. When the recognizer is fast enough (usually on a graphics card), the transcription starts after 300 ms already; it is dropped if you go on speaking. On a slower one, usually the processor, it waits for the 800 ms: a dropped transcription would hold up the next one. The first piece of a reply may be said from its first comma, so that the voice starts sooner.
 
 Settings › Models › Response times and tokens shows, for each turn you spoke, the seconds from your last sound to the end of speech being noticed, the transcription, the model's first word and the first sound. See [Tokens and cost](#tokens-and-cost).
+
+### Camera
+
+With the camera on, the companion knows what it shows and can speak of it. It looks, it does not watch over you: a picture never makes it speak first. There is no face recognition, recording or screen sharing.
+
+1. Get a model that reads pictures. A small one for Ollama (0.30 or later), Qwen3-VL 2B, 1.9 GB, Apache 2.0:
+
+   ```sh
+   ollama pull qwen3-vl:2b-instruct
+   ```
+
+   Take the `-instruct` version: plain `qwen3-vl:2b` reasons first, which uses up the 100 tokens a description may take.
+2. In Settings › Models, under **Vision**, enter the server's address (`http://127.0.0.1:11434/v1` for Ollama) and the model, then **Test**: it sends a small fixed picture and says whether the model can read it. Save.
+3. On the main page, press the camera button next to the microphone.
+
+The page looks at the picture twice a second and sends one, 320 pixels wide, only when the scene has changed, at most every second (every 5 seconds if the server is not this computer; Settings › Models: 1, 3, 5 or 10). The model describes it in two sentences, in the background. The latest description goes with your next message from the page, never with one from Telegram. The reply does not wait for it, and no description starts during a reply. If the server fails, Hearthside waits longer and longer before asking again.
+
+The preview is a mirror; the picture sent is not. Drag it, move it with its button and the arrow keys, or hide it: the red dot stays as long as the camera is on. The camera is off each time the page opens. It turns off when the page is hidden or closed, or when another tab or device takes over, and never comes back on by itself. Choose the camera in Settings › Models; on a phone, a button switches between front and back.
+
+On a phone the camera needs HTTPS, like the microphone: see [Phone access](#phone-access-with-tailscale-serve).
+
+A small model makes mistakes, and what it describes is not proof of anything.
 
 ### Languages
 
@@ -297,9 +321,12 @@ A restore checks the whole file first, saves the current state in `backups/` (sh
 
 The sentences said aloud are kept out of the logs: the launcher starts the speech server without its standard output, and with fish-speech's messages limited to warnings. A `data/logs/tts.log` written by a version from before 0.2.0 may still hold some: delete it, with Hearthside stopped.
 
+The camera's pictures and their descriptions are only kept in memory: never on the disk, in the logs or in an export. Turning the camera off erases them at once, and 5 seconds without a sign from the page do too. What the companion says of them in a reply is part of the conversation, saved like the rest.
+
 **Leaves this machine:**
 
 - Your messages, memories and document excerpts, to the model servers you set. If they are remote, that is where they go.
+- With the camera on, small pictures and the last sentence the companion said, to the vision server. Their description then goes to the conversation models with your message. The page says where before the first use, and asks again when the vision server's address changes. An Ollama model whose name ends in `cloud` counts as remote: Ollama sends it to its own servers.
 - The sentences to say and the reference clip, to the speech server, if you set one on another machine.
 - Telegram messages, through Telegram's servers, if you turn it on.
 - Push notifications, through the browser maker's push service (Google, Mozilla, Apple), encrypted end to end. With "Hide the text in notifications", the reminder's text is not sent.
@@ -357,6 +384,12 @@ Run `./hearthside.sh check` (`hearthside.bat check`) first. It lists each proble
 | macOS: `portaudio is missing` | `brew install portaudio`, then run the installer again. |
 | `Speech server: not available for this kind of computer` | Intel Mac or Windows on ARM: no speech server. The rest works. |
 | No microphone button | The `voice` component is missing: `./setup/install.sh --only voice`. |
+| No camera button | No vision model is set: Settings › Models, **Vision**. Reload the page after saving. |
+| "This browser gives no camera to this address" | Open Hearthside at `127.0.0.1` or `localhost`, or over HTTPS from the phone. |
+| "The camera is not available or was refused" | Allow it in the browser's settings for this address, close the other program that uses it, or choose another camera in Settings › Models. |
+| "This model does not read pictures" | Choose a vision model, such as `qwen3-vl:2b-instruct`. |
+| "The model wrote no description" | It reasons before it answers. Choose an `instruct` version. |
+| Ollama: "requires a newer version of Ollama" | `qwen3-vl:2b-instruct` needs Ollama 0.30 or later. |
 | The companion writes but does not speak | The voice has no reference clip. Add one in Settings › Voice. |
 | Notifications cannot be turned on from the phone | Push needs HTTPS: see [Phone access](#phone-access-with-tailscale-serve). |
 | The page asks for an access code | It is shown in the terminal where Hearthside was started, and in `data/access.key`. |
@@ -381,7 +414,7 @@ It holds the versions, the system, the result of `check`, the settings (on, off,
 uv run --no-sync python -m unittest discover tests
 ```
 
-The tests use `unittest` from the standard library. pytest is not a dependency. A test whose optional package is missing is skipped; so are the tests of the page's voice and of the avatar's movement (`tests/voice.mjs`, `tests/avatar.mjs`) without Node.js. The scanned-page tests need Pillow, in the `test` dependency group: `uv sync --inexact --group test` (`--inexact` keeps the components you installed).
+The tests use `unittest` from the standard library. pytest is not a dependency. A test whose optional package is missing is skipped; so are the tests of the page's voice, of its camera and of the avatar's movement (`tests/voice.mjs`, `tests/camera.mjs`, `tests/avatar.mjs`) without Node.js. The scanned-page tests need Pillow, in the `test` dependency group: `uv sync --inexact --group test` (`--inexact` keeps the components you installed).
 
 ## Contributing
 

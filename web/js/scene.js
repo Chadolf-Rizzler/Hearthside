@@ -333,6 +333,7 @@ window.Scene = (() => {
     let s;
     try { s = await (await fetch("/api/settings")).json(); } catch { return; }
     select.replaceChildren(...Object.entries(s.avatars).map(([id, name]) => new Option(`${name} (${id})`, id, false, id === state.avatar.id)));
+    $("avatar-remove").hidden = state.avatar.id === "default"; // built in: the scene falls back to it
     renderMapping(state.avatar);
   }
 

@@ -23,7 +23,9 @@ REMOTE = "phone.example.ts.net"
 
 class Rules(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
 
     def app(self) -> TestClient:
         (self.tmp / "data").mkdir(exist_ok=True)
@@ -109,6 +111,32 @@ class Rules(unittest.TestCase):
         dup = client.put("/api/emotions", json={"emotions": [rows[0], rows[0]]})
         self.assertEqual(dup.status_code, 422)
         self.assertEqual(client.delete("/api/personalities/ana-bell").status_code, 200)
+        self.assertEqual(client.get("/api/settings").json()["personality"], "default")  # it was the one in use
+
+    def test_default_avatar_ships_and_stays(self):
+        client = self.app()
+        shown = client.get("/api/avatar").json()
+        self.assertEqual((shown["id"], shown["type"], shown["issues"]), ("default", "vrm", []))
+        self.assertEqual(client.get(shown["model"]).content[:4], b"glTF")
+        self.assertFalse(client.delete("/api/avatars/default").json()["removed"])
+        client.put("/api/settings", json={"avatar": "none"})
+        self.assertEqual(client.get("/api/avatar").json()["model"], "")  # the scene can still be left empty
+        client.delete("/api/avatars/none")
+        self.assertEqual(client.get("/api/settings").json()["avatar"], "default")
+
+    def test_untouched_old_defaults_get_the_current_ones(self):
+        user = self.tmp / "content"
+        for kind, old in (("avatars", {"name": "No avatar", "type": "live2d"}), ("voices", {"name": "No voice"})):
+            (user / kind).mkdir(parents=True)
+            (user / kind / "default.json").write_text(json.dumps(old))
+        (user / "avatars" / "none.json").write_text('{"name": "Mine", "type": "live2d"}')
+        content = Content(user)
+        self.assertEqual(content.issues, [])
+        self.assertTrue(content.asset("avatars", "default", content.get("avatars").model))
+        self.assertEqual(content.get("avatars", "none").name, "Mine")  # the person's own file is kept
+        edited = {"name": "My own", "type": "live2d"}
+        (user / "avatars" / "default.json").write_text(json.dumps(edited))
+        self.assertEqual(Content(user).get("avatars").name, "My own")
 
     def test_gpt_sovits_request(self):
         import asyncio, httpx, wave

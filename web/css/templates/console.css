@@ -26,6 +26,7 @@
 
 /* the main page: one-pixel accent frames, the conversation as a log */
 .hs-scene, .hs-talk, .hs-float-bubble, #subtitle, .hs-voice, .hs-menu, .hs-import { border: 1px solid var(--hs-accent); }
+.hs-float-bubble { background: color-mix(in srgb, var(--c-void) 72%, transparent); }  /* readable over the avatar, without hiding its face */
 .chat-line, .chat-line.you, .chat-line.companion { max-width: 100%; align-self: stretch; padding: 0; background: none; color: var(--hs-accent); }
 .chat-line .u-sr { position: static; width: auto; height: auto; overflow: visible; clip: auto; margin-right: .6em; font-weight: 700; }
 .chat-line::before { content: "> "; opacity: .6; }

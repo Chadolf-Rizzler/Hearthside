@@ -221,15 +221,16 @@ function stopListening() {
   voiceStatus("voice.off");
 }
 
+const deviceOptions = (devices, kind, current) => [new Option(t("voice.default_device"), ""),
+  ...devices.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default")
+    .map((d, i) => new Option(d.label || `${t("voice.device")} ${i + 1}`, d.deviceId, false, d.deviceId === current))];
+
 async function fillDevices() {
   const mic = $("voice-mic"), out = $("voice-speaker");
   if (!mic || !navigator.mediaDevices?.enumerateDevices) return;
   const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-  const fill = (select, kind, current) => select.replaceChildren(new Option(t("voice.default_device"), ""),
-    ...devices.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default")
-      .map((d, i) => new Option(d.label || `${t("voice.device")} ${i + 1}`, d.deviceId, false, d.deviceId === current)));
-  fill(mic, "audioinput", prefs.mic);
-  fill(out, "audiooutput", prefs.speaker);
+  mic.replaceChildren(...deviceOptions(devices, "audioinput", prefs.mic));
+  out.replaceChildren(...deviceOptions(devices, "audiooutput", prefs.speaker));
   out.closest("label, p").hidden = !("setSinkId" in HTMLMediaElement.prototype);
 }
 

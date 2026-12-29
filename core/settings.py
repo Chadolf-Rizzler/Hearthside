@@ -23,19 +23,25 @@ class EmbeddingsRole(Role):
     local: bool = False  # fastembed on this machine (knowledge/embeddings.py): no server, url and key unused
 
 
+class VisionRole(Role):
+    # Seconds between two pictures sent, at least. None: 1 if the server is this computer, else 5 (channels/vision.py).
+    interval: Literal[1, 3, 5, 10] | None = None
+
+
 class Roles(Strict):
     fast: Role = Field(default_factory=Role)
     considered: Role = Field(default_factory=Role)
     muse: Role = Field(default_factory=Role)
     memory: Role = Field(default_factory=Role)
     embeddings: EmbeddingsRole = Field(default_factory=EmbeddingsRole)  # recall by meaning; optional
+    vision: VisionRole = Field(default_factory=VisionRole)  # describes the camera's pictures; optional
 
     @model_validator(mode="after")
     def _share_fast(self):
         for name in Roles.model_fields:
             getattr(self, name)._name = name
         # Copied at every load and save: a new fast address or key reaches them, and readers need nothing.
-        for role in (self.considered, self.muse, self.memory, self.embeddings):
+        for role in (self.considered, self.muse, self.memory, self.embeddings, self.vision):
             if role.same_as_fast:
                 role.url, role.key = self.fast.url, self.fast.key
         return self

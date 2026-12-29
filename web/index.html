@@ -22,6 +22,7 @@
 <script src="/static/js/chat.js" defer></script>
 <script src="/static/js/speech.js" defer></script>
 <script src="/static/js/listen.js" defer></script>
+<script src="/static/js/camera.js" defer></script>
 <script src="/static/js/reminders.js" defer></script>
 <script src="/static/js/settings.js" defer></script>
 <script src="/static/js/connections.js" defer></script>
@@ -35,6 +36,10 @@
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4l2 2"/><path d="M20 4v5h-5"/><path d="M20 13a8 8 0 0 1-14 4l-2-2"/><path d="M4 20v-5h5"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
@@ -68,6 +73,22 @@
     <p id="scene-drop" data-i18n="scene.drop_here">Drop it here</p>
     <p class="hs-float-bubble" id="bubble" hidden></p>
     <p class="hs-voice" id="voice-status" role="status" aria-live="polite"></p>
+
+    <!-- the camera (camera.js): its state stays in sight as long as it is on, the preview can be hidden -->
+    <div class="hs-cam hs-glass" id="camera-box" role="group" data-i18n-aria-label="camera.title" aria-label="Camera" hidden>
+      <p class="hs-cam-state"><span id="camera-state" role="status"></span> <span id="camera-text"></span></p>
+      <div id="camera-on" hidden>
+        <video id="camera-preview" muted autoplay playsinline aria-hidden="true"></video>
+        <div class="hs-row">
+          <button type="button" class="hs-icon" id="camera-show" aria-expanded="true" aria-controls="camera-preview" data-i18n-aria-label="camera.preview" aria-label="Preview">
+            <svg class="hs-i" aria-hidden="true"><use href="#i-eye"/></svg></button>
+          <button type="button" class="hs-icon" id="camera-move" data-i18n-aria-label="camera.move" aria-label="Move the preview (arrow keys)">
+            <svg class="hs-i" aria-hidden="true"><use href="#i-move"/></svg></button>
+          <button type="button" class="hs-icon" id="camera-flip" data-i18n-aria-label="camera.flip" aria-label="Front or back camera" hidden>
+            <svg class="hs-i" aria-hidden="true"><use href="#i-flip"/></svg></button>
+        </div>
+      </div>
+    </div>
 
     <!-- full screen only: opens the conversation as a small panel over the scene -->
     <button type="button" class="hs-icon hs-glass" id="scene-log" aria-expanded="false" aria-controls="talk" data-i18n-aria-label="scene.log" aria-label="Conversation">
@@ -111,6 +132,8 @@
     <form class="hs-compose" id="chat-form">
       <button type="button" class="hs-round hs-mic" id="voice-listen" aria-pressed="false" data-i18n-aria-label="voice.listen" aria-label="Listen">
         <svg class="hs-i" aria-hidden="true"><use href="#i-mic"/></svg></button>
+      <button type="button" class="hs-round hs-mic" id="camera-toggle" aria-pressed="false" data-i18n-aria-label="camera.title" aria-label="Camera" hidden>
+        <svg class="hs-i" aria-hidden="true"><use href="#i-camera"/></svg></button>
       <input type="text" id="chat-input" maxlength="20000" autocomplete="off" enterkeyhint="send"
         data-i18n-placeholder="chat.placeholder" placeholder="Write a message…" data-i18n-aria-label="chat.label" aria-label="Your message">
       <button type="submit" class="hs-round hs-send" id="chat-send" data-i18n-aria-label="chat.send" aria-label="Send">
@@ -129,6 +152,19 @@
   <div class="hs-sheet-body">
     <p class="hs-empty" id="reminders-none" data-i18n="reminders.none">No reminders.</p>
     <ul class="hs-reminders" id="reminder-list"></ul>
+  </div>
+</dialog>
+
+<!-- the first time, and again when the vision server changes: where the pictures go -->
+<dialog class="hs-ask" id="camera-consent" aria-labelledby="camera-consent-title">
+  <div class="hs-out-card">
+    <h2 id="camera-consent-title" data-i18n="camera.consent.title">Turn the camera on?</h2>
+    <p id="camera-consent-where"></p>
+    <p data-i18n="camera.consent.description">Its description then goes with your messages to your conversation models.</p>
+    <div class="hs-row">
+      <button type="button" class="hs-btn" id="camera-consent-no" data-i18n="camera.consent.cancel">Cancel</button>
+      <button type="button" class="hs-btn hs-primary" id="camera-consent-yes" data-i18n="camera.consent.on">Turn on</button>
+    </div>
   </div>
 </dialog>
 

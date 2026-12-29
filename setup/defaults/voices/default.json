@@ -1,1 +1,7 @@
-{"name": "No voice"}
+{
+  "name": "Caro",
+  "reference": {
+    "audio": "caro.wav",
+    "text": "All LibriVox recordings are in the public domain. For more information or to volunteer, please visit librivox.org."
+  }
+}

@@ -246,7 +246,7 @@ class Backup(unittest.IsolatedAsyncioTestCase):
     async def test_giant_zips_refused(self):
         saved = await self.export()
         big = self.rezip(saved, {"user-content/voices/default/a.wav": bytes(3_000_000)})
-        self.assertLess(len(big), 100_000)
+        self.assertLess(len(big), len(saved) + 100_000)
         with mock.patch.object(archive, "MAX_FILE", 2_000_000):
             await self.refused(big, "too_large", "one file")
         with mock.patch.object(archive, "MAX_TOTAL", 2_000_000):

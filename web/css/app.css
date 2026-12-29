@@ -209,6 +209,17 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-send.hs-busy .hs-when-busy { display: block; }
 #chat-input { flex: 1; min-width: 0; height: 48px; padding: 0 18px; border: 1px solid var(--hs-line-2); border-radius: 999px; background: var(--hs-field); color: var(--hs-text); font: 500 17px var(--hs-font); }
 
+/* ── the camera ── */
+.hs-cam { position: absolute; top: 60px; left: 12px; z-index: 6; width: clamp(150px, 32%, 220px); padding: 8px 12px; border-radius: 14px; font-size: 14px; }
+.hs-cam p { margin: 0; }
+.hs-cam-state { max-height: 4.2em; overflow: auto; overflow-wrap: anywhere; }
+.hs-cam:has(#camera-on:not([hidden])) .hs-cam-state::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--hs-err); }
+#camera-state { font-weight: 700; }
+#camera-preview { display: block; width: 100%; margin: 6px 0; border-radius: 10px; cursor: grab; touch-action: none; transform: scaleX(-1); }
+#camera-preview.hs-back { transform: none; }
+#camera-preview.hs-min { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; } /* not display: none, some browsers then stop its frames */
+#camera-move { cursor: grab; touch-action: none; }
+
 /* a phone: the scene on top, the thread under it, the field at the bottom */
 @media (max-width: 899px) {
   .hs-home { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--hs-scene-h, clamp(170px, 36dvh, 420px)) 16px minmax(0, 1fr); padding: 8px 8px 0; }

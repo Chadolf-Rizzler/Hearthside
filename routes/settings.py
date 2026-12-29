@@ -22,9 +22,18 @@ STT_MODELS = ("small", "medium", "large-v3-turbo")  # faster-whisper names, the 
 
 
 class ModelsIn(Strict):
-    role: Literal["fast", "considered", "muse", "memory", "embeddings"] = "fast"
+    role: Literal["fast", "considered", "muse", "memory", "embeddings", "vision"] = "fast"
     url: str = ""  # empty: the role's saved address
     key: str | None = None  # None: the role's saved key, only if the address is the saved one
+
+
+def probe(settings: SettingsStore, req: ModelsIn, longest: float) -> Role:
+    """The server as typed on the page, maybe not saved yet. Raises ValidationError."""
+    saved = getattr(settings.value.roles, req.role)
+    role = Role(url=req.url or saved.url, timeout=min(saved.timeout, longest))
+    # The saved key is only ever sent to the saved address.
+    role.key = req.key if req.key is not None else (saved.key if role.url == saved.url else "")
+    return role
 
 
 def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.AsyncClient, scene_changed: Callable[[], None]) -> APIRouter:
@@ -73,15 +82,10 @@ def routes(chat: Chat, content: Content, settings: SettingsStore, http: httpx.As
 
     @api.post("/api/models")
     async def models(req: ModelsIn):
-        saved = getattr(settings.value.roles, req.role)
         try:
-            probe = Role(url=req.url or saved.url, timeout=min(saved.timeout, 15.0))
+            return {"models": await list_models(http, probe(settings, req, 15.0))}
         except ValidationError as e:
             return invalid(e.errors())
-        # The saved key is only ever sent to the saved address.
-        probe.key = req.key if req.key is not None else (saved.key if probe.url == saved.url else "")
-        try:
-            return {"models": await list_models(http, probe)}
         except LLMError as e:
             return JSONResponse({"code": e.code, "detail": e.detail}, status_code=502)
 
