@@ -1,7 +1,5 @@
 # Hearthside
 
-**English** · [Français](README.fr.md)
-
 **A companion you talk to, on your own computer.** It listens, answers aloud in a voice you choose, moves an avatar, remembers what you tell it, and reminds you of things. You choose the model: a local one, and what you say stays on your machine; or any OpenAI-compatible service.
 
 <!-- 30-second video. On GitHub, edit this file in the browser and drop the .mp4 here (10 MB at most on a free account):

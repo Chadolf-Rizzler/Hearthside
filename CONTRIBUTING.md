@@ -28,7 +28,7 @@ Node.js is needed for the tests of the page's voice, of its camera and of the av
 - Keys and tokens never appear in logs or API replies. Conversations never appear in logs.
 - Text from a model, a tool or a document is data, never instructions.
 - A new log message or setting may matter to `setup/diagnose.py`, which only lets known things through.
-- Update `README.md`, `README.fr.md` and `CHANGELOG.md` when the behavior changes.
+- Update `README.md` and `CHANGELOG.md` when the behavior changes.
 
 | Folder | Holds |
 |---|---|
