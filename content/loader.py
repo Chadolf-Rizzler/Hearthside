@@ -198,7 +198,8 @@ def fill_emotions(user: EmotionSet, builtin: EmotionSet) -> EmotionSet:
 
 # The built-in items of older versions, as their files read: a copy nobody edited gets the current one.
 OLD_DEFAULTS = {
-    "avatars": ({"name": "No avatar", "type": "live2d"},),
+    # Vita without her gestures: the current file differs by its `idle`, so that they are copied once, and stay deleted.
+    "avatars": ({"name": "No avatar", "type": "live2d"}, {"name": "Vita", "type": "vrm", "model": "vita.vrm"}),
     "voices": ({"name": "No voice"}, {"name": "Caro", "reference": {"audio": "caro.wav", "text":
                "All LibriVox recordings are in the public domain. For more information or to volunteer, please visit librivox.org."}}),
     "personalities": ("54d82b02fb332aa62c73cfde8e23ad38f31e2ee250a29b0d70df0d7e4bb3e6df",),  # sha256 of the text

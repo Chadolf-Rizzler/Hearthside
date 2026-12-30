@@ -203,10 +203,24 @@ class Rules(unittest.TestCase):
         self.assertEqual((shown["id"], shown["type"], shown["issues"]), ("default", "vrm", []))
         self.assertEqual(client.get(shown["model"]).content[:4], b"glTF")
         self.assertFalse(client.delete("/api/avatars/default").json()["removed"])
+        gestures = {e: m["name"] for e, m in shown["mapping"]["motions"].items() if m["name"]}
+        self.assertEqual(sorted(gestures), ["curiosity", "joy", "teasing", "worry"])
+        self.assertEqual((sorted(gestures.values()), shown["idle"]), (sorted(shown["animations"]), None))  # each has its own; her rest is computed
         client.put("/api/settings", json={"avatar": "none"})
         self.assertEqual(client.get("/api/avatar").json()["model"], "")  # the scene can still be left empty
         client.delete("/api/avatars/none")
         self.assertEqual(client.get("/api/settings").json()["avatar"], "default")
+
+    def test_untouched_vita_gets_her_gestures_once(self):
+        avatars = self.tmp / "content" / "avatars"
+        (avatars / "default" / "animations").mkdir(parents=True)
+        (avatars / "default.json").write_text(json.dumps({"name": "Vita", "type": "vrm", "model": "vita.vrm"}))
+        shipped = DEFAULTS_DIR / "avatars" / "default" / "animations"
+        (avatars / "default" / "animations" / "my-idle.vrma").write_bytes(next(shipped.iterdir()).read_bytes())
+        shown = describe(Content(self.tmp / "content"), "default")
+        self.assertEqual((len(shown["animations"]), shown["idle"]), (5, "animations/my-idle.vrma"))  # the person's own still plays
+        (avatars / "default" / "animations" / "joy-clapping.vrma").unlink()
+        self.assertEqual(len(describe(Content(self.tmp / "content"), "default")["animations"]), 4)
 
     def test_vrm_animations(self):
         def glb(data):
@@ -215,6 +229,9 @@ class Rules(unittest.TestCase):
         good = glb({"extensions": {"VRMC_vrm_animation": {"humanoid": {"humanBones": {"hips": {"node": 0}}}}},
                     "animations": [{"channels": [{}]}]})
         client, url = self.app(), "/api/avatars/default/animations"
+        for name in client.get("/api/avatar").json()["animations"]:
+            self.assertTrue(client.delete(url, params={"name": name}).json()["removed"])
+        client.put("/api/avatars/default/mapping", json={"expressions": {}, "motions": {}})
         add = lambda name, body=good, to=url: client.post(to, params={"name": name}, content=body).status_code  # noqa: E731
         self.assertEqual([add("Happy wave.vrma"), add("../../Idle.vrma"), add("待機.vrma")], [200, 200, 200])
         for refused in (("x.vrma", b"glTF"), ("x.vrma", glb({"animations": []})), ("x.vrma", glb([])), ("x.glb",),

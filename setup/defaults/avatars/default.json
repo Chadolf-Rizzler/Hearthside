@@ -1,5 +1,6 @@
 {
   "name": "Vita",
   "type": "vrm",
-  "model": "vita.vrm"
+  "model": "vita.vrm",
+  "idle": null
 }

@@ -45,16 +45,13 @@ def resolve(names: list[str], manual: dict[str, str], emotions: EmotionSet,
     return out
 
 
-def _idle(avatar: Avatar, info: ModelInfo, motions: dict[str, dict]) -> str | None:
-    """The animation a VRM plays at rest: the one chosen, else one called idle, else the first no emotion uses."""
+def _idle(avatar: Avatar, info: ModelInfo) -> str | None:
+    """The animation a VRM plays at rest: the one chosen, else one called idle. None: the computed movement."""
     if avatar.type != "vrm" or avatar.idle == "":
         return None
     if avatar.idle in info.motions:
         return avatar.idle
-    used = {m["name"] for m in motions.values()}
-    called_idle = [n for n in info.motions if "idle" in info.labels[n].lower()]
-    unused = [n for n in info.motions if n not in used]
-    return next(iter(called_idle + unused), None)
+    return next((n for n in info.motions if "idle" in info.labels[n].lower()), None)
 
 
 def describe(content: Content, avatar_id: str) -> dict:
@@ -67,17 +64,16 @@ def describe(content: Content, avatar_id: str) -> dict:
     info = inspect_avatar(folder, avatar) if avatar_id in content.items.get("avatars", {}) else ModelInfo([], [], {}, None, [], [])
     model = content.asset("avatars", avatar_id, avatar.model) if avatar.model else None
     file = str(content.content_dir / "avatars" / f"{avatar_id}.json")
-    motions = resolve(info.motions, avatar.motions, emotions, info.labels)
     clips = {n: folder / n for n in info.motions} if avatar.type == "vrm" else {}
     return {
         "id": avatar_id, "name": avatar.name, "type": avatar.type,
         "model": f"/api/avatars/{avatar_id}/files/{avatar.model}?v={model.stat().st_mtime_ns}" if model else "",
         "expressions": info.expressions, "motions": info.motions, "labels": info.labels,
-        "idle": info.idle or _idle(avatar, info, motions), "lipsync": info.lipsync,
+        "idle": info.idle or _idle(avatar, info), "lipsync": info.lipsync,
         "animations": {n: f"/api/avatars/{avatar_id}/files/{quote(n)}?v={p.stat().st_mtime_ns}" for n, p in clips.items()},
         "manual": {"expressions": avatar.expressions, "motions": avatar.motions, "idle": avatar.idle},
         "mapping": {"expressions": resolve(info.expressions, avatar.expressions, emotions),
-                    "motions": motions},
+                    "motions": resolve(info.motions, avatar.motions, emotions, info.labels)},
         "faces": {e.id: e.face for e in emotions.emotions if e.face},
         "poses": {e.id: e.like for e in emotions.emotions if e.like},
         "issues": [i for i in content.issue_list() if i["file"] == file],

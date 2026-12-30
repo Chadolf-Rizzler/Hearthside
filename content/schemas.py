@@ -108,7 +108,7 @@ class Avatar(Strict):
     # Emotions left out are matched automatically (avatar.py).
     expressions: dict[TagId, str] = {}
     motions: dict[TagId, str] = {}
-    idle: str | None = None  # a VRM's animation at rest; "" the one the page computes, None the best by its name
+    idle: str | None = None  # a VRM's animation at rest; "" the one the page computes, None the one called idle
     # check_avatars reports a missing model: it is an error there, not a warning.
 
 
