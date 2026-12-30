@@ -193,7 +193,7 @@ def settings_report(s: Settings) -> dict:
         "tts": {"server": address(s.tts.url), "has_key": bool(s.tts.key), "engine": s.tts_engine},
         "speech_language": s.speech_language if re.fullmatch("[a-z]{2}", s.speech_language) else HIDDEN,
         "stt_model": whisper or (s.stt_model if f"whisper-{s.stt_model}" in WHISPERS else "custom"),
-        **{k: getattr(s, k) for k in ("stt_device", "rerank", "muse_frequency", "event_followup",
+        **{k: getattr(s, k) for k in ("stt_device", "muse_frequency", "event_followup",
                                       "notify_hide_text", "port", "welcomed")},
         **{k: "default" if getattr(s, k) == getattr(default, k) else "custom" for k in ("personality", "voice", "avatar")},
         "timezone_set": bool(s.timezone),

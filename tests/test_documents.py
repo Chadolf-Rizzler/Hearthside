@@ -1,6 +1,6 @@
 """Reference documents: every format read with the stdlib, a scanned PDF read by each OCR engine
 installed, passages cut at headings, filters, a missing tool reported per file, an old index read
-again, reranking optional, and a document's "instructions" quoted as data, never logged."""
+again, reranking when its model is installed, and a document's "instructions" quoted as data, never logged."""
 
 import importlib.util
 import json
@@ -290,9 +290,10 @@ class Index(unittest.IsolatedAsyncioTestCase):
         docs = self.docs()
         await docs.scan_all()
         ask = "zorblax"
+        self.enterContext(mock.patch.object(d, "rerank_ready", lambda: False))  # whatever this computer has
         fused = (await docs.note(ask)).split("\n")[1:]
         self.assertEqual(len(fused), 3)
-        docs.settings.value.rerank = True
+        self.enterContext(mock.patch.object(d, "rerank_ready", lambda: True))
         with mock.patch.object(d, "rerank_local", lambda q, texts: [-i for i in range(len(texts))][::-1]):
             self.assertEqual((await docs.note(ask)).split("\n")[1:], fused[::-1])
 

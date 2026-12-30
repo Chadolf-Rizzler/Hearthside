@@ -118,7 +118,7 @@ RemoteHost = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]([a-z0-9.-]*[a-
 
 
 # Settings is strict: a field no longer used goes in REMOVED, so older files are read, not quarantined.
-REMOVED = ("style", "ui_language", "relationship", "prompt_tokens")
+REMOVED = ("style", "ui_language", "relationship", "prompt_tokens", "rerank")
 
 
 class Settings(Strict):
@@ -137,7 +137,6 @@ class Settings(Strict):
     stt_device: Literal["cpu", "cuda"] = "cpu"  # cpu: leaves a small GPU to the speech server
     avatar: str = "default"  # user-content/avatars/<id>.json, the one on the scene
     collections: list[Collection] = Field([], max_length=100)  # reference documents
-    rerank: bool = False  # documents: reorder by a cross-encoder (embeddings extra, 0.57 GB on first use)
     muse_frequency: Literal["normal", "rare", "off"] = "normal"  # private thoughts after a silence (muse.py)
     event_followup: bool = True  # the muse may ask how a dated event from the memories went, once
     tools: list[ToolServer] = Field([], max_length=50)  # changed through /api/tools only: env values are secret

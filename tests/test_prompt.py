@@ -134,7 +134,7 @@ class Prompt(unittest.IsolatedAsyncioTestCase):
     def test_old_settings_load(self):
         path = self.data / "old.json"
         role = {"url": "http://x/v1", "key": "k", "model": "m", "retries": 3, "price_in": 1.0, "price_out": None}
-        path.write_text(json.dumps({"user_name": "A", "prompt_tokens": 9000, "tts": {"url": "http://t", "retries": 1},
+        path.write_text(json.dumps({"user_name": "A", "prompt_tokens": 9000, "rerank": True, "tts": {"url": "http://t", "retries": 1},
                                     "roles": {"fast": role, "vision": {**role, "interval": 5}}}))
         value = SettingsStore(path).value  # with fields since removed
         self.assertEqual((value.user_name, value.tts.url, value.roles.fast.key), ("A", "http://t", "k"))

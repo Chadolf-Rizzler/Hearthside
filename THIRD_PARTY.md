@@ -10,7 +10,7 @@ What Hearthside includes in this repository, and what its installer or the app d
 | **Live2D Cubism Core** (`web/vendor/live2d/live2dcubismcore-25ae938.min.js`) | **included** | Live2D Proprietary Software License | **Proprietary.** Its header calls it "Redistributable Code": section 5 of the agreement allows redistributing it unmodified, inside a work made with it, whose users must be bound by equivalent terms. Whether a public source repository meets this is **uncertain**: Live2D does not publish it on GitHub itself. |
 | **Live2D Cubism Web Framework** (inside `pixi-live2d-display`) | **included** | Live2D Open Software License | Not an open source license in the usual sense. Businesses with 10 million JPY or more of yearly revenue need a release license from Live2D. |
 | **NVIDIA CUDA libraries** (cuBLAS, cuDNN, and others) | downloaded with torch on an NVIDIA card, or by hand for speech recognition | NVIDIA proprietary | Free to use under NVIDIA's terms. Not redistributed here. |
-| **`onnx-community/bge-reranker-v2-m3-ONNX`** | downloaded if you turn reranking on | none stated | **Uncertain.** The original model, `BAAI/bge-reranker-v2-m3`, is Apache-2.0. |
+| **`onnx-community/bge-reranker-v2-m3-ONNX`** | downloaded (component `embeddings`) | none stated | **Uncertain.** The original model, `BAAI/bge-reranker-v2-m3`, is Apache-2.0. |
 | **G2PWModel** (Chinese pronunciation) | downloaded by GPT-SoVITS itself from ModelScope | not stated for the model; its original project, `GitYCC/g2pW`, is Apache-2.0 | **Uncertain.** |
 | **`kaldiio`** (NTT) | downloaded with fish-speech, and with GPT-SoVITS, through `funasr` | NTT "Software License Agreement for Evaluation" | **Proprietary, evaluation only**: internal testing and evaluation, no redistribution. fish-speech loads `funasr`, which loads it, when it starts. |
 | **`pytorch-wpe`** (NTT) | the same way | the same kind of evaluation license | **Proprietary, evaluation only.** |
@@ -44,7 +44,7 @@ No language model is included. The avatars and voices you import have their own 
 | `fishaudio/fish-speech-1.5` | installer, `tts` | **CC BY-NC-SA 4.0** |
 | `lj1995/GPT-SoVITS` (v2 set) | installer, `tts` with GPT-SoVITS | MIT. It contains copies of `chinese-hubert-base` (MIT) and `chinese-roberta-wwm-ext-large` (Apache-2.0) |
 | `Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q` | first use of local embeddings | Apache-2.0 |
-| `onnx-community/bge-reranker-v2-m3-ONNX` | first use of reranking | **not stated** (above) |
+| `onnx-community/bge-reranker-v2-m3-ONNX` | installer, `embeddings` | **not stated** (above) |
 | RapidOCR's models (PaddleOCR) | inside the `rapidocr-onnxruntime` package | Apache-2.0 |
 
 ## Programs downloaded

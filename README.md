@@ -36,7 +36,7 @@ On the first visit, a welcome page takes you through five steps, each of which c
 
 - Linux, macOS or Windows. uv brings Python (3.12 or later).
 - An OpenAI-compatible model server (Ollama, llama.cpp, vLLM, LM Studio, a cloud API…). Hearthside does not ship one.
-- Disk, with everything installed: about 5 GB without an NVIDIA card, about 10 GB with one (torch and its CUDA libraries take 6 GB of it). Without the speech server: about 1 to 2 GB.
+- Disk, with everything installed: about 5 GB without an NVIDIA card, about 10 GB with one (torch and its CUDA libraries take 6 GB of it). Without the speech server: about 2 to 3 GB.
 
 ### Hardware
 
@@ -85,7 +85,7 @@ The installer does not install these. It checks for them and prints the command 
 
 - `--check`: report what is there, missing, partial or corrupt. Writes nothing. Exit 1 if incomplete.
 - `--cpu`: no graphics card. Implied when no NVIDIA card or less than 4 GB is found.
-- `--only`: install some components. `core` (the app), `voice` (faster-whisper and its model), `tts` (the speech server and its weights), `push` (phone notifications), `embeddings` (fastembed: search by meaning without a server, and reranking), `documents` (pypdfium2 and RapidOCR). Default: all.
+- `--only`: install some components. `core` (the app), `voice` (faster-whisper and its model), `tts` (the speech server and its weights), `push` (phone notifications), `embeddings` (fastembed: reranking and its 0.6 GB model, search by meaning without a server), `documents` (pypdfium2 and RapidOCR). Default: all.
 - `--yes`: do not ask before large downloads.
 - `--fish-dir`, `--sovits-dir`: where the speech server goes. Default: `~/.local/share/<server>` on Linux, `~/Library/Application Support/Hearthside/<server>` on macOS, `%LOCALAPPDATA%\Hearthside\<server>` on Windows.
 
@@ -166,7 +166,7 @@ Each speech server only knows some languages (see [Hardware](#hardware)). The se
 
 Settings › Documents. A collection is a group of your folders, with optional exclude patterns (`*.log`, `old/*`). They are indexed in place into `data/documents.db`. Nothing is copied or moved.
 
-Read formats: text, Markdown and code files, HTML, docx, pptx, xlsx, odt, ods, odp, epub, PDF (pdftotext or pypdfium2), scanned pages (pdftoppm + tesseract, or RapidOCR). Files whose names usually hold secrets (`id_rsa*`, `*.pem`, `*.env`, `*secret*`…) and build folders (`node_modules`, `venv`…) are skipped. Reranking (Settings › Documents) needs the `embeddings` component and downloads a 0.57 GB model on first use.
+Read formats: text, Markdown and code files, HTML, docx, pptx, xlsx, odt, ods, odp, epub, PDF (pdftotext or pypdfium2), scanned pages (pdftoppm + tesseract, or RapidOCR). Files whose names usually hold secrets (`id_rsa*`, `*.pem`, `*.env`, `*secret*`…) and build folders (`node_modules`, `venv`…) are skipped. The passages found are reranked by a model the installer adds with the `embeddings` component (0.6 GB; about 1 GB of memory once used, and up to 3 s on a reply that searches them). Without it, or past that time, the search's own order is kept.
 
 Excerpts reach the model as quoted data, never as instructions.
 

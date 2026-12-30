@@ -364,7 +364,6 @@
     "documents.reason.excluded": "除外パターンに一致",
     "documents.reason.minified": "圧縮されたファイルのためスキップ",
     "documents.exclude": "除外するもの（パターン、1 行に 1 つ）",
-    "documents.rerank": "見つかったパッセージを並べ直す（0.6 GB をダウンロード）",
     "documents.reason.noise": "索引に入れない対象（依存関係やキャッシュ）のためスキップ",
     "tools.title": "ツール",
     "tools.add": "ツールサーバーを追加",

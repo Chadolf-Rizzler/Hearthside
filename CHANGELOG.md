@@ -13,7 +13,7 @@ Meant to be 0.2.0, the first public version.
 - Live2D and VRM avatars, with nine emotions, a pose for each, and lips that follow the loudness and the vowels of the voice.
 - A default companion, Vita: a persona, an avatar and a voice, the last two CC0. An installation whose default ones were never edited gets them at the next start; "No avatar" can still be chosen.
 - Long-term memory with quotes, and a settings section to search, correct and forget; private thoughts; follow-up on dated events.
-- Reminders and scheduled tasks; search in your own documents.
+- Reminders and scheduled tasks; search in your own documents, reranked by a model the installer adds.
 - MCP tools, asked before each call unless you set them to automatic; tools the companion writes and you approve; Hermes agent.
 - Home Assistant: reads and controls the devices you tick; each action asks first, unless you set a lamp or a plug to automatic.
 - Telegram, installable page, push notifications, phone access through a private-network proxy.

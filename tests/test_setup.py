@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from core import hearthside, ports
 from core.access import COOKIE, access_code
 from core.settings import SettingsStore
+from knowledge.embeddings import rerank_ready
 from setup import install, launch
 from setup.messages import LANGUAGES, Messages, language, require_python
 
@@ -174,6 +175,20 @@ class Install(Base):
         end = len(self.lines) - 1
         self.assertEqual(self.lines[end - len(wanted):end], wanted)
         self.assertEqual(self.lines[-1], f"\nProchaine étape : {install.LAUNCH}")
+
+    def test_reranker_comes_with_the_installer(self):
+        with mock.patch.object(install, "has_module", return_value=True):
+            check = install.components(Messages("en"), self.data, ["embeddings"])[0]
+            self.assertEqual(check.level, "warn")
+            self.assertIn("0.6 GB", check.what)
+            folder = install.models_folder("reranker", self.data, self.data, self.data)
+            for name, (size, _) in install.MODELS["reranker"]["files"].items():
+                (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                with (folder / name).open("wb") as f:
+                    f.truncate(size)  # sparse: takes no room
+            self.assertEqual(install.components(Messages("en"), self.data, ["embeddings"])[0].level, "ok")
+            with mock.patch("knowledge.embeddings.DATA_DIR", self.data):
+                self.assertTrue(rerank_ready())  # the app looks where the installer puts it
 
     def test_download_cut_then_resumed(self):
         body, dest = b"0123456789", self.data / "model.bin"

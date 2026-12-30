@@ -364,7 +364,6 @@
     "documents.reason.excluded": "제외 패턴에 해당",
     "documents.reason.minified": "압축된(minified) 파일이라 건너뜀",
     "documents.exclude": "제외할 것 (패턴, 한 줄에 하나)",
-    "documents.rerank": "찾은 구절 다시 정렬하기 (0.6 GB 내려받기)",
     "documents.reason.noise": "색인하지 않는 대상 (의존성이나 캐시)이라 건너뜀",
     "tools.title": "도구",
     "tools.add": "도구 서버 추가",

@@ -327,7 +327,6 @@
         <ul id="collections"></ul>
         <button type="button" class="hs-btn" id="documents-scan" data-i18n="documents.scan">Rescan now</button>
         <p class="hs-hint" id="documents-status" role="status" aria-live="polite"></p>
-        <label class="hs-check"><input type="checkbox" name="rerank" form="settings-form"> <span data-i18n="documents.rerank">Rerank the passages found (downloads 0.6 GB)</span></label>
       </div>
       <form class="hs-group" id="collection-add" novalidate>
         <h3 data-i18n="documents.add_button">Add</h3>
@@ -336,7 +335,7 @@
         <label class="hs-field"><span data-i18n="documents.folders">Folders (full paths, one per line)</span>
           <textarea id="collection-folders" name="folders" rows="3" required placeholder="/home/me/Notes"></textarea></label>
         <label class="hs-field"><span data-i18n="documents.exclude">Left out (patterns, one per line)</span>
-          <textarea id="collection-exclude" name="exclude" rows="2" placeholder="*.log&#10;drafts&#10;old/*"></textarea></label>
+          <textarea id="collection-exclude" name="exclude" rows="8" placeholder="*.log&#10;drafts&#10;old/*"></textarea></label>
         <button type="submit" class="hs-btn hs-primary" data-i18n="documents.add_button">Add</button>
         <ul class="errors" id="collection-errors"></ul>
       </form>

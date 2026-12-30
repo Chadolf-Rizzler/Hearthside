@@ -6,7 +6,7 @@ older INDEX_VERSION is read again. Extraction needs no Python dependency: text, 
 files (docx, pptx, xlsx, odt, ods, odp, epub) with the stdlib, PDF with poppler's pdftotext, scanned
 pages with pdftoppm and tesseract. The `documents` extra stands in for a missing tool: pypdfium2 for
 pdftotext, RapidOCR for tesseract. A missing tool is reported per file and never stops the rest.
-Reranking (Settings.rerank, the `embeddings` extra) reorders the candidates and is skipped on failure.
+Reranking (the installer's `embeddings` component) reorders the candidates and is skipped on failure.
 
 Excerpts reach the companion as quoted data inside an engine note (like memories), cleaned so a
 document cannot pass for instructions, a format tag or a chat-template turn. The note is never
@@ -36,7 +36,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
 
-from knowledge.embeddings import LOCAL_MODEL, model_key, rerank_local
+from knowledge.embeddings import LOCAL_MODEL, model_key, rerank_local, rerank_ready
 from knowledge.quotes import data
 from knowledge.store import cosine, fts_terms, fts_text, fuse, open_db, transaction
 
@@ -690,7 +690,7 @@ class Documents:
         try:
             scores = await asyncio.wait_for(asyncio.to_thread(
                 rerank_local, message, [r["text"][:EXCERPT] for r in rows]), RERANK_TIMEOUT)
-        except Exception as e:  # optional: no fastembed, the model downloading or loading, a timeout
+        except Exception as e:  # optional: no fastembed, the model loading, a timeout
             log.info("reranking unavailable (%s), fused order kept", type(e).__name__)
             return rows
         return [r for _, r in sorted(zip(scores, rows), key=lambda p: p[0], reverse=True)]
@@ -712,7 +712,7 @@ class Documents:
         if vectors:
             scored = await asyncio.to_thread(cosine, vectors[message], self.store.vectors(model, enabled))
             rankings.append([rid for score, rid in scored[:NOTE_ITEMS * 2] if score >= MIN_SIMILARITY.get(model, 0.5)])
-        rerank = self.settings.value.rerank
+        rerank = rerank_ready()
         ids = fuse(rankings)[:NOTE_ITEMS * 2 if rerank else NOTE_ITEMS]
         if not ids:
             return NOTHING

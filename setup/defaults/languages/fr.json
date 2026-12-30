@@ -364,7 +364,6 @@
     "documents.reason.excluded": "écarté par un motif",
     "documents.reason.minified": "fichier minifié, ignoré",
     "documents.exclude": "Écartés (motifs, un par ligne)",
-    "documents.rerank": "Reclasser les passages trouvés (télécharge 0,6 Go)",
     "documents.reason.noise": "non indexé (dépendances ou cache), ignoré",
     "tools.title": "Outils",
     "tools.add": "Ajouter un serveur d'outils",

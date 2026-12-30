@@ -364,7 +364,6 @@
     "documents.reason.excluded": "descartado por un patrón",
     "documents.reason.minified": "archivo minificado, omitido",
     "documents.exclude": "Descartar (patrones, uno por línea)",
-    "documents.rerank": "Reordenar los fragmentos encontrados (descarga 0,6 GB)",
     "documents.reason.noise": "no se indexa (dependencias o caché), omitido",
     "tools.title": "Herramientas",
     "tools.add": "Añadir un servidor de herramientas",

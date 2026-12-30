@@ -1,13 +1,18 @@
-"""Local embeddings and reranking with fastembed (optional extra `embeddings`): multilingual ONNX models,
-downloaded to data/models/fastembed on first use (Hugging Face's client resumes a cut download). Called
-from a worker thread only: never on the event loop."""
+"""Local embeddings and reranking with fastembed (optional extra `embeddings`): multilingual ONNX models in
+data/models/fastembed. The installer downloads the reranker; the embeddings model comes on first use (Hugging
+Face's client resumes a cut download). Called from a worker thread only: never on the event loop."""
 
 import threading
+from pathlib import Path
 
 from core.paths import DATA_DIR
 
 LOCAL_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"  # 0.22 GB, 384 dimensions
-RERANK_MODEL = "BAAI/bge-reranker-v2-m3-int8"  # 0.57 GB, multilingual, Apache-2.0
+RERANK_MODEL = "BAAI/bge-reranker-v2-m3-int8"  # 0.57 GB, multilingual
+RERANK_REPO, RERANK_REVISION = "onnx-community/bge-reranker-v2-m3-ONNX", "6f5ff65298512715a1e669753bc754d2bc8f367b"
+# Under data/models: where fastembed itself used to put it, so that it is not downloaded again.
+RERANK_FOLDER = Path("fastembed", f"models--{RERANK_REPO.replace('/', '--')}", "snapshots", RERANK_REVISION)
+RERANK_FILE = "onnx/model_int8.onnx"
 BATCH = 32
 _encoders: dict = {}
 _lock = threading.Lock()
@@ -19,6 +24,10 @@ def model_key(role) -> str:
     if role.local:
         return f"local:{role.model or LOCAL_MODEL}"
     return role.model if role.url and role.model else ""
+
+
+def rerank_ready() -> bool:
+    return (DATA_DIR / "models" / RERANK_FOLDER / RERANK_FILE).is_file()
 
 
 def _model(name: str, kind: str):
@@ -35,7 +44,9 @@ def _model(name: str, kind: str):
                     from fastembed.rerank.cross_encoder import TextCrossEncoder as make
                 else:
                     from fastembed import TextEmbedding as make
-                encoder = _encoders[name] = make(name, cache_dir=str(DATA_DIR / "models" / "fastembed"))
+                models = DATA_DIR / "models"
+                folder = str(models / RERANK_FOLDER) if kind == "rerank" else None  # given: nothing is downloaded
+                encoder = _encoders[name] = make(name, cache_dir=str(models / "fastembed"), specific_model_path=folder)
         finally:
             _lock.release()
     return encoder

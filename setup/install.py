@@ -15,7 +15,8 @@ none, all on the processor (small). With --yes or no terminal it takes the recom
 
 Components: core (the app's environment), voice (speech recognition: faster-whisper and its model),
 tts (the speech server: fish-speech 1.5 or GPT-SoVITS v2, and its weights), push (phone notifications),
-embeddings (fastembed, search by meaning without a server, and reranking; models downloaded on first use),
+embeddings (fastembed: reranking and its model, and search by meaning without a server, whose model is
+downloaded on first use),
 documents (pypdfium2 and RapidOCR: PDFs and scanned pages without poppler or tesseract).
 
 Safe to run again: each step looks at what is there first and only does what is missing. Model files
@@ -47,6 +48,7 @@ import httpx  # noqa: E402  after the check: an old Python stops above, with the
 
 from core.atomic import atomic_write  # noqa: E402
 from core.paths import DATA_DIR, PROJECT  # noqa: E402
+from knowledge.embeddings import RERANK_FILE, RERANK_FOLDER, RERANK_REPO, RERANK_REVISION  # noqa: E402
 
 HF = "https://huggingface.co/{repo}/resolve/{revision}/{name}"
 # Pinned: a file is accepted only if its sha256 matches.
@@ -110,6 +112,16 @@ MODELS["sovits"] = {  # the v2 set only, under the names GPT-SoVITS's tts_infer.
             (155315150, "732f94e63b148066e24c7f9d2637f3374083e637635f07fbdb695dee20ddbe1f"),
         "gsv-v2final-pretrained/s2G2333k.pth":
             (106035259, "924fdccaa3c574bf139c25c9759aa1ed3b3f99e19a7c529ee996c2bc17663695"),
+    },
+}
+MODELS["reranker"] = {
+    "repo": RERANK_REPO, "revision": RERANK_REVISION,
+    "files": {
+        "config.json": (848, "122e922dcfed6503c8721e6fe1daf090340c3d95ca7f3aa3a72730b321a51cfd"),
+        "special_tokens_map.json": (964, "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835"),
+        "tokenizer_config.json": (1203, "b87c8703482b0300d3da30e201519aa641f6a450f5eb5bf1e624afbf70c74d80"),
+        "tokenizer.json": (17082900, "8bf8afbfd11306bd872018c53bfdf2e160a56f8edbcf49933324404791c148d3"),
+        RERANK_FILE: (570727094, "912fc1215c2dbff6499700534bd8d31253af01573861abbfc43afd1fab6cce5d"),  # last: the app looks for it
     },
 }
 WHISPERS = {  # what the person is asked to choose from
@@ -356,6 +368,8 @@ def models_folder(key: str, data_dir: Path, fish_dir: Path, sovits_dir: Path) ->
         return sovits_dir / "GPT_SoVITS" / "pretrained_models"
     if key.startswith("whisper"):
         return data_dir / "models" / f"faster-{key}"
+    if key == "reranker":
+        return data_dir / "models" / RERANK_FOLDER
     return fish_dir / "checkpoints" / "fish-speech-1.5"
 
 
@@ -426,8 +440,13 @@ def components(say: Messages, data_dir: Path, only: list[str] | tuple[str, ...] 
         ok = all(map(has_module, names))
         return line(name, "installed" if ok else "missing", ok)
 
+    def embeddings() -> Check:
+        if not has_module("fastembed"):
+            return line("embeddings", "missing")
+        return model("embeddings", "reranker", models_folder("reranker", data_dir, *dirs))
+
     checks = {"core": lambda: modules("core", "fastapi, uvicorn, psutil"), "voice": voice, "tts": tts,
-              "push": lambda: modules("push", "pywebpush"), "embeddings": lambda: modules("embeddings", "fastembed"),
+              "push": lambda: modules("push", "pywebpush"), "embeddings": embeddings,
               "documents": lambda: modules("documents", "pypdfium2", "rapidocr_onnxruntime")}
     return [checks[c]() for c in COMPONENTS if c in only]
 
@@ -521,7 +540,8 @@ class Installer:
         if "documents" not in self.components:  # that component replaces them
             self.tool("pdftotext", "pdf")
             self.tool("tesseract", "ocr")
-        need = sum(left(k, self.models_dir(k)) for k, c in ((self.whisper, "voice"), (SERVERS[self.engine]["model"], "tts"))
+        need = sum(left(k, self.models_dir(k)) for k, c in ((self.whisper, "voice"), (SERVERS[self.engine]["model"], "tts"),
+                                                            ("reranker", "embeddings"))
                    if c in self.components)
         self.out(f"  {self.say('ok')}  " + self.say("disk_ok", free=f"{free_space(self.data_dir) / 1e9:.1f}", need=f"{need / 1e9:.1f}"))
 
@@ -643,6 +663,10 @@ class Installer:
                       "start_timeout": 600, "restart": True, "optional": True})
         self.settings({"tts": {"url": f"http://127.0.0.1:{port}"}, "tts_engine": self.engine}, only_if_default=True)
 
+    def embeddings(self) -> None:
+        self.out(f"[5] {self.say('c.embeddings')} (bge-reranker-v2-m3)")
+        self.fetch("reranker")
+
     def step(self, cmd: list[str], **kw) -> None:
         """A command that must work: its own output, above, says why it did not."""
         if run(cmd, **kw).returncode != 0:
@@ -702,7 +726,8 @@ class Installer:
 
     def go(self) -> bool:
         self.system()
-        steps = {"core": self.core, "voice": self.voice, "tts": self.tts}  # the others are packages: core() adds them
+        # core() adds the packages of every component; these steps do the rest.
+        steps = {"core": self.core, "voice": self.voice, "tts": self.tts, "embeddings": self.embeddings}
         for name in steps:
             if name in self.components or (name == "core" and set(self.components) & {e for e, _ in EXTRAS}):
                 try:

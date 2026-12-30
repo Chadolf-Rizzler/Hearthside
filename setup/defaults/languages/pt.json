@@ -364,7 +364,6 @@
     "documents.reason.excluded": "deixado de fora por um padrão",
     "documents.reason.minified": "arquivo minificado, ignorado",
     "documents.exclude": "Deixar de fora (padrões, um por linha)",
-    "documents.rerank": "Reordenar os trechos encontrados (baixa 0,6 GB)",
     "documents.reason.noise": "não indexado (dependências ou cache), ignorado",
     "tools.title": "Ferramentas",
     "tools.add": "Adicionar um servidor de ferramentas",

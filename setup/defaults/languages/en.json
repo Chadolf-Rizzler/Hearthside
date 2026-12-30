@@ -364,7 +364,6 @@
     "documents.reason.excluded": "left out by a pattern",
     "documents.reason.minified": "minified file, skipped",
     "documents.exclude": "Left out (patterns, one per line)",
-    "documents.rerank": "Rerank the passages found (downloads 0.6 GB)",
     "documents.reason.noise": "not indexed (dependencies or cache), skipped",
     "tools.title": "Tools",
     "tools.add": "Add a tool server",

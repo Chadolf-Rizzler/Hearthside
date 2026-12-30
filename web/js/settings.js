@@ -63,7 +63,6 @@ async function setupSettings() {
     if (form.elements.city) form.elements.city.value = s.city;
     if (form.elements.user_gender) form.elements.user_gender.value = s.user_gender;
     if (form.elements.notify_hide_text) form.elements.notify_hide_text.checked = s.notify_hide_text;
-    if (form.elements.rerank) form.elements.rerank.checked = s.rerank;
     fillSelect(form.speech_language, s.languages, s.speech_language);
     language = s.speech_language;
     if (form.elements.muse_frequency) form.elements.muse_frequency.value = s.muse_frequency;
@@ -153,7 +152,6 @@ async function setupSettings() {
     if (form.elements.city) patch.city = form.elements.city.value.trim();
     if (form.elements.user_gender) patch.user_gender = form.elements.user_gender.value;
     if (form.elements.notify_hide_text) patch.notify_hide_text = form.elements.notify_hide_text.checked;
-    if (form.elements.rerank) patch.rerank = form.elements.rerank.checked;
     if (form.elements.muse_frequency) patch.muse_frequency = form.elements.muse_frequency.value;
     if (form.elements.event_followup) patch.event_followup = form.elements.event_followup.checked;
     if (form.elements.timezone) patch.timezone = form.elements.timezone.value.trim();
