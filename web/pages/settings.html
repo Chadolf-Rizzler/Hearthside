@@ -172,6 +172,26 @@
           <ul class="errors" id="persona-errors"></ul>
         </form>
       </div>
+      <form class="hs-group" id="emotions-form" novalidate><details class="hs-fold">
+        <summary data-i18n="emotions.title">Emotions</summary>
+        <div class="hs-scroll">
+          <table class="hs-table">
+            <thead><tr><th scope="col" data-i18n="scene.map_emotion">Emotion</th><th scope="col" data-i18n="persona.text">Description</th>
+              <th scope="col" data-i18n="emotions.like">Looks like</th><th scope="col"><span class="u-sr" data-i18n="make.remove">Delete</span></th></tr></thead>
+            <tbody id="emotions-rows"></tbody>
+          </table>
+        </div>
+        <button type="button" class="hs-btn" id="emotions-add" data-i18n="emotions.add">Add an emotion</button>
+        <ul class="errors" id="emotions-errors"></ul>
+      </details></form>
+      <div class="hs-group"><details class="hs-fold">
+        <summary data-i18n="sounds.title">Sound effects</summary>
+        <p class="hs-hint" data-i18n="sounds.hint">Only those with a recording are used.</p>
+        <table class="hs-table"><tbody id="sounds-rows"></tbody></table>
+        <label class="hs-btn hs-sound-add"><span data-i18n="sounds.add">Add a sound effect</span>
+          <input type="file" id="sound-file" accept=".wav,.mp3,.ogg,.flac" class="u-sr"></label>
+        <p class="hs-hint" id="sounds-status" role="status"></p>
+      </details></div>
     </section>
 
     <section class="hs-section" id="modeles" aria-labelledby="modeles-h">

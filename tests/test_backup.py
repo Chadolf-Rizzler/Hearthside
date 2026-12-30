@@ -128,11 +128,11 @@ class Backup(unittest.IsolatedAsyncioTestCase):
         self.assertClean()
 
     async def test_an_older_export_with_an_emotion_set(self):
-        old = self.rezip(await self.export(), {"user-content/emotions/default.json": b"{}"})
+        old = self.rezip(await self.export(), {"user-content/emotions/default.json": b'{"emotions": [{"id": "bliss"}]}'})
         path = self.path / "old.zip"
         path.write_bytes(old)
         archive.unpack(path, self.data, self.user)
-        self.assertFalse((self.user / STAGE / "new" / "emotions").exists())
+        self.assertIn(b"bliss", (self.user / STAGE / "new" / "emotions" / "default.json").read_bytes())
         self.assertTrue((self.user / STAGE / "new" / "voices" / "default.json").is_file())
         archive.recover(self.data, self.user)
         self.assertClean()

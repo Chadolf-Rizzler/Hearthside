@@ -37,7 +37,7 @@ def resolve(names: list[str], manual: dict[str, str], emotions: EmotionSet,
         if e.id in manual and (manual[e.id] == "" or manual[e.id] in names):
             out[e.id] = {"name": manual[e.id] or None, "from": "manual"}
         else:
-            name = _match([e.id, *e.words], names, labels or {})
+            name = _match([e.id, *(w.lower() for w in e.words)], names, labels or {})
             out[e.id] = {"name": name, "from": "auto" if name else "none"}
     return out
 
@@ -61,6 +61,7 @@ def describe(content: Content, avatar_id: str) -> dict:
         "mapping": {"expressions": resolve(info.expressions, avatar.expressions, emotions),
                     "motions": resolve(info.motions, avatar.motions, emotions, info.labels)},
         "faces": {e.id: e.face for e in emotions.emotions if e.face},
+        "poses": {e.id: e.like for e in emotions.emotions if e.like},
         "issues": [i for i in content.issue_list() if i["file"] == file],
     }
 

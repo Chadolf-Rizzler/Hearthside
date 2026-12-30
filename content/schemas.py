@@ -53,22 +53,42 @@ FaceChannel = Literal["smile", "eyes", "brows", "blush"]
 class Emotion(Strict):
     id: TagId
     description: str = ""  # shown to the model next to the id
+    like: TagId | None = None  # for one the person made: the built-in emotion whose pose, words and face it takes
     words: list[str] = []  # looked for in an avatar's expression and motion names, the best first
     also: list[TagId] = []  # other tags taken for this one: what models write, the ids of older versions
     # Drawn on an avatar that has no expression for this emotion: -1..1 (eyes: -1 closed, 1 wide).
     face: dict[FaceChannel, Annotated[float, Field(ge=-1, le=1)]] = {}
 
+    @model_validator(mode="before")
+    @classmethod
+    def _older(cls, data):  # files of older versions: one word, and two fields nothing used
+        if not isinstance(data, dict):
+            return data
+        new = {k: v for k, v in data.items() if k not in ("expression", "voice", "sound")}
+        if "expression" in data:
+            new.setdefault("words", [data["expression"]] if data["expression"] else [])
+        return new
+
 
 class EmotionSet(Strict):
-    """The app's own (setup/defaults/emotions), the first one being the default: not in user-content."""
+    """user-content/emotions/default.json, the first emotion being the default one."""
     emotions: Annotated[list[Emotion], Field(min_length=1)]
+    sounds: dict[TagId, Asset] = {}  # empty file: no recording, never offered to the model
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed(cls, data):  # the groups of emotions of older versions
+        return {k: v for k, v in data.items() if k != "registers"} if isinstance(data, dict) else data
 
     @model_validator(mode="after")
-    def _check_names(self):
-        names = [n for e in self.emotions for n in (e.id, *e.also)]
-        if twice := {n for n in names if names.count(n) > 1}:
+    def _check_ids(self):
+        ids = [e.id for e in self.emotions]
+        if twice := {i for i in ids if ids.count(i) > 1}:
             raise ValueError(f"emotions: there twice: {', '.join(sorted(twice))}")
         return self
+
+    def assets(self):
+        return {f"sounds.{k}": v for k, v in self.sounds.items()}
 
 
 Gender = Literal["", "female", "male", "neutral"]  # "": not said, nothing goes in the prompt

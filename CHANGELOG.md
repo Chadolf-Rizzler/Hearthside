@@ -11,6 +11,7 @@ Meant to be 0.2.0, the first public version.
 - Conversation in two stages with any OpenAI-compatible model server; a new message or your voice interrupts the reply.
 - Voice: speech recognition with faster-whisper, synthesis with fish-speech 1.5 or GPT-SoVITS v2, voices made on the page from a short recording.
 - Live2D and VRM avatars, with nine emotions, a pose for each, and lips that follow the loudness and the vowels of the voice.
+- Emotions you can edit, add and delete, and sound effects from your own recordings.
 - A default companion, Vita: a persona, an avatar and a voice, the last two CC0. An installation whose default ones were never edited gets them at the next start; "No avatar" can still be chosen.
 - Long-term memory with quotes, and a settings section to search, correct and forget; private thoughts; follow-up on dated events.
 - Reminders and scheduled tasks; search in your own documents, reranked by a model the installer adds.
@@ -37,7 +38,7 @@ Meant to be 0.2.0, the first public version.
 ### Removed
 
 - Settings: number of new attempts (now two), prices, and the size limit of the text sent (now 8000 estimated tokens: the model needs a context window of 8192 or more).
-- The emotion editor, sound effects, and voice clips per emotion: a voice is one recording. Older settings, voices, packs and exports still load.
+- Voice clips per emotion: a voice is one recording. Older settings, voices, packs and exports still load.
 
 ### Known limits
 

@@ -241,3 +241,21 @@ test("the avatar does not stay thinking when nothing is said aloud", async () =>
   p.run(`onEvent({ type: "delta", text: "Bonjour" }, awaited)`);
   assert.equal(p.run("activity()"), "idle");
 });
+
+test("a sound effect plays in its place, and is not counted as heard words", async () => {
+  const p = page();
+  p.run(`msg = addMessage("assistant", ""); for (const ev of [{ type: "delta", text: "Ha " }, { type: "sound", sound: "laugh" }, { type: "delta", text: "yes." }, { type: "replied", timing: {} }]) onEvent(ev, msg)`);
+  const sound = p.to("/api/sounds/laugh");
+  assert.deepEqual([p.says()[0].body.text, sound.length], ["Ha", 1]);
+  await p.says()[0].answer({});
+  p.audios[0].onended();
+  await sound[0].answer({});
+  assert.equal(p.audios.length, 2);
+  p.audios[1].onended();
+  await p.says()[1].answer({});
+  assert.equal(p.run("speaker.heard.trim()"), "Ha yes.");
+  p.run(`onEvent({ type: "considered", text: "One. Two.", parts: [{ type: "delta", text: "One. " }, { type: "sound", sound: "sigh" }, { type: "delta", text: "Two." }], timing: {} }, msg)`);
+  assert.deepEqual([...p.run("speaker.queue.map((i) => i.text ?? i.sound)")], ["One.", "sigh", "Two."]);
+  p.run(`onEvent({ type: "sound", sound: "laugh" }, { silent: true })`);
+  assert.equal(p.to("/api/sounds/laugh").length, 1); // written on the phone: nothing is played here
+});

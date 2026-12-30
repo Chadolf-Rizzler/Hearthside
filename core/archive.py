@@ -88,8 +88,7 @@ def unpack(archive: Path, data_dir: Path, content_dir: Path) -> None:
     roots = {"data": data_dir / STAGE / "new", "user-content": content_dir / STAGE / "new"}
     try:
         with zipfile.ZipFile(archive) as zf:
-            # An emotion set comes from an older version: no longer used, never written.
-            entries = [i for i in zf.infolist() if not i.is_dir() and not i.filename.startswith("user-content/emotions/")]
+            entries = [i for i in zf.infolist() if not i.is_dir()]
             if len(entries) > MAX_FILES:
                 raise ArchiveError("too_large")
             names = [i.filename for i in entries]

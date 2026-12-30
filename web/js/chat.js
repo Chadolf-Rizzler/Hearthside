@@ -32,6 +32,7 @@ const MODEL_ERRORS = ["not_configured", "unreachable", "timeout", "auth", "http"
 function onEvent(ev, msg) {
   if (ev.type === "delta") { if (awaited === msg) awaited = null; mark(msg.clock, "first_word"); msg.body.textContent += ev.text; window.Scene?.bubble(msg.body.textContent); speakText(msg, ev.text); return; }
   if (ev.type === "emotion") { msg.li.dataset.emotion = ev.emotion; window.Scene?.emotion(ev.emotion); return; }
+  if (ev.type === "sound") { playSound(msg, ev.sound); return; }
   if (ev.type === "language") return;
   msg.li.removeAttribute("aria-busy");
   flushSpeech();
@@ -49,7 +50,7 @@ function onEvent(ev, msg) {
     m.li.dataset.emotion = ev.emotion;
     window.Scene?.emotion(ev.emotion);
     window.Scene?.bubble(ev.text, true);
-    speakText(m, ev.text);
+    for (const part of ev.parts) part.type === "sound" ? playSound(m, part.sound) : speakText(m, part.text);
     flushSpeech();
   }
   // After "replied" the fast reply is complete: an interruption only dropped the considered draft.

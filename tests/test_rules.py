@@ -13,8 +13,8 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from actions.reminders import next_after
-from content.avatar import describe
-from content.loader import OLD_DEFAULTS, Content
+from content.avatar import describe, resolve
+from content.loader import DEFAULTS_DIR, OLD_DEFAULTS, Content
 from content.packs import PackError, _check_name, import_pack
 from core.access import COOKIE, access_code
 from core.settings import SettingsStore
@@ -63,8 +63,9 @@ class Rules(unittest.TestCase):
         with zipfile.ZipFile(buf, "w") as zf:
             zf.writestr("emotions/default.json", json.dumps({"emotions": [{"id": "bliss", "sound": "laugh"}], "sounds": {"laugh": ""}}))
             zf.writestr("voices/lea.json", json.dumps(voice))
-        self.assertEqual(import_pack(content, buf.getvalue())["imported"], ["voices/lea.json"])
-        self.assertFalse((self.tmp / "content" / "emotions").exists())
+        self.assertEqual(import_pack(content, buf.getvalue(), overwrite=True)["imported"], ["emotions/default.json", "voices/lea.json"])
+        self.assertEqual([e.id for e in content.get("emotions").emotions], ["bliss"])
+        (self.tmp / "content" / "emotions" / "default.json").write_bytes((DEFAULTS_DIR / "emotions" / "default.json").read_bytes())
         self.assertEqual((content.get("voices", "lea").name, content.issues), ("Lea", []))
         avatar = self.tmp / "content" / "avatars" / "default.json"
         avatar.write_text(json.dumps({**json.loads(avatar.read_text()), "expressions": {"pride": "happy", "joy": "relaxed"}}))
@@ -121,6 +122,79 @@ class Rules(unittest.TestCase):
         self.assertEqual(client.delete("/api/personalities/default").status_code, 400)  # the fallback stays
         self.assertEqual(client.delete("/api/personalities/ana-bell").status_code, 200)
         self.assertEqual(client.get("/api/settings").json()["personality"], "default")  # it was the one in use
+
+    def test_emotions_editing(self):
+        client = self.app()
+        file = self.tmp / "content" / "emotions" / "default.json"
+        rows = client.get("/api/emotions").json()["emotions"]
+        rows = [r for r in rows if r["id"] != "worry"] + [{"id": "pride", "description": "proud of them", "like": "joy"}]
+        rows[0]["description"] = "edited"
+        self.assertEqual(client.put("/api/emotions", json={"emotions": rows}).json()["emotions"], rows)
+        prompt = client.app.state.chat.prompt()[0]["content"]
+        self.assertIn("neutral (edited)", prompt)
+        self.assertIn("pride (proud of them)", prompt)
+        self.assertNotIn("worry (", prompt)
+        self.assertTrue(json.loads(file.read_text())["emotions"][1]["words"])  # what the page does not show stays
+        shown = client.get("/api/avatar").json()
+        self.assertEqual((shown["poses"], shown["faces"]["pride"]), ({"pride": "joy"}, shown["faces"]["joy"]))
+        self.assertEqual(shown["mapping"]["expressions"]["pride"], shown["mapping"]["expressions"]["joy"])
+        rows[-1]["like"] = "sadness"
+        client.put("/api/emotions", json={"emotions": rows})
+        self.assertEqual(client.get("/api/avatar").json()["poses"], {"pride": "sadness"})
+        before = file.read_bytes()
+        for bad in ([], [rows[0], rows[0]], [{"id": "remind"}], [{"id": "Joy !"}], [{"id": "x", "like": "nope"}]):
+            self.assertEqual(client.put("/api/emotions", json={"emotions": bad}).status_code, 422, bad)
+        self.assertEqual(file.read_bytes(), before)
+        client.put("/api/emotions", json={"emotions": rows[:1]})  # one left: the prompt still builds
+        self.assertIn("[neutral] ... [neutral]", client.app.state.chat.prompt()[0]["content"])
+
+    def test_sound_effects(self):
+        client = self.app()
+        folder = self.tmp / "content" / "emotions" / "default"
+        prompt = lambda: client.app.state.chat.prompt()[0]["content"]  # noqa: E731
+        self.assertNotIn("{laugh}", prompt())  # no recording yet: not offered
+        self.assertEqual(client.get("/api/sounds/laugh").status_code, 404)
+        self.assertTrue(client.put("/api/sounds/laugh?file=a.wav", content=b"one").json()["sounds"]["laugh"])
+        self.assertIn("{laugh}", prompt())
+        client.put("/api/sounds/laugh?file=b.mp3", content=b"two")
+        self.assertEqual([p.name for p in folder.iterdir()], ["laugh.mp3"])  # the old recording goes
+        self.assertEqual(client.get("/api/sounds/laugh").content, b"two")
+        for name, file in (("..%2Fx", "a.wav"), ("Laugh", "a.wav"), ("laugh", "a.html"), ("laugh", "a")):
+            self.assertIn(client.put(f"/api/sounds/{name}?file={file}", content=b"x").status_code, (404, 422), (name, file))
+        self.assertEqual(client.put("/api/sounds/laugh?file=a.wav", content=b"").status_code, 422)
+        self.assertIn("clap", client.put("/api/sounds/clap?file=a.ogg", content=b"x").json()["sounds"])
+        client.put("/api/emotions", json={"emotions": client.get("/api/emotions").json()["emotions"]})  # keeps the sounds
+        self.assertIs(client.delete("/api/sounds/laugh").json()["sounds"]["laugh"], False)
+        self.assertNotIn("clap", client.delete("/api/sounds/clap").json()["sounds"])
+        self.assertEqual(client.delete("/api/sounds/clap").status_code, 404)
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_a_broken_emotion_file_is_kept_aside(self):
+        client = self.app()
+        file = self.tmp / "content" / "emotions" / "default.json"
+        file.write_text('{"emotions": [{"id": "mine"},]}')
+        client.app.state.chat.content.reload()
+        client.put("/api/sounds/laugh?file=a.wav", content=b"x")
+        self.assertIn('"mine"', next(file.parent.glob("default.json.corrupt-*")).read_text())
+        (file.parent / "default" / "laugh.wav").unlink()  # by hand
+        client.app.state.chat.content.reload()
+        self.assertNotIn("{laugh}", client.app.state.chat.prompt()[0]["content"])
+
+    def test_older_emotion_sets(self):
+        folder = self.tmp / "content" / "emotions"
+        folder.mkdir(parents=True)
+        old = {"emotions": [{"id": "neutral"}, {"id": "pride", "expression": "Proud", "face": {"smile": 0.6}, "sound": "laugh"},
+                            {"id": "joy", "expression": None}],
+               "registers": {"calm": ["neutral"]}, "sounds": {"laugh": ""}}
+        (folder / "default.json").write_text(json.dumps(old))
+        content = Content(self.tmp / "content")
+        self.assertEqual(content.issues, [])
+        _, pride, joy = content.get("emotions").emotions
+        self.assertEqual((pride.words, pride.face, pride.like), (["Proud"], {"smile": 0.6}, "joy"))
+        self.assertEqual(resolve(["proud_01"], {}, content.get("emotions"))["pride"]["name"], "proud_01")  # case ignored
+        self.assertEqual((joy.words, joy.like), ([], None))  # emptied by the person: stays empty
+        self.assertTrue(joy.face)
+        self.assertIn("pride", describe(content, "default")["mapping"]["expressions"])
 
     def test_default_avatar_ships_and_stays(self):
         client = self.app()

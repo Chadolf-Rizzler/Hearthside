@@ -264,11 +264,14 @@ The engine does the conversation, memory, voice, scene and tools. The companion'
 |---|---|---|
 | `avatars/` | `<id>.json`: name, `live2d` or `vrm`, model file, emotion mapping | `avatars/<id>/` |
 | `voices/` | `<id>.json`: reference clip and transcript | `voices/<id>/` |
+| `emotions/` | `default.json`: emotions and sound effects | `emotions/default/` |
 | `personalities/` | `<id>.md`: front matter (`name`, `gender`) and the persona text | |
 
-Changes are picked up live. Settings › Persona edits personas. Settings › Avatar and scene imports avatars and corrects their emotion mapping.
+Changes are picked up live. Settings › Persona edits personas, emotions and sound effects. Settings › Avatar and scene imports avatars and corrects their emotion mapping.
 
-**Emotions** are fixed: neutral, joy, tender, teasing, curiosity, surprise, sadness, worry, embarrassment. The companion names hers in each reply; they move the avatar's face and body, not the voice. An avatar without a matching expression gets a drawn face. An `emotions/` folder, or a clip per emotion in a voice file, comes from an older version and is ignored.
+**Emotions** come as nine: neutral, joy, tender, teasing, curiosity, surprise, sadness, worry, embarrassment. Settings › Persona › Emotions changes their descriptions (the model reads them), deletes them and adds new ones; the first of the list is the default. An emotion you add looks like the built-in one you pick, and Settings › Avatar and scene can give it its own expression. The companion names hers in each reply; they move the avatar's face and body, not the voice. An avatar without a matching expression gets a drawn face. A clip per emotion in a voice file comes from an older version and is ignored. A set of an older version is still read; if it was never edited, it is replaced by the nine at the next start.
+
+**Sound effects** (laugh, giggle, sigh, gasp, yawn, huff, hum) come without recordings. Settings › Persona › Sound effects gives them one, or adds others named after their file: WAV, MP3, OGG or FLAC, 5 MB at most. The model is only told of those with a recording. They play when the replies are read aloud, on the page only, and are not made in the companion's voice.
 
 **A VRM's movement** is computed in the page, without animation files: a pose per emotion, breathing, blinking, and eye contact with short glances away. She leans in when she hears you, looks up while a reply is on its way, and nods as she speaks. The lips follow the voice: each sentence is analysed before it plays, for how open the mouth is and which vowel it makes (`aa`, `ih`, `ou`, `ee`, `oh`; only `aa` if the model has no other). With the system's reduced motion setting, the poses are smaller and she stays still between them. A Live2D avatar keeps its own motions; its mouth opens with the voice and spreads or rounds with the vowels, and its head also shows listening and thinking.
 

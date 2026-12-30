@@ -38,7 +38,7 @@ log = logging.getLogger(__name__)
 # reply in an 8192-token window.
 PROMPT_TOKENS = 8000
 CONTEXT_MESSAGES = 40  # recent messages sent as is; older ones reach the model through memory recall
-# Events besides expression.TERMINAL: delta, emotion, language (see expression.py), replied, considered,
+# Events besides expression.TERMINAL: delta, emotion, sound, language (see expression.py), replied, considered,
 # reminders (changes made), turn (a new companion message starts in the same stream)
 PASS = "[PASS]"
 # Engine mechanism, not identity: how the considered role is asked for a follow-up. Sent as a final
@@ -449,5 +449,6 @@ class Chat:
             timing = self._record("considered", role, start, first, status, usage)
         if status == "done":
             self._add("assistant", draft)
-            self._emit(events, [e for e in parsed if e["type"] != "delta"])
-            events.put_nowait({"type": "considered", "text": parser.text, "emotion": parser.emotion, "timing": timing})
+            self._emit(events, [e for e in parsed if e["type"] not in ("delta", "sound")])
+            parts = [e for e in parsed if e["type"] in ("delta", "sound")]  # what to say, each sound in its place
+            events.put_nowait({"type": "considered", "text": parser.text, "parts": parts, "emotion": parser.emotion, "timing": timing})

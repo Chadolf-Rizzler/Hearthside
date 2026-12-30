@@ -369,13 +369,97 @@ async function setupPersona() {
   });
 }
 
+// --- emotions and sound effects -------------------------------------------------
+// A name as the model writes it between brackets: "Fierté" -> "fierte".
+const tagOf = (text) => text.normalize("NFD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^[^a-z]+|-+$/g, "").slice(0, 40);
+// A name without a Latin letter ("誇り") has no such form: numbered, the description tells the model what it is.
+const freeTag = (text, base, taken) => { let n = 1; while (taken.includes(`${base}-${n}`)) n++; return tagOf(text) || (text.trim() && `${base}-${n}`); };
+
+async function setupEmotions() {
+  const form = $("emotions-form");
+  if (!form) return;
+  const body = $("emotions-rows"), errors = $("emotions-errors"), status = $("sounds-status");
+  let data;
+  try { data = await getJSON("/api/emotions"); } catch { return; }
+  const row = (e) => {
+    const tr = document.createElement("tr");
+    const field = (el, key, label) => {
+      el.dataset.key = key;
+      el.setAttribute("aria-label", t(label));
+      return el;
+    };
+    const text = (key, max, label) => field(Object.assign(document.createElement("input"), { type: "text", value: e[key], maxLength: max }), key, label);
+    const own = !data.looks.includes(e.id); // one the person made: its name and look are theirs to choose
+    if (!own) tr.dataset.id = e.id;
+    tr.insertCell().append(own ? text("id", 40, "scene.map_emotion") : t(`emotion.${e.id}`));
+    tr.insertCell().append(text("description", 300, "persona.text"));
+    const like = document.createElement("select");
+    like.append(...data.looks.map((id) => new Option(t(`emotion.${id}`), id, false, id === e.like)));
+    tr.insertCell().append(own ? field(like, "like", "emotions.like") : "");
+    tr.insertCell().append(actionButton(t("make.remove"), () => { tr.remove(); recheck(form); }));
+    return tr;
+  };
+  const show = () => { body.replaceChildren(...data.emotions.map(row)); errors.replaceChildren(); markClean(form); };
+  show();
+  $("emotions-add").addEventListener("click", () => {
+    body.append(row({ id: "", description: "", like: data.looks[0] }));
+    recheck(form);
+    body.lastElementChild.querySelector("input").focus();
+  });
+  form.hsSave = async () => {
+    const emotions = [];
+    for (const tr of body.rows) {
+      const value = (key) => tr.querySelector(`[data-key=${key}]`)?.value.trim();
+      const taken = [...emotions, ...data.emotions].map((e) => e.id);
+      emotions.push({ id: tr.dataset.id ?? freeTag(value("id"), "emotion", taken), description: value("description"), like: value("like") ?? null });
+    }
+    const res = await sendJSON("PUT", "/api/emotions", { emotions });
+    if (!res.ok) { showFieldErrors(errors, res); form.querySelector("details").open = true; return; }
+    data = res.data;
+    show();
+    window.Scene?.refresh(); // the avatar's table lists the emotions
+  };
+
+  // Sound effects are saved at once: a file has nothing to edit.
+  const change = async (name, method, file) => {
+    const r = await fetch(`/api/sounds/${encodeURIComponent(name)}${file ? `?file=${encodeURIComponent(file.name)}` : ""}`, { method, body: file }).catch(() => null);
+    status.textContent = r?.ok ? "" : t("sounds.refused");
+    if (r?.ok) { data.sounds = (await r.json()).sounds; showSounds(); }
+  };
+  const picker = $("sound-file");
+  let chosen = null; // the sound being given a file; null: a new one, called after its file
+  picker.addEventListener("click", (e) => { if (e.isTrusted) chosen = null; });
+  picker.addEventListener("change", async () => {
+    const file = picker.files[0], name = chosen ?? freeTag(file?.name.replace(/\.[^.]*$/, "") ?? "", "sound", Object.keys(data.sounds));
+    if (file && (chosen || !data.sounds[name] || confirm(t("sounds.replace").replace("{name}", name)))) await change(name, "PUT", file);
+    picker.value = "";
+  });
+  const showSounds = () => $("sounds-rows").replaceChildren(...Object.entries(data.sounds).map(([name, ready]) => {
+    const tr = document.createElement("tr"), buttons = document.createElement("div");
+    const label = ui[`sound.${name}`] ?? name;
+    tr.insertCell().append(label);
+    buttons.className = "hs-row";
+    const button = (key, onclick) => { const b = actionButton(t(key), onclick); b.setAttribute("aria-label", `${t(key)}: ${label}`); buttons.append(b); };
+    if (ready) button("scene.map_try", () => {
+      const audio = new Audio(`/api/sounds/${encodeURIComponent(name)}`);
+      audio.volume = prefs.volume / 100;
+      audio.play().catch(() => { status.textContent = t("sounds.refused"); });
+    });
+    button("packs.import_button", () => { chosen = name; picker.click(); });
+    if (ready || !ui[`sound.${name}`]) button("make.remove", () => { if (confirm(`${t("sounds.remove_confirm")} ${label}`)) change(name, "DELETE"); });
+    tr.insertCell().append(buttons);
+    return tr;
+  }));
+  showSounds();
+}
+
 // --- documents ------------------------------------------------------------
 const folderList = (text) => text.split("\n").map((f) => f.trim()).filter(Boolean);
 
 // A refused field in words: its label and what is wrong, from the type and limits the server sends.
 const FIELD_LABELS = {
   name: "documents.name", folders: "documents.folders", exclude: "documents.exclude", command: "tools.command", env: "tools.env", url: "hermes.url",
-  key: "settings.key", token: "telegram.token", "home.token": "home.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
+  id: "scene.map_emotion", description: "persona.text", like: "emotions.like", key: "settings.key", token: "telegram.token", "home.token": "home.token", allowed: "telegram.allowed", timezone: "settings.timezone", city: "settings.city",
   user_name: "settings.user_name", text: "persona.text", remote: "settings.remote", model: "settings.model", stt_model: "settings.stt_model",
 };
 function errorLine(e) {

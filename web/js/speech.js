@@ -25,11 +25,13 @@ const speaking = () => Boolean(speaker.audio || speaker.queue.length);
 function fetchItem(item) {
   item.started = true;
   const { signal } = speaker.controller;
-  const req = fetch("/api/voice/say", { method: "POST", signal, headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text: item.text }) });
+  const req = item.sound
+    ? fetch(`/api/sounds/${encodeURIComponent(item.sound)}`, { signal })
+    : fetch("/api/voice/say", { method: "POST", signal, headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: item.text }) });
   item.blob = req.then(async (r) => {
     if (r.ok) return r.blob();
-    voiceStatus(`voice.error.${(await r.json().catch(() => ({}))).code ?? "network"}`);
+    if (!item.sound) voiceStatus(`voice.error.${(await r.json().catch(() => ({}))).code ?? "network"}`);
     return null;
   }).catch(() => null);
 }
@@ -43,7 +45,7 @@ function pump() {
     speaker.queue.shift();
     if (!blob) { pump(); return; }
     if (item.msg !== speaker.msg) { speaker.msg = item.msg; speaker.heard = ""; }
-    speaker.heard += `${item.text} `; // started counts as heard: cut mid-sentence
+    if (item.text) speaker.heard += `${item.text} `; // started counts as heard: cut mid-sentence
     const audio = speaker.audio = new Audio(URL.createObjectURL(blob));
     audio.volume = prefs.volume / 100;
     const next = () => {
@@ -91,6 +93,12 @@ function sentence(text) {
 function flushSpeech() {
   sentence(speaker.pending);
   speaker.pending = "";
+}
+
+function playSound(msg, sound) {
+  if (msg.silent) return;
+  flushSpeech();
+  speakItem({ sound, msg });
 }
 
 function speakText(msg, text) {

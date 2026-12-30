@@ -53,6 +53,10 @@ class Emotions(unittest.TestCase):
                               ("xyzzy", "neutral")):
             self.assertEqual(self.events(f"[{tag}] Hi.")[1], [expected], tag)
         self.assertEqual(self.events("Ha {laugh} yes.")[0].text, "Ha  yes.")  # never read out
+        parser = ReplyParser(EMOTIONS.model_copy(update={"sounds": {"laugh": "laugh.wav", "sigh": ""}}), [])
+        out = parser.feed("Ha {laughs} yes. {sigh} {tool}", final=True)
+        self.assertEqual([e["sound"] for e in out if e["type"] == "sound"], ["laugh"])  # only those that can be heard
+        self.assertEqual(parser.text.split(), ["Ha", "yes."])
 
 
 class Heard(unittest.TestCase):

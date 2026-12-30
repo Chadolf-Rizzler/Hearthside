@@ -7,7 +7,7 @@ import { createMotion, mouthWeights } from "/static/js/vrm-motion.js";
 
 const LAUGH = 0.45; // "happy" at 1 is a laugh in most models, eyes shut and mouth wide open: too much for a face that lasts
 
-// An emotion's face (setup/defaults/emotions) drawn with the standard VRM expressions, for a model without its own.
+// An emotion's face (user-content/emotions) drawn with the standard VRM expressions, for a model without its own.
 const faceWeights = (f) => ({
   happy: Math.max(f.smile ?? 0, 0) * LAUGH,
   sad: Math.max(-(f.smile ?? 0), 0) * (1 - Math.max(-(f.brows ?? 0), 0)),
@@ -116,7 +116,7 @@ export default async function vrm(canvas, a) {
     resize() { if (last) place(last); },
     emotion(id, avatar) {
       const name = avatar.mapping.expressions[id]?.name;
-      motion.emotion(id);
+      motion.emotion(avatar.poses[id] ?? id);
       target = name ? { [name]: name === "happy" ? LAUGH : 1 } : faceWeights(avatar.faces[id] ?? {});
     },
     state(name) { speaking = name === "speaking"; motion.state(name); },

@@ -9,5 +9,6 @@
     {"id": "sadness", "description": "sad, hurt, sorry", "words": ["sad", "sorrow", "cry"], "also": ["sad", "sorrow", "grief", "hurt", "disappointed"], "face": {"smile": -0.8, "brows": -0.6, "eyes": -0.3}},
     {"id": "worry", "description": "concerned, uneasy, or disapproving", "words": ["worried", "anxious"], "also": ["worried", "concern", "concerned", "anxious", "fear", "annoyance", "annoyed", "anger", "angry"], "face": {"smile": -0.4, "brows": -0.5}},
     {"id": "embarrassment", "description": "flustered, shy", "words": ["shy", "embarrass", "blush"], "also": ["embarrassed", "shy", "flustered", "awkward"], "face": {"blush": 1, "smile": 0.2, "eyes": -0.2}}
-  ]
+  ],
+  "sounds": {"laugh": "", "giggle": "", "sigh": "", "gasp": "", "yawn": "", "huff": "", "hum": ""}
 }

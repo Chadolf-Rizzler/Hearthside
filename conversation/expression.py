@@ -1,11 +1,11 @@
-"""The common reply format: what is said, what is thought, the emotion, a language switch.
+"""The common reply format: what is said, what is thought, the emotion, sound effects, a language switch.
 
-  [joy] said text <thought>private, never shown or spoken</thought> [lang:fr]
+  [joy] said text {laugh} more said text <thought>private, never shown or spoken</thought> [lang:fr]
 
 An emotion moves the avatar's face and body, never the voice. The vocabulary given to the model is generated from the
-emotion set (setup/defaults/emotions). The parser tolerates the model's deviations:
+emotion set (user-content/emotions). The parser tolerates the model's deviations:
 case, spaces, near-miss spellings, `[emotion: joy]`, `<think>` blocks, tags split across chunks.
-An unknown emotion maps to the closest one, never refused; `{laugh}`, a sound effect, is dropped."""
+An unknown emotion maps to the closest one, never refused; a sound without a recording is dropped."""
 
 import difflib
 import re
@@ -27,6 +27,7 @@ PARTIAL = re.compile(rf"(?:\[\s*(?:{_NAME}\s*(?:[:=]\s*[\w-]*\s*)?)?|\{{\s*[\w-]
 
 TERMINAL = {"done", "interrupted", "error"}  # the last event of a turn's stream (chat.py)
 ENGINE_TAGS = ("remind", "tool", "muse")  # reminders.HOW, tools.NOTE, chat.CONSIDER; never emotions
+RESERVED = (*ENGINE_TAGS, "lang", "language", "emotion")  # what an emotion cannot be called
 
 # A reasoning server's thinking (unclosed: up to the end), not the companion's own <thought>.
 REASONING = re.compile(r"<\s*think(?:ing)?\s*>.*?(?:<\s*/\s*think(?:ing)?\s*>|$)", re.I | re.S)
@@ -39,14 +40,19 @@ def strip_reasoning(text: str) -> str:
 
 def closest_emotion(name: str, emotions: EmotionSet) -> str:
     """The emotion with this id or this other name, else the closest spelling, else the default (the first one)."""
-    names = {n: e.id for e in emotions.emotions for n in (e.id, *e.also)}
+    names = {n: e.id for e in emotions.emotions for n in e.also} | {e.id: e.id for e in emotions.emotions}
     match = difflib.get_close_matches(name.strip().lower(), names, n=1, cutoff=0.6)  # an exact one comes first
     return names[match[0]] if match else emotions.emotions[0].id
 
 
+def recorded(emotions: EmotionSet) -> list[str]:
+    """The sound effects that can be heard."""
+    return [name for name, file in emotions.sounds.items() if file]
+
+
 class ReplyParser:
     """Incremental: feed() each streamed chunk, then feed("", final=True). Returns page events:
-    delta (said text), emotion (the first tag, then on change), language. Thoughts are kept, never emitted."""
+    delta (said text), emotion (the first tag, then on change), sound, language. Thoughts are kept, never emitted."""
 
     def __init__(self, emotions: EmotionSet, languages: list[str]):
         self.emotions, self.languages = emotions, languages
@@ -91,7 +97,9 @@ class ReplyParser:
             elif self.thinking:
                 self.thoughts.append(m.group(0))
             return
-        if sound:  # some models write them unasked: never read out as text
+        if sound:  # never read out as text; some models write unasked ones
+            if found := difflib.get_close_matches(sound.lower(), recorded(self.emotions), n=1, cutoff=0.6):
+                out.append({"type": "sound", "sound": found[0]})
             return
         if not value and name.lower() in ENGINE_TAGS:  # engine request, e.g. change reminders (reminders.HOW)
             out.append({"type": name.lower()})
@@ -144,12 +152,16 @@ def vocabulary(emotions: EmotionSet, languages: dict[str, str], current: str) ->
         "How to write your replies (the engine reads this format):",
         "- Write what you say out loud as plain text.",
         "- Start with your emotion in square brackets, and write a new one only when it really changes, "
-        f"for example: [{default}] ... [{emotions.emotions[1].id}] ... It shows on your face; it is never read out.",
+        f"for example: [{default}] ... [{emotions.emotions[-1].id}] ... It shows on your face; it is never read out.",
         "- Emotions (use these exact words): "
         + ", ".join(f"{e.id} ({e.description})" if e.description else e.id for e in emotions.emotions) + ".",
         f"  Feel what the moment calls for, no more: in an ordinary exchange, stay {default}.",
-        "- No sound effects or stage directions such as *laughs*: put them into words or leave them out.",
     ]
+    if sounds := recorded(emotions):
+        doc.append("- Sound effects go in curly braces where they happen in your speech, now and then: "
+                   + ", ".join(f"{{{s}}}" for s in sounds) + ". No others, and no stage directions such as *laughs*.")
+    else:
+        doc.append("- No sound effects or stage directions such as *laughs*: put them into words or leave them out.")
     doc.append("- Private thoughts the person never sees or hears go in <thought>...</thought>.")
     if len(languages) > 1:
         doc.append(

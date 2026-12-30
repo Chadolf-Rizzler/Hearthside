@@ -2,7 +2,7 @@
 
 Each item is one file in user-content/<category>/; its id is the file name without extension.
 An invalid or missing item never raises: get() falls back to the shipped defaults.
-Languages and emotions are not user content: they ship with the app and are read from setup/defaults/ only.
+Languages are not user content: they ship with the app and are read from setup/defaults/ only.
 """
 
 import asyncio
@@ -19,6 +19,7 @@ from pydantic import BaseModel, ValidationError
 
 from content.inspection import check_avatars
 from content.schemas import Avatar, EmotionSet, Issue, Language, Personality, Voice
+from conversation.expression import closest_emotion
 
 log = logging.getLogger(__name__)
 
@@ -36,8 +37,7 @@ CATEGORIES: dict[str, tuple[type[BaseModel], str, str]] = {
 }
 
 
-APP_CATEGORIES = ("languages", "emotions")  # the app's own, read from setup/defaults only
-USER_CATEGORIES = [c for c in CATEGORIES if c not in APP_CATEGORIES]
+USER_CATEGORIES = [c for c in CATEGORIES if c != "languages"]
 
 
 class ParseError(Exception):
@@ -181,12 +181,28 @@ def fill_languages(languages: dict[str, Language], root: Path) -> list[Issue]:
     return issues
 
 
+def fill_emotions(user: EmotionSet, builtin: EmotionSet) -> EmotionSet:
+    """What an emotion's file leaves out comes from the built-in one of the same id, or the one it is `like`
+    (not said: the closest name). A field written in the file, even empty, stays."""
+    known, filled = {e.id: e for e in builtin.emotions}, []
+    for e in user.emotions:
+        if base := known.get(e.id):
+            like, given = None, {"words": base.words, "also": base.also, "face": base.face}
+        else:
+            like = closest_emotion(e.like or e.id, builtin)
+            given = {"words": [like, *known[like].words], "face": known[like].face}
+        new = {k: v for k, v in given.items() if k not in e.model_fields_set}
+        filled.append(e.model_copy(update={**new, "like": like}))
+    return user.model_copy(update={"emotions": filled})
+
+
 # The built-in items of older versions, as their files read: a copy nobody edited gets the current one.
 OLD_DEFAULTS = {
     "avatars": ({"name": "No avatar", "type": "live2d"},),
     "voices": ({"name": "No voice"}, {"name": "Caro", "reference": {"audio": "caro.wav", "text":
                "All LibriVox recordings are in the public domain. For more information or to volunteer, please visit librivox.org."}}),
     "personalities": ("54d82b02fb332aa62c73cfde8e23ad38f31e2ee250a29b0d70df0d7e4bb3e6df",),  # sha256 of the text
+    "emotions": ("ba94ee11c4db3a6acf24cbb5d73d11d54035999180eeda9081fa6fcd290d044c",),
 }
 
 
@@ -225,7 +241,7 @@ class Content:
     def _untouched(path: Path, old: tuple) -> bool:
         try:
             text = path.read_text(encoding="utf-8")  # line ends made the same: git may have written CRLF
-            return (json.loads(text) if path.suffix == ".json" else hashlib.sha256(text.encode()).hexdigest()) in old
+            return hashlib.sha256(text.encode()).hexdigest() in old or (path.suffix == ".json" and json.loads(text) in old)
         except (OSError, ValueError):  # removed or broken: the person's to repair
             return False
 
@@ -246,12 +262,16 @@ class Content:
         for c in USER_CATEGORIES:
             items[c], errs = load_dir(self.content_dir, c)
             issues += errs
-        for c in APP_CATEGORIES:
-            items[c] = dict(self.defaults[c])
+        items["languages"] = dict(self.defaults["languages"])
+        if builtin := self.defaults["emotions"].get("default"):
+            items["emotions"] = {i: fill_emotions(s, builtin) for i, s in items["emotions"].items()}
         issues += fill_languages(items["languages"], self.defaults_dir)
         issues += check_assets(self.content_dir, items)
+        for set_id, s in items["emotions"].items():  # a recording that is gone: the model is not told of the sound
+            sounds = {k: v if self.asset("emotions", set_id, v) else "" for k, v in s.sounds.items()}
+            items["emotions"][set_id] = s.model_copy(update={"sounds": sounds})
         issues += check_voices(self.content_dir, items["voices"])
-        issues += check_avatars(self.content_dir, items["avatars"], items["emotions"].get("default"))
+        issues += check_avatars(self.content_dir, items["avatars"], items["emotions"].get("default") or builtin)
         self.items, self.issues = items, issues  # swapped in one step: readers never see half a reload
         for i in issues:
             log.log(logging.ERROR if i.level == "error" else logging.WARNING, "%s: %s: %s", i.file, i.field, i.message)

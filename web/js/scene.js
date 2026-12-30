@@ -374,7 +374,7 @@ window.Scene = (() => {
       row.dataset.emotion = id;
       const name = document.createElement("th");
       name.scope = "row";
-      name.textContent = t(`emotion.${id}`);
+      name.textContent = ui[`emotion.${id}`] ?? id;
       row.append(name);
       for (const [kind, names] of [["expressions", a.expressions], ["motions", a.motions]]) {
         const resolved = a.mapping[kind][id];

@@ -104,7 +104,7 @@ def import_pack(content: Content, data: bytes, overwrite: bool = False) -> dict:
     problems, files, total = [], {}, 0
     for info in entries:
         name = info.filename
-        if name == MANIFEST or name.startswith("emotions/"):  # an emotion set, from an older version: no longer used
+        if name == MANIFEST:
             continue
         if problem := _check_name(name):
             problems.append(Issue(name, "(path)", problem))

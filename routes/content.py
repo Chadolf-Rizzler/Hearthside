@@ -1,4 +1,4 @@
-"""Content: diagnostics, translations, the scene's background, avatars, personas, packs."""
+"""Content: diagnostics, translations, the scene's background, avatars, personas, emotions, packs."""
 
 import asyncio
 import re
@@ -13,7 +13,9 @@ from pydantic import Field, StringConstraints, ValidationError
 from content.avatar import describe, import_avatar, remove_avatar, save_mapping
 from core.atomic import atomic_write
 from content.loader import USER_CATEGORIES, Content
-from content.schemas import IMAGE_SUFFIXES, Gender, Strict
+from content.emotions import MAX_SOUND, remove_sound, save_emotions, save_sound, sound_path
+from content.schemas import IMAGE_SUFFIXES, Gender, Strict, TagId
+from conversation.expression import RESERVED
 from content.packs import MAX_ENTRY, MAX_PACK, PackError, export_pack, import_pack
 from core.settings import SettingsStore
 
@@ -29,6 +31,16 @@ class PersonaIn(Strict):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\r\n]*$")]
     gender: Gender = ""
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20000)]
+
+
+class EmotionRow(Strict):
+    id: Annotated[TagId, Field(max_length=40)]
+    description: str = Field("", max_length=300)
+    like: TagId | None = None  # for one the person made: the built-in emotion it looks like
+
+
+class EmotionsIn(Strict):
+    emotions: list[EmotionRow] = Field(min_length=1, max_length=100)
 
 
 PERSONA_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -198,10 +210,60 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
         content.reload()
         return persona_list()
 
+    # --- emotions and sound effects: user-content/emotions/default.json and its folder ---
+
+    @api.get("/api/emotions")
+    def emotion_set():
+        current = content.get("emotions")
+        return {"emotions": [{"id": e.id, "description": e.description, "like": e.like} for e in current.emotions],
+                "looks": [e.id for e in content.defaults["emotions"]["default"].emotions],
+                "sounds": {name: bool(sound_path(content, name)) for name in current.sounds}}
+
+    @api.put("/api/emotions")
+    async def emotions_save(body: EmotionsIn):
+        ids, looks = [r.id for r in body.emotions], [e.id for e in content.defaults["emotions"]["default"].emotions]
+        for i, r in enumerate(body.emotions):
+            if ids.index(r.id) != i or r.id in RESERVED:
+                return invalid([{"loc": ("emotions", i, "id"), "msg": "used twice, or by the app", "type": "value_error"}])
+            if r.like and r.like not in looks:
+                return invalid([{"loc": ("emotions", i, "like"), "msg": "not a built-in emotion", "type": "value_error"}])
+        try:
+            save_emotions(content, [r.model_dump() for r in body.emotions])
+        except OSError:
+            return JSONResponse({"error": "cannot save the emotions"}, status_code=500)
+        scene_changed()  # the avatar's expressions follow the emotions
+        return emotion_set()
+
+    @api.get("/api/sounds/{name}")
+    def sound(name: str):
+        path = sound_path(content, name)
+        return FileResponse(path, headers={"cache-control": "no-cache"}) if path else Response(status_code=404)
+
+    @api.put("/api/sounds/{name}")
+    async def sound_put(name: str, request: Request, file: str = Query(max_length=200)):
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_SOUND:
+                return JSONResponse({"error": "too large"}, status_code=413)
+        try:
+            saved = save_sound(content, name, file, bytes(body))
+        except OSError:
+            return JSONResponse({"error": "cannot save the sound"}, status_code=500)
+        return emotion_set() if saved else JSONResponse({"error": "not a sound"}, status_code=422)
+
+    @api.delete("/api/sounds/{name}")
+    async def sound_remove(name: str):
+        try:
+            removed = remove_sound(content, name)
+        except OSError:
+            return JSONResponse({"error": "cannot remove the sound"}, status_code=500)
+        return emotion_set() if removed else JSONResponse({"error": "unknown sound"}, status_code=404)
+
     @api.get("/api/packs/items")
     def pack_items():
-        # Languages and emotions ship with the app (setup/defaults), never in user-content: a pack cannot carry them.
-        return [{"item": f"{c}/{i}", "name": item.name}
+        # Languages ship with the app (setup/defaults), never in user-content: a pack cannot carry them.
+        return [{"item": f"{c}/{i}", "name": getattr(item, "name", i)}
                 for c in USER_CATEGORIES for i, item in content.items.get(c, {}).items()]
 
     @api.get("/api/packs/export")

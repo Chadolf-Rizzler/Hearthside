@@ -329,7 +329,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .errors { margin: 6px 0; padding: 0; list-style: none; }
 .errors li, #pack-errors li { color: var(--hs-err); font-size: 15px; }
 .warning { color: var(--hs-warn); }
-.hs-scroll { overflow-x: auto; }
+.hs-scroll { position: relative; overflow-x: auto; } /* relative: its .u-sr texts scroll with it instead of widening the page */
 .hs-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .hs-table caption { margin-bottom: 8px; text-align: left; font-weight: 700; }
 .hs-table th, .hs-table td { padding: 8px 10px; border-bottom: 1px solid var(--hs-line); text-align: left; vertical-align: top; }
@@ -337,6 +337,10 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-table tr.error td:first-child { color: var(--hs-err); }
 .hs-table tr.warning td:first-child { color: var(--hs-warn); }
 .hs-table select { min-width: 9rem; }
+#emotions-rows input { width: 100%; min-width: 8rem; }
+#emotions-rows td:nth-child(2) { width: 55%; min-width: 14rem; }
+#sounds-rows .hs-row { justify-content: flex-end; }
+.hs-sound-add, #emotions-add { margin-top: 12px; }
 
 /* ── the other pages: welcome, problems ── */
 .hs-doc { max-width: 1000px; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-right)) 64px max(16px, env(safe-area-inset-left)); }
