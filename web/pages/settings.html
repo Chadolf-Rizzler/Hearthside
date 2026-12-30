@@ -306,8 +306,8 @@
             <button type="button" class="hs-btn" id="avatar-remove" data-i18n="scene.remove">Remove this avatar</button></span></label>
         <p class="hs-hint" id="avatar-status" role="status" aria-live="polite"></p>
         <div class="hs-row">
-          <label class="hs-btn"><span data-i18n="scene.choose_file">Import a file (.zip, .vrm, image)</span>
-            <input type="file" id="avatar-file" accept=".zip,.vrm,image/*" class="u-sr"></label>
+          <label class="hs-btn"><span data-i18n="scene.choose_file">Import a file (.zip, .vrm, .vrma, image)</span>
+            <input type="file" id="avatar-file" accept=".zip,.vrm,.vrma,image/*" multiple class="u-sr"></label>
           <label class="hs-btn"><span data-i18n="scene.choose_folder">Import a model folder</span>
             <input type="file" id="avatar-folder" webkitdirectory class="u-sr"></label>
         </div>
@@ -323,6 +323,12 @@
         <label class="hs-check"><input type="checkbox" id="scene-bubbles"> <span data-i18n="scene.bubbles">Speech bubbles</span></label>
         <label class="hs-check"><input type="checkbox" id="scene-subtitles"> <span data-i18n="scene.subtitles">Subtitles</span></label>
         <button type="button" class="hs-btn" id="background-remove" data-i18n="scene.background_remove">Remove the background image</button>
+      </div>
+      <div class="hs-group" id="avatar-animations" hidden>
+        <h3 data-i18n="scene.animations">Animations</h3>
+        <ul id="animation-list"></ul>
+        <label class="hs-btn"><span data-i18n="scene.anim_add">Add animations (.vrma)</span>
+          <input type="file" id="animation-file" accept=".vrma" multiple class="u-sr"></label>
       </div>
       <!-- shown only when the avatar has expressions or motions to choose from (scene.js unhides the table) -->
       <div class="hs-group" id="avatar-emotions">

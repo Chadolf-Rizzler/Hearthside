@@ -11,7 +11,7 @@ from content.schemas import EmotionSet, Issue, _asset_path
 
 @dataclass
 class ModelInfo:
-    """What an avatar's model offers. motions are "Group:index"; labels give each one's file name."""
+    """What an avatar's model offers. motions are "Group:index", or a VRM's .vrma files; labels give each one's file name."""
     expressions: list[str]
     motions: list[str]
     labels: dict[str, str]
@@ -103,25 +103,45 @@ VRM0_PRESETS = {"joy": "happy", "sorrow": "sad", "fun": "relaxed", "a": "aa", "i
 VRM_MECHANICS = {"aa", "ih", "ou", "ee", "oh", "blink", "blinkLeft", "blinkRight", "lookUp", "lookDown", "lookLeft", "lookRight"}
 
 
+def _glb_json(path: Path) -> dict:
+    """The JSON chunk of a glTF binary; ValueError if it is not one."""
+    with path.open("rb") as f:
+        try:
+            magic, version, _, size, kind = struct.unpack("<4sIIII", f.read(20))
+        except struct.error:
+            raise ValueError from None
+        if magic != b"glTF" or version != 2 or kind != 0x4E4F534A or size > 64 * 1024 * 1024:
+            raise ValueError
+        data = json.loads(f.read(size))  # JSONDecodeError and UnicodeDecodeError are ValueErrors
+    if not isinstance(data, dict):
+        raise ValueError
+    return data
+
+
+def is_animation(path: Path) -> bool:
+    """A .vrma that moves a body: the VRMC_vrm_animation extension with its hips, and an animation."""
+    try:
+        data = _glb_json(path)
+        hips = data["extensions"]["VRMC_vrm_animation"]["humanoid"]["humanBones"]["hips"]["node"]
+        return isinstance(hips, int) and bool(data["animations"][0]["channels"])
+    except (OSError, ValueError, KeyError, IndexError, TypeError, RecursionError):
+        return False
+
+
 def inspect_vrm(folder: Path, rel: str) -> ModelInfo:
     """A .vrm is a glTF binary: only its JSON chunk is read. VRM 1.0 (VRMC_vrm) and 0.x (VRM).
-    No motions: a VRM has none, its idle and gestures are procedural."""
+    A VRM holds no motion: they are the .vrma files put beside it. Without any, the page computes them."""
     info = ModelInfo([], [], {}, None, [], [])
     path = folder / rel
     try:
-        with path.open("rb") as f:
-            magic, version, _ = struct.unpack("<4sII", f.read(12))
-            size, kind = struct.unpack("<II", f.read(8))
-            if magic != b"glTF" or version != 2 or kind != 0x4E4F534A or size > 64 * 1024 * 1024:
-                raise ValueError
-            data = json.loads(f.read(size))
+        data = _glb_json(path)
     except FileNotFoundError:
         info.issues.append(("model.(file)", f"file not found: {rel}", "error"))
         return info
-    except (OSError, struct.error, ValueError, UnicodeDecodeError):  # JSONDecodeError is a ValueError
+    except (OSError, ValueError):
         info.issues.append(("model.(file)", "not a VRM file (glTF binary)", "error"))
         return info
-    ext = data.get("extensions") if isinstance(data, dict) else None
+    ext = data.get("extensions")
     ext = ext if isinstance(ext, dict) else {}
     names = []
     if isinstance(v1 := ext.get("VRMC_vrm"), dict):
@@ -140,6 +160,15 @@ def inspect_vrm(folder: Path, rel: str) -> ModelInfo:
     names = [n for n in dict.fromkeys(names) if isinstance(n, str) and n]
     info.expressions = [n for n in names if n not in VRM_MECHANICS]
     info.lipsync = ["aa"] if "aa" in names else []
+    for file in sorted(folder.rglob("*")):
+        if file.suffix.lower() != ".vrma":
+            continue
+        name = file.relative_to(folder).as_posix()
+        if is_animation(file):
+            info.motions.append(name)
+            info.labels[name] = file.stem
+        else:
+            info.issues.append((f"animations.{name}", "not a VRM animation: ignored", "warning"))
     if not info.expressions:
         info.issues.append(("model.expressions", "no expressions: faces are drawn by the app", "warning"))
     if not info.lipsync:
@@ -172,4 +201,6 @@ def check_avatars(root: Path, avatars: dict[str, BaseModel], emotions: EmotionSe
                     issues.append(Issue(file, f"{field}.{emotion}", f"unknown emotion '{emotion}'", "warning"))
                 elif name and name not in names:
                     issues.append(Issue(file, f"{field}.{emotion}", f"the model has no '{name}': matched automatically", "warning"))
+        if avatar.idle and avatar.idle not in info.motions:
+            issues.append(Issue(file, "idle", f"the model has no '{avatar.idle}': chosen automatically", "warning"))
     return issues

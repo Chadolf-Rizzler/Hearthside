@@ -104,10 +104,11 @@ class Avatar(Strict):
     name: NonEmpty
     type: Literal["live2d", "vrm"]
     model: Asset = ""  # empty: no avatar on the scene
-    # Manual corrections, emotion -> model expression / motion ("Group:index"); "" means none.
+    # Manual corrections, emotion -> model expression / motion ("Group:index", a VRM's .vrma file); "" means none.
     # Emotions left out are matched automatically (avatar.py).
     expressions: dict[TagId, str] = {}
     motions: dict[TagId, str] = {}
+    idle: str | None = None  # a VRM's animation at rest; "" the one the page computes, None the best by its name
     # check_avatars reports a missing model: it is an error there, not a warning.
 
 

@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import struct
 import tempfile
 import unittest
 import zipfile
@@ -206,6 +207,35 @@ class Rules(unittest.TestCase):
         self.assertEqual(client.get("/api/avatar").json()["model"], "")  # the scene can still be left empty
         client.delete("/api/avatars/none")
         self.assertEqual(client.get("/api/settings").json()["avatar"], "default")
+
+    def test_vrm_animations(self):
+        def glb(data):
+            body = json.dumps(data).encode()
+            return struct.pack("<4sIIII", b"glTF", 2, 20 + len(body), len(body), 0x4E4F534A) + body
+        good = glb({"extensions": {"VRMC_vrm_animation": {"humanoid": {"humanBones": {"hips": {"node": 0}}}}},
+                    "animations": [{"channels": [{}]}]})
+        client, url = self.app(), "/api/avatars/default/animations"
+        add = lambda name, body=good, to=url: client.post(to, params={"name": name}, content=body).status_code  # noqa: E731
+        self.assertEqual([add("Happy wave.vrma"), add("../../Idle.vrma"), add("待機.vrma")], [200, 200, 200])
+        for refused in (("x.vrma", b"glTF"), ("x.vrma", glb({"animations": []})), ("x.vrma", glb([])), ("x.glb",),
+                        ("x.vrma", good, "/api/avatars/none/animations"), ("x.vrma", good, "/api/avatars/ghost/animations")):
+            self.assertEqual(add(*refused), 422, refused[0])
+        folder = self.tmp / "content" / "avatars" / "default"
+        self.assertEqual(sorted(p.name for p in (folder / "animations").iterdir()), ["Happy-wave.vrma", "Idle.vrma", "待機.vrma"])
+        shown = client.get("/api/avatar").json()
+        self.assertEqual((shown["idle"], shown["mapping"]["motions"]["joy"]["name"]), ("animations/Idle.vrma", "animations/Happy-wave.vrma"))
+        self.assertTrue(all(client.get(u).content == good for u in shown["animations"].values()))
+        save = lambda **m: client.put("/api/avatars/default/mapping", json={"expressions": {}, "motions": {}, **m}).json()  # noqa: E731
+        self.assertIsNone(save(idle="")["idle"])  # the computed movement
+        self.assertEqual(save(idle="animations/待機.vrma", motions={"joy": "animations/待機.vrma"})["idle"], "animations/待機.vrma")
+        self.assertTrue(client.delete(url, params={"name": "animations/待機.vrma"}).json()["removed"])
+        self.assertFalse(client.delete(url, params={"name": "vita.vrm"}).json()["removed"])
+        shown = client.get("/api/avatar").json()
+        self.assertEqual((shown["idle"], shown["manual"]["motions"], shown["issues"]), ("animations/Idle.vrma", {}, []))
+        vrm = (folder / "vita.vrm").read_bytes()  # the model replaced: the person's animations stay
+        again = client.post("/api/avatars/import", params={"name": "default.vrm", "overwrite": 1}, content=vrm)
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(len(client.get("/api/avatar").json()["animations"]), 2)
 
     def test_untouched_old_defaults_get_the_current_ones(self):
         user = self.tmp / "content"

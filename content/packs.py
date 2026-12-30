@@ -20,7 +20,7 @@ MAX_PACK = 512 * 1024 * 1024  # whole upload
 MAX_ENTRY = 128 * 1024 * 1024  # one file, counted while reading (never trusted from the zip header)
 MAX_ENTRIES = 5000
 ASSET_SUFFIXES = {
-    ".json", ".moc3", ".vrm", ".glb", ".png", ".jpg", ".jpeg", ".webp", ".gif",
+    ".json", ".moc3", ".vrm", ".vrma", ".glb", ".png", ".jpg", ".jpeg", ".webp", ".gif",
     ".wav", ".ogg", ".mp3", ".flac", ".txt", ".md",
 }
 

@@ -319,7 +319,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 }
 
 /* lists and tables the scripts build: collections, tools, the agent's tasks, the journal, packs, timings, problems */
-#collections, #tool-servers, #muse-journal, #agent-tasks, #pack-items { display: grid; gap: 10px; margin: 0 0 14px; padding: 0; list-style: none; }
+#collections, #tool-servers, #muse-journal, #agent-tasks, #pack-items, #animation-list { display: grid; gap: 10px; margin: 0 0 14px; padding: 0; list-style: none; }
 #collections > li, #tool-servers > li, #muse-journal > li, #agent-tasks > li { padding: 12px; border: 1px solid var(--hs-line); border-radius: 12px; background: var(--hs-panel-2); font-size: 16px; overflow-wrap: anywhere; }
 #collections form, #tool-servers form { display: grid; gap: 8px; }
 #collections p, #tool-servers p, #muse-journal p, #agent-tasks p { margin: 0 0 6px; }

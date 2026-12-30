@@ -1,11 +1,11 @@
 // The body of a VRM as plain numbers, without three.js: a pose per emotion, the listening, thinking and speaking
 // states, the gaze. vrm.js puts the result on the bones. Radians, in the VRM 1.0 sense (she faces +z, her left is +x):
 // lean forward, side, nod down, turn to her left, tilt to her right, shrug up; per arm: down from the T-pose, forward,
-// elbow flex, tuck of the forearm towards the belly.
+// elbow flex, tuck of the forearm towards the belly. Besides, `shift`: the weight, from her right leg (-1) to her left one (1).
 const BODY = ["lean", "side", "nod", "turn", "tilt", "shrug"];
 const ARM = { down: 1.36, fwd: -0.04, flex: 0.32, tuck: 0.06 }; // at rest: along the body, elbows soft
 // What no sum of an emotion, a state and a variation may pass: past it an arm enters the body or a neck looks broken.
-export const LIMITS = { lean: [-0.15, 0.2], side: [-0.1, 0.1], nod: [-0.25, 0.35], turn: [-0.35, 0.35], tilt: [-0.25, 0.25], shrug: [-0.12, 0.25],
+export const LIMITS = { lean: [-0.15, 0.2], side: [-0.1, 0.1], nod: [-0.25, 0.35], turn: [-0.35, 0.35], tilt: [-0.25, 0.25], shrug: [-0.12, 0.25], shift: [-1, 1],
   down: [0.7, 1.4], fwd: [-0.2, 0.6], flex: [0, 2.2], tuck: [0, 0.75] };
 
 // Added to the rest pose. `arms`: both; `hand`: one of them, either side.
@@ -39,11 +39,13 @@ function flat(pose, mirror) {
 
 const limit = (k, v) => { const [lo, hi] = LIMITS[k] ?? LIMITS[k.slice(1)]; return Math.min(hi, Math.max(lo, v)); };
 const SPEED = 5; // of the springs: a new pose is reached in about a second
+const SHIFT = 2.6; // the weight takes about two
 
 export function createMotion(random = Math.random) {
   const between = (a, b) => a + random() * (b - a);
   let emotion = flat({}, false), mirror = false, state = "idle", gain = 1;
   let now = 0, nextGain = 0, nextLook = 3, lookEnd = 0, nextNod = 0;
+  let leg = -0.8, shift = leg, drift = 0, nextShift = between(2, 4); // the leg she rests on, where the weight is and its speed
   const away = { x: 0, y: 0 }, gaze = { x: 0, y: 0 };
   const at = {}, speed = {}, out = {};
   for (const k in emotion) { at[k] = ARM[k.slice(1)] ?? 0; speed[k] = 0; }
@@ -73,9 +75,25 @@ export function createMotion(random = Math.random) {
         speed[k] = (speed[k] - SPEED * c) * decay;
         out[k] = at[k];
       }
+
+      // Idling: every few seconds the weight goes to the other leg, or settles a little on the same one.
+      if (!still && now >= nextShift) {
+        leg = (random() < 0.75 ? -1 : 1) * Math.sign(leg) * between(0.55, 1);
+        nextShift = now + between(4, 9);
+      }
+      const gap = shift - leg, c = (drift + SHIFT * gap) * dt, slow = Math.exp(-SHIFT * dt); // the same spring, slower
+      shift = leg + (gap + c) * slow;
+      drift = (drift - SHIFT * c) * slow;
+      out.shift = shift;
       if (!still) { // breathing, and slow waves of unrelated periods so that nothing visibly repeats
-        out.lean += Math.sin(now * 1.6) * 0.012;
-        out.shrug += Math.sin(now * 1.6 + 0.5) * 0.012;
+        out.lean += Math.sin(now * 1.6) * 0.018;
+        out.shrug += Math.sin(now * 1.6 + 0.5) * 0.02;
+        out.nod -= Math.sin(now * 1.6 + 0.3) * 0.01;
+        for (const [k, s, w] of [["l", 1, 0.7], ["r", -1, 0.61]]) { // the arms hang: they trail behind the hips, and swing a little
+          out[`${k}down`] += s * drift * 0.06;
+          out[`${k}fwd`] += Math.sin(now * w + s) * 0.03 - drift * s * 0.03;
+          out[`${k}flex`] += Math.sin(now * w + s - 0.6) * 0.05 - s * shift * 0.06;
+        }
         out.turn += Math.sin(now * 0.4) * 0.04 + Math.sin(now * 0.93) * 0.015;
         out.tilt += Math.sin(now * 0.3) * 0.025;
         out.side += Math.sin(now * 0.23) * 0.012;
@@ -98,6 +116,45 @@ export function createMotion(random = Math.random) {
       return out;
     },
     gaze, // where she looks, beside the camera: tangents of the angles, to her left and up
+  };
+}
+
+const FADE = 0.4; // seconds from one animation to the next
+const POSE = 1, HOLD = 4; // a file shorter than POSE is a pose: as a gesture it is held HOLD seconds
+
+// The imported animations being played, as { clip, at, weight }, each to be laid over the ones before: one at rest, in a loop,
+// and over it a gesture, once. `clip`: anything with a `duration`. No clip at rest: the computed movement shows.
+export function createPlayer() {
+  let resting = null, rests = [], gestures = [];
+  const loops = (l) => l.clip.duration > 3 * FADE; // long enough for its end to melt into its beginning
+  const time = (l) => Math.min(loops(l) ? l.at : l.at % (l.clip.duration || 1), l.clip.duration);
+  return {
+    rest(clip) {
+      if (clip === resting) return;
+      resting = clip;
+      if (clip) rests.push({ clip, at: 0, w: 0 });
+    },
+    play(clip) { gestures.push({ clip, at: 0 }); },
+    // `still` (prefers-reduced-motion): the animation at rest is held on a frame.
+    update(dt, still) {
+      for (const l of rests) {
+        if (!still || l.w < 1) l.at += dt;
+        l.w = Math.min(1, Math.max(0, l.w + (resting ? dt : -dt) / FADE));
+      }
+      const top = rests.at(-1);
+      if (resting && !still && loops(top) && top.at >= resting.duration - FADE) rests.push({ clip: resting, at: 0, w: 0 });
+      rests = rests.slice(Math.max(0, rests.findLastIndex((l) => l.w === 1))).filter((l) => resting || l.w > 0);
+      for (const g of gestures) g.at += dt;
+      const length = (g) => (g.clip.duration < POSE ? HOLD : g.clip.duration);
+      gestures = gestures.filter((g) => g.at < length(g));
+      const covered = gestures.findLastIndex((g) => g.at >= FADE && length(g) - g.at >= FADE); // the ones under it are not seen
+      if (covered > 0) gestures = gestures.slice(covered);
+      const eased = (w) => w * w * (3 - 2 * w);
+      return [
+        ...rests.map((l) => ({ clip: l.clip, at: time(l), weight: eased(l.w) })),
+        ...gestures.map((g) => ({ clip: g.clip, at: Math.min(g.at, g.clip.duration), weight: eased(Math.min(1, g.at / FADE, (length(g) - g.at) / FADE)) })),
+      ];
+    },
   };
 }
 

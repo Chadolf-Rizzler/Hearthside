@@ -8,13 +8,16 @@ import re
 import secrets
 import shutil
 from pathlib import Path, PurePosixPath
+from urllib.parse import quote
 
 from core.atomic import atomic_write
-from content.inspection import ModelInfo, inspect_avatar
+from content.inspection import ModelInfo, inspect_avatar, is_animation
 from content.loader import Content
 from content.schemas import Avatar, EmotionSet, Issue
 from content.packs import ASSET_SUFFIXES, MAX_ENTRY, MAX_PACK, UNREADABLE, PackError, _issues, open_zip, read_entry
 
+ANIMATIONS = "animations"  # in a VRM's folder: the .vrma files the person adds
+MAX_ANIMATION = 32 * 1024 * 1024
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
@@ -42,6 +45,18 @@ def resolve(names: list[str], manual: dict[str, str], emotions: EmotionSet,
     return out
 
 
+def _idle(avatar: Avatar, info: ModelInfo, motions: dict[str, dict]) -> str | None:
+    """The animation a VRM plays at rest: the one chosen, else one called idle, else the first no emotion uses."""
+    if avatar.type != "vrm" or avatar.idle == "":
+        return None
+    if avatar.idle in info.motions:
+        return avatar.idle
+    used = {m["name"] for m in motions.values()}
+    called_idle = [n for n in info.motions if "idle" in info.labels[n].lower()]
+    unused = [n for n in info.motions if n not in used]
+    return next(iter(called_idle + unused), None)
+
+
 def describe(content: Content, avatar_id: str) -> dict:
     """What the page needs to draw an avatar. An unknown or invalid id gives the fallback ("No avatar")."""
     if avatar_id not in content.items.get("avatars", {}):
@@ -52,14 +67,17 @@ def describe(content: Content, avatar_id: str) -> dict:
     info = inspect_avatar(folder, avatar) if avatar_id in content.items.get("avatars", {}) else ModelInfo([], [], {}, None, [], [])
     model = content.asset("avatars", avatar_id, avatar.model) if avatar.model else None
     file = str(content.content_dir / "avatars" / f"{avatar_id}.json")
+    motions = resolve(info.motions, avatar.motions, emotions, info.labels)
+    clips = {n: folder / n for n in info.motions} if avatar.type == "vrm" else {}
     return {
         "id": avatar_id, "name": avatar.name, "type": avatar.type,
         "model": f"/api/avatars/{avatar_id}/files/{avatar.model}?v={model.stat().st_mtime_ns}" if model else "",
         "expressions": info.expressions, "motions": info.motions, "labels": info.labels,
-        "idle": info.idle, "lipsync": info.lipsync,
-        "manual": {"expressions": avatar.expressions, "motions": avatar.motions},
+        "idle": info.idle or _idle(avatar, info, motions), "lipsync": info.lipsync,
+        "animations": {n: f"/api/avatars/{avatar_id}/files/{quote(n)}?v={p.stat().st_mtime_ns}" for n, p in clips.items()},
+        "manual": {"expressions": avatar.expressions, "motions": avatar.motions, "idle": avatar.idle},
         "mapping": {"expressions": resolve(info.expressions, avatar.expressions, emotions),
-                    "motions": resolve(info.motions, avatar.motions, emotions, info.labels)},
+                    "motions": motions},
         "faces": {e.id: e.face for e in emotions.emotions if e.face},
         "poses": {e.id: e.like for e in emotions.emotions if e.like},
         "issues": [i for i in content.issue_list() if i["file"] == file],
@@ -97,7 +115,7 @@ def _read_zip(data: bytes) -> tuple[dict[str, bytes], list[str]]:
 def import_avatar(content: Content, data: bytes, filename: str, overwrite: bool = False) -> dict:
     """A .vrm file, or a zip of a Live2D model folder (or holding a .vrm). Written only if the model can be
     drawn; a model with missing expressions or motions is imported, with warnings. Replacing keeps nothing
-    of the old model."""
+    of the old model, except the animations the person added to a VRM."""
     if data[:4] == b"glTF":
         if len(data) > MAX_ENTRY:
             raise _issues([Issue("(upload)", "(file)", "too large")])
@@ -131,6 +149,10 @@ def import_avatar(content: Content, data: bytes, filename: str, overwrite: bool 
         info = inspect_avatar(staging, avatar)
         if errors := [Issue(f"(upload) {avatar.model}", f, m) for f, m, level in info.issues if level == "error"]:
             raise _issues(errors)
+        for path in (folder / ANIMATIONS).glob("*.vrma") if kind == "vrm" else ():
+            if not (staging / ANIMATIONS / path.name).exists():
+                (staging / ANIMATIONS).mkdir(exist_ok=True)
+                shutil.copyfile(path, staging / ANIMATIONS / path.name)
         old = folder.with_name(f".old-{avatar_id}-{secrets.token_hex(4)}")
         if folder.exists():
             folder.rename(old)  # Windows: fails while one of its files is open; nothing has changed yet
@@ -165,14 +187,46 @@ def remove_avatar(content: Content, avatar_id: str) -> bool:
     return True
 
 
-def save_mapping(content: Content, avatar_id: str, expressions: dict[str, str], motions: dict[str, str]) -> bool:
+def save_mapping(content: Content, avatar_id: str, expressions: dict[str, str], motions: dict[str, str],
+                 idle: str | None = None) -> bool:
     """Replaces the manual corrections, keeping every other field of the file as it is."""
     item = user_item(content, avatar_id)
     if not item or avatar_id not in content.items.get("avatars", {}):
         return False
     data = json.loads(item.read_text(encoding="utf-8"))
-    data.update(expressions=expressions, motions=motions)
+    data.update(expressions=expressions, motions=motions, idle=idle)
     Avatar.model_validate(data)  # raises ValidationError on a bad emotion id
     atomic_write(item, json.dumps(data, ensure_ascii=False, indent=2))
     content.reload()
     return True
+
+
+def add_animation(content: Content, avatar_id: str, filename: str, data: bytes) -> str | None:
+    """A .vrma put beside the person's VRM; the same name replaces. None: not a VRM of theirs, or not an animation."""
+    item = user_item(content, avatar_id)
+    avatar = content.items.get("avatars", {}).get(avatar_id)
+    if not item or not avatar or avatar.type != "vrm" or not avatar.model or not filename.lower().endswith(".vrma"):
+        return None
+    stem = re.sub(r"[^\w-]+", "-", PurePosixPath(filename.replace("\\", "/")).stem).strip("-_")[:60] or "animation"
+    path = item.with_suffix("") / ANIMATIONS / f"{stem}.vrma"
+    staging = path.with_name(f".{secrets.token_hex(4)}.tmp")
+    try:
+        atomic_write(staging, data)
+        if not is_animation(staging):
+            return None
+        staging.replace(path)
+    finally:
+        staging.unlink(missing_ok=True)
+    content.reload()
+    return stem
+
+
+def remove_animation(content: Content, avatar_id: str, name: str) -> bool:
+    """`name`: one of describe()'s animations. The choices that named it go back to automatic."""
+    item = user_item(content, avatar_id)
+    if not item or name not in describe(content, avatar_id)["animations"]:
+        return False
+    (item.with_suffix("") / name).unlink()
+    avatar: Avatar = content.items["avatars"][avatar_id]
+    return save_mapping(content, avatar_id, avatar.expressions, {e: n for e, n in avatar.motions.items() if n != name},
+                        None if avatar.idle == name else avatar.idle)

@@ -316,7 +316,7 @@ window.Scene = (() => {
     if (res.status !== 200) {
       status(res.status === 409 ? t("scene.import_cancelled") : t("scene.import_failed"));
       listIssues(res.data.errors ?? []);
-      return;
+      return false;
     }
     // Preview: drawn on the scene without becoming the active avatar until the user says so.
     state.previewing = res.data.id;
@@ -324,6 +324,7 @@ window.Scene = (() => {
     status(`${t("scene.imported")} ${state.avatar.name}`);
     listIssues(res.data.issues);
     $("import-actions").hidden = false;
+    return true;
   }
 
   function listIssues(issues) {
@@ -335,7 +336,27 @@ window.Scene = (() => {
     }));
   }
 
+  // .vrma files go beside the VRM on the scene.
+  async function addAnimations(files) {
+    if (state.avatar?.type !== "vrm" || !state.avatar.model) { status(t("scene.anim_vrm_only")); return; }
+    $("import-issues").replaceChildren();
+    status(t("scene.importing"));
+    const id = state.avatar.id, added = [], refused = [];
+    for (const file of files) {
+      const r = await fetch(`/api/avatars/${encodeURIComponent(id)}/animations?${new URLSearchParams({ name: file.name })}`, { method: "POST", body: file }).catch(() => null);
+      (r?.ok ? added : refused).push(file.name);
+    }
+    status([added.length && `${t("scene.anim_added")} ${added.join(", ")}`, refused.length && `${t("scene.anim_refused")} ${refused.join(", ")}`].filter(Boolean).join(" — "));
+    if (added.length) refresh();
+  }
+
   async function accept(entries, files) {
+    const clips = files.filter((f) => f.name.toLowerCase().endsWith(".vrma"));
+    if (clips.length) { // dropped with their model: it goes first
+      const vrm = files.find((f) => f.name.toLowerCase().endsWith(".vrm"));
+      if (!vrm || await upload(vrm, vrm.name)) await addAnimations(clips);
+      return;
+    }
     if (entries.length === 1 && entries[0].isDirectory) {
       const out = [];
       await walk(entries[0], "", out);
@@ -363,6 +384,25 @@ window.Scene = (() => {
     select.replaceChildren(...Object.entries(s.avatars).map(([id, name]) => new Option(`${name} (${id})`, id, false, id === state.avatar.id)));
     $("avatar-remove").hidden = state.avatar.id === "default"; // built in: the scene falls back to it
     renderMapping(state.avatar);
+    renderAnimations(state.avatar);
+  }
+
+  function renderAnimations(a) {
+    $("avatar-animations").hidden = a.type !== "vrm" || !a.model;
+    $("animation-list").replaceChildren(...Object.keys(a.animations).map((name) => {
+      const li = document.createElement("li"), label = document.createElement("span");
+      li.className = "hs-row";
+      label.textContent = a.labels[name];
+      const button = actionButton(t("make.remove"), async () => {
+        if (!confirm(`${t("scene.anim_remove_confirm")} ${a.labels[name]}`)) return;
+        const r = await fetch(`/api/avatars/${encodeURIComponent(a.id)}/animations?${new URLSearchParams({ name })}`, { method: "DELETE" });
+        $("avatar-status").textContent = t(r.ok && (await r.json()).removed ? "scene.removed" : "scene.remove_failed");
+        refresh();
+      });
+      button.setAttribute("aria-label", `${t("make.remove")}: ${a.labels[name]}`);
+      li.append(label, button);
+      return li;
+    }));
   }
 
   function renderMapping(a) {
@@ -393,12 +433,29 @@ window.Scene = (() => {
       row.insertCell().append(tryIt);
       return row;
     }));
+    if (Object.keys(a.animations).length) { // what a VRM does between the gestures
+      const row = document.createElement("tr"), name = document.createElement("th"), select = document.createElement("select");
+      const auto = a.manual.idle === null ? a.labels[a.idle] : "";
+      name.scope = "row";
+      name.textContent = t("scene.anim_idle");
+      select.id = "avatar-idle";
+      select.setAttribute("aria-label", name.textContent);
+      select.append(new Option(`${t("scene.map_auto")}${auto ? ` (${auto})` : ""}`, "\u0000", false, a.manual.idle === null),
+        new Option(t("scene.map_none"), "", false, a.manual.idle === ""),
+        ...Object.keys(a.animations).map((n) => new Option(a.labels[n], n, false, a.manual.idle === n)));
+      row.append(name);
+      row.insertCell();
+      row.insertCell().append(select);
+      row.insertCell();
+      body.prepend(row);
+    }
     markClean($("avatar-mapping-form")); // absent outside the settings page: markClean skips it
   }
 
   async function saveMapping() {
-    const manual = { expressions: {}, motions: {} };
-    for (const select of $("avatar-mapping").querySelectorAll("select")) {
+    const idle = $("avatar-idle")?.value ?? "\u0000";
+    const manual = { expressions: {}, motions: {}, idle: idle === "\u0000" ? null : idle };
+    for (const select of $("avatar-mapping").querySelectorAll("select[data-kind]")) {
       if (select.value !== "\u0000") manual[select.dataset.kind][select.closest("tr").dataset.emotion] = select.value;
     }
     const r = await fetch(`/api/avatars/${encodeURIComponent(state.avatar.id)}/mapping`, {
@@ -476,6 +533,7 @@ window.Scene = (() => {
       accept([...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean), [...e.dataTransfer.files]);
     });
     $("avatar-file")?.addEventListener("change", (e) => { accept([], [...e.target.files]); e.target.value = ""; });
+    $("animation-file")?.addEventListener("change", (e) => { accept([], [...e.target.files]); e.target.value = ""; });
     $("avatar-folder")?.addEventListener("change", async (e) => {
       const files = [...e.target.files];
       e.target.value = "";

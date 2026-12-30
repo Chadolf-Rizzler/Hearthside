@@ -10,7 +10,8 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import Field, StringConstraints, ValidationError
 
-from content.avatar import describe, import_avatar, remove_avatar, save_mapping
+from content.avatar import (MAX_ANIMATION, add_animation, describe, import_avatar, remove_animation, remove_avatar,
+                            save_mapping)
 from core.atomic import atomic_write
 from content.loader import USER_CATEGORIES, Content
 from content.emotions import MAX_SOUND, remove_sound, save_emotions, save_sound, sound_path
@@ -25,6 +26,7 @@ from routes import invalid
 class MappingIn(Strict):
     expressions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
     motions: dict[str, Annotated[str, StringConstraints(max_length=200)]] = Field({}, max_length=500)
+    idle: str | None = Field(None, max_length=200)
 
 
 class PersonaIn(Strict):
@@ -148,10 +150,35 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
         scene_changed()
         return {"removed": removed}
 
+    @api.post("/api/avatars/{avatar_id}/animations")
+    async def animation_add(avatar_id: str, request: Request, name: str = Query(max_length=200)):
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_ANIMATION:
+                return JSONResponse({"error": "too large"}, status_code=413)
+        try:
+            added = await asyncio.to_thread(add_animation, content, avatar_id, name, bytes(body))
+        except OSError:
+            return JSONResponse({"error": "cannot save the animation"}, status_code=500)
+        if not added:
+            return JSONResponse({"error": "not a VRM animation for a VRM avatar"}, status_code=422)
+        scene_changed()
+        return {"name": added}
+
+    @api.delete("/api/avatars/{avatar_id}/animations")
+    async def animation_remove(avatar_id: str, name: str = Query(max_length=300)):
+        try:
+            removed = remove_animation(content, avatar_id, name)
+        except OSError:
+            return JSONResponse({"error": "cannot remove the animation"}, status_code=500)
+        scene_changed()
+        return {"removed": removed}
+
     @api.put("/api/avatars/{avatar_id}/mapping")
     async def avatar_mapping(avatar_id: str, m: MappingIn):
         try:
-            if not save_mapping(content, avatar_id, m.expressions, m.motions):
+            if not save_mapping(content, avatar_id, m.expressions, m.motions, m.idle):
                 return JSONResponse({"error": "not a valid user avatar"}, status_code=404)
         except ValidationError as e:
             return invalid(e.errors())

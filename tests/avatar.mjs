@@ -5,7 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const read = (file) => fs.readFileSync(new URL(`../web/js/${file}`, import.meta.url), "utf8");
-const { createMotion, mouthWeights, POSES, LIMITS } = await import(`data:text/javascript,${encodeURIComponent(read("vrm-motion.js"))}`);
+const { createMotion, createPlayer, mouthWeights, POSES, LIMITS } = await import(`data:text/javascript,${encodeURIComponent(read("vrm-motion.js"))}`);
 
 const context = vm.createContext({ localStorage: { getItem: () => null }, translated: new Promise(() => {}) });
 context.window = context;
@@ -96,6 +96,54 @@ test("no emotion, state and voice together pass the limits, whatever the frame r
       }
     }
   }
+});
+
+test("idling: the weight goes from leg to leg every few seconds, smoothly, and rests in between", () => {
+  const m = createMotion();
+  let sides = 0, side = 0, last = m.update(1 / 60, 0, false).shift, resting = 0;
+  for (let i = 0; i < 60 * 300; i++) {
+    const { shift } = m.update(1 / 60, 0, false);
+    assert.ok(Math.abs(shift - last) < 0.04, `jumps at ${i}`);
+    resting += Math.abs(shift) > 0.4;
+    if (Math.abs(shift) > 0.4 && Math.sign(shift) !== side) { side = Math.sign(shift); sides++; }
+    last = shift;
+  }
+  assert.ok(sides > 15 && sides < 75, `${sides} changes in 5 minutes`);
+  assert.ok(resting > 60 * 300 * 0.6);
+});
+
+test("imported animations: the one at rest loops, a gesture plays once over it, nothing jumps", () => {
+  const p = createPlayer(), idle = { duration: 2 }, wave = { duration: 1.5 }, dt = 1 / 60;
+  const shown = (still = false) => { // what is seen of each clip, once the later ones are laid over the first
+    const seen = new Map([[null, 1]]);
+    for (const { clip, at, weight } of p.update(dt, still)) {
+      assert.ok(at >= 0 && at <= clip.duration && weight >= 0 && weight <= 1);
+      for (const [k, v] of seen) seen.set(k, v * (1 - weight));
+      seen.set(clip, (seen.get(clip) ?? 0) + weight);
+    }
+    return seen;
+  };
+  assert.equal(shown().get(null), 1, "nothing imported: the computed movement");
+  p.rest(idle);
+  for (let i = 0; i < 30; i++) shown();
+  for (let i = 0; i < 600; i++) assert.ok(shown().get(null) < 1e-9, "at rest without a gap, over many loops");
+  p.play(wave);
+  let last = 0, most = 0, frames = 0;
+  for (let i = 0; i < 180; i++) {
+    const w = shown().get(wave) ?? 0;
+    assert.ok(Math.abs(w - last) < 0.08);
+    last = w; most = Math.max(most, w); frames += w > 0;
+  }
+  assert.ok(most > 0.99 && last === 0 && frames <= 91);
+  p.rest(null);
+  for (let i = 0; i < 40; i++) shown();
+  assert.equal(shown().get(null), 1);
+  assert.equal(p.update(dt, false).length, 0);
+  p.rest(idle);
+  for (let i = 0; i < 60; i++) shown(true);
+  const [held] = p.update(dt, true);
+  for (let i = 0; i < 300; i++) assert.equal(p.update(dt, true)[0].at, held.at, "reduced motion: held");
+  for (const clip of [{ duration: 0 }, { duration: 0.5 }]) { p.rest(clip); p.play(clip); for (let i = 0; i < 400; i++) shown(); }
 });
 
 test("the eyes stay on the person most of the time, less while thinking", () => {
