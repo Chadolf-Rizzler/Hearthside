@@ -5,7 +5,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter
-from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import Field, StringConstraints
 
 from conversation.chat import Chat
@@ -64,11 +64,6 @@ def routes(chat: Chat, content: Content) -> APIRouter:
         emotions = content.get("emotions")
         return [{**m.model_dump(), "said": spoken(m.said, emotions) if m.role == "assistant" else m.content}
                 for m in chat.history]
-
-    @api.get("/api/format", response_class=PlainTextResponse)
-    def reply_format():
-        """The generated reply-format documentation, as the model receives it."""
-        return chat.format_doc()
 
     @api.delete("/api/history")
     async def clear_history():

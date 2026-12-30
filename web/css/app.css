@@ -239,8 +239,6 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-r-text { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .hs-r-due { margin: 2px 0 0; color: var(--hs-accent-text); font-weight: 700; }
 .hs-reminders .hs-row { margin-top: 10px; }
-.hs-reminder-form { display: grid; padding-top: 16px; border-top: 1px solid var(--hs-line); }
-.hs-reminder-form > .hs-btn { justify-self: start; }
 @keyframes hs-from-right { from { transform: translateX(40px); opacity: 0; } }
 @keyframes hs-from-bottom { from { transform: translateY(60px); opacity: 0; } }
 @media (max-width: 899px) {

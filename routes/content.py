@@ -1,4 +1,4 @@
-"""Content: diagnostics, reload, translations, the scene's background, avatars, personas, packs."""
+"""Content: diagnostics, translations, the scene's background, avatars, personas, packs."""
 
 import asyncio
 import re
@@ -47,12 +47,6 @@ def routes(content: Content, settings: SettingsStore, data_dir: Path,
     @api.get("/api/content/issues")
     def issues():
         return content.issue_list()
-
-    @api.post("/api/content/reload")
-    async def reload():
-        content.reload()
-        scene_changed()
-        return {"issues": len(content.issues)}
 
     @api.get("/api/i18n/{lang}")
     def i18n(lang: str):

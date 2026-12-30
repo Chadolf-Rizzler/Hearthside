@@ -18,7 +18,6 @@ import contextlib
 import hashlib
 import json
 import logging
-import re
 import sqlite3
 from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
