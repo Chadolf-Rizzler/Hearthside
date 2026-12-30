@@ -376,6 +376,11 @@ const tagOf = (text) => text.normalize("NFD").toLowerCase().replace(/[\u0300-\u0
 const freeTag = (text, base, taken) => { let n = 1; while (taken.includes(`${base}-${n}`)) n++; return tagOf(text) || (text.trim() && `${base}-${n}`); };
 
 async function setupEmotions() {
+  for (const a of document.querySelectorAll("a[data-opens]")) a.addEventListener("click", () => {
+    const fold = $(a.dataset.opens);
+    fold.open = true;
+    setTimeout(() => { fold.querySelector("summary").focus({ preventScroll: true }); fold.scrollIntoView(); }); // once its section is shown
+  });
   const form = $("emotions-form");
   if (!form) return;
   const body = $("emotions-rows"), errors = $("emotions-errors"), status = $("sounds-status");

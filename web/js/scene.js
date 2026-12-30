@@ -405,6 +405,16 @@ window.Scene = (() => {
     }));
   }
 
+  // The choices for one emotion, or for the rest: what is used now is selected, whether matched or chosen.
+  function choices(a, names, none, used, chosen, label) {
+    const select = document.createElement("select"), shown = names.map((n) => a.labels[n] ?? n);
+    select.setAttribute("aria-label", label);
+    select.append(new Option(t(none), "", false, !used), ...names.map((n, i) =>
+      new Option(shown.indexOf(shown[i]) === shown.lastIndexOf(shown[i]) ? shown[i] : `${n} — ${shown[i]}`, n, false, n === used)));
+    if (!chosen) select.dataset.matched = used ?? ""; // left as it is, it stays matched by name (picked)
+    return select;
+  }
+
   function renderMapping(a) {
     const body = $("avatar-mapping").querySelector("tbody");
     const none = !a.expressions.length && !a.motions.length;
@@ -416,33 +426,24 @@ window.Scene = (() => {
       name.scope = "row";
       name.textContent = ui[`emotion.${id}`] ?? id;
       row.append(name);
-      for (const [kind, names] of [["expressions", a.expressions], ["motions", a.motions]]) {
+      for (const [kind, noneText] of [["expressions", "scene.map_drawn"], ["motions", a.type === "vrm" ? "scene.map_pose" : "scene.map_none"]]) {
         const resolved = a.mapping[kind][id];
-        const auto = resolved.from === "manual" ? "" : a.labels[resolved.name] ?? resolved.name ?? t("scene.map_none");
-        const manual = a.manual[kind][id];
-        const select = document.createElement("select");
+        const select = choices(a, a[kind], noneText, resolved.name, resolved.from === "manual", `${name.textContent}: ${t(`scene.map_${kind}`)}`);
         select.dataset.kind = kind;
-        select.setAttribute("aria-label", `${name.textContent}: ${t(`scene.map_${kind}`)}`);
-        select.append(new Option(`${t("scene.map_auto")}${auto ? ` (${auto})` : ""}`, "\u0000", false, manual === undefined),
-          new Option(t("scene.map_none"), "", false, manual === ""),
-          ...names.map((n) => new Option(a.labels[n] ? `${n} — ${a.labels[n]}` : n, n, false, manual === n)));
         row.insertCell().append(select);
       }
       const tryIt = Object.assign(document.createElement("button"), { type: "button", textContent: t("scene.map_try") });
-      tryIt.addEventListener("click", () => emotion(id));
+      tryIt.addEventListener("click", () => tryEmotion(id));
       row.insertCell().append(tryIt);
       return row;
     }));
     if (Object.keys(a.animations).length) { // what a VRM does between the gestures
-      const row = document.createElement("tr"), name = document.createElement("th"), select = document.createElement("select");
-      const auto = a.manual.idle === null ? a.labels[a.idle] : "";
+      const row = document.createElement("tr"), name = document.createElement("th");
       name.scope = "row";
       name.textContent = t("scene.anim_idle");
+      const chosen = a.manual.idle === "" || a.manual.idle in a.animations;
+      const select = choices(a, Object.keys(a.animations), "scene.map_pose", a.idle, chosen, name.textContent);
       select.id = "avatar-idle";
-      select.setAttribute("aria-label", name.textContent);
-      select.append(new Option(`${t("scene.map_auto")}${auto ? ` (${auto})` : ""}`, "\u0000", false, a.manual.idle === null),
-        new Option(t("scene.map_none"), "", false, a.manual.idle === ""),
-        ...Object.keys(a.animations).map((n) => new Option(a.labels[n], n, false, a.manual.idle === n)));
       row.append(name);
       row.insertCell();
       row.insertCell().append(select);
@@ -452,11 +453,21 @@ window.Scene = (() => {
     markClean($("avatar-mapping-form")); // absent outside the settings page: markClean skips it
   }
 
+  // Plays the emotion as the table shows it, saved or not.
+  function tryEmotion(id) {
+    const a = state.avatar, mapping = { expressions: {}, motions: {} };
+    for (const s of $("avatar-mapping").querySelectorAll("select[data-kind]")) mapping[s.dataset.kind][s.closest("tr").dataset.emotion] = { name: s.value || null };
+    state.emotion = id;
+    state.driver?.emotion(id, { ...a, mapping, idle: $("avatar-idle") ? $("avatar-idle").value || null : a.idle });
+  }
+
+  const picked = (select) => (!select || select.value === select.dataset.matched ? null : select.value); // null: matched by name
+
   async function saveMapping() {
-    const idle = $("avatar-idle")?.value ?? "\u0000";
-    const manual = { expressions: {}, motions: {}, idle: idle === "\u0000" ? null : idle };
+    const manual = { expressions: {}, motions: {}, idle: picked($("avatar-idle")) };
     for (const select of $("avatar-mapping").querySelectorAll("select[data-kind]")) {
-      if (select.value !== "\u0000") manual[select.dataset.kind][select.closest("tr").dataset.emotion] = select.value;
+      const name = picked(select);
+      if (name !== null) manual[select.dataset.kind][select.closest("tr").dataset.emotion] = name;
     }
     const r = await fetch(`/api/avatars/${encodeURIComponent(state.avatar.id)}/mapping`, {
       method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(manual) });

@@ -266,7 +266,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-settings-page { display: flex; flex-direction: column; height: 100dvh; }
 .hs-settings { display: grid; flex: 1; grid-template: minmax(0, 1fr) / 250px minmax(0, 788px); gap: 18px; width: 100%; min-height: 0; max-width: 1114px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
 .hs-snav { overflow-y: auto; padding: 24px 0; }
-.hs-panes { overflow-y: auto; padding: 24px 14px 96px; } /* the sides: room for focus outlines and shadows */
+.hs-panes { position: relative; overflow-y: auto; padding: 24px 14px 96px; } /* relative: its .u-sr inputs scroll with it; the sides: room for focus outlines and shadows */
 .hs-snav h1 { margin: 0 0 12px; padding: 0 14px; font-size: 28px; }
 .hs-snav ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .hs-snav a { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px; border-radius: 12px; color: var(--hs-text); font-weight: 600; text-decoration: none; }
@@ -280,7 +280,11 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-group > h3, .hs-sub h3 { margin: 0 0 12px; font-size: 19px; }
 .hs-sub { margin-top: 24px; } /* a part that follows a button */
 .hs-group > :last-child { margin-bottom: 0; }
-.hs-preview { height: 300px; margin: 0 0 14px; border: 1px solid var(--hs-line); }
+.hs-preview { height: 300px; margin: 0 0 16px; border: 1px solid var(--hs-line); }
+@media (min-height: 640px) { /* the avatar stays in sight while its emotions are chosen */
+  .hs-section:has(#avatar-mapping-fold[open]) .hs-preview { position: sticky; top: -24px; z-index: 10; } /* over the padding of .hs-panes */
+  #avatar-mapping-fold, #avatar-mapping :is(select, button) { scroll-margin-top: 292px; }
+}
 #avatar-emotions:has(#avatar-mapping[hidden]) { display: none; } /* no avatar, or nothing to map */
 .hs-settings-page .hs-import { position: static; max-height: none; margin: 0 0 14px; }
 #settings-status { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 80; max-width: min(460px, calc(100vw - 32px)); margin: 0; padding: 10px 14px; border: 1px solid var(--hs-line-2); border-radius: 12px; background: var(--hs-panel-2); font-size: 15px; }
@@ -316,6 +320,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
   .hs-back { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-decoration: none; }
   .hs-group { padding: 14px; }
   .hs-preview { height: 240px; }
+  .hs-section:has(#avatar-mapping-fold[open]) .hs-preview { top: -16px; }
 }
 
 /* lists and tables the scripts build: collections, tools, the agent's tasks, the journal, packs, timings, problems */
@@ -339,6 +344,7 @@ label.hs-btn:has(> input:focus-visible) { outline: 3px solid var(--hs-accent); o
 .hs-table select { min-width: 9rem; }
 #emotions-rows input { width: 100%; min-width: 8rem; }
 #emotions-rows td:nth-child(2) { width: 55%; min-width: 14rem; }
+#emotions-fold table:not(:has([data-key="like"])) :is(th, td):nth-child(3) { display: none; } /* only an emotion the person added has one */
 #sounds-rows .hs-row { justify-content: flex-end; }
 .hs-sound-add, #emotions-add { margin-top: 12px; }
 

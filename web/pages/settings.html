@@ -172,12 +172,14 @@
           <ul class="errors" id="persona-errors"></ul>
         </form>
       </div>
-      <form class="hs-group" id="emotions-form" novalidate><details class="hs-fold">
+      <form class="hs-group" id="emotions-form" novalidate><details class="hs-fold" id="emotions-fold">
         <summary data-i18n="emotions.title">Emotions</summary>
+        <p class="hs-hint"><span data-i18n="emotions.hint">Your companion picks one for each reply, going by these descriptions.</span>
+          <a href="#avatar" data-opens="avatar-mapping-fold" data-i18n="emotions.to_avatar">Choose what the avatar shows</a></p>
         <div class="hs-scroll">
           <table class="hs-table">
             <thead><tr><th scope="col" data-i18n="scene.map_emotion">Emotion</th><th scope="col" data-i18n="persona.text">Description</th>
-              <th scope="col" data-i18n="emotions.like">Looks like</th><th scope="col"><span class="u-sr" data-i18n="make.remove">Delete</span></th></tr></thead>
+              <th scope="col" data-i18n="emotions.like">Face and pose taken from</th><th scope="col"><span class="u-sr" data-i18n="make.remove">Delete</span></th></tr></thead>
             <tbody id="emotions-rows"></tbody>
           </table>
         </div>
@@ -291,15 +293,15 @@
     <section class="hs-section" id="avatar" aria-labelledby="avatar-h">
       <a class="hs-back" href="#sections" data-i18n="settings.all">‹ All settings</a>
       <h2 id="avatar-h" data-i18n="settings.s.avatar">Avatar and scene</h2>
+      <div class="hs-scene hs-preview" id="scene">
+        <div class="hs-wallpaper" aria-hidden="true"></div>
+        <div id="stage" tabindex="0" role="img" aria-labelledby="avatar-h" aria-describedby="scene-help"><canvas aria-hidden="true"></canvas></div>
+        <p id="scene-note" class="hs-scene-note" role="status" hidden></p>
+        <p id="scene-drop" data-i18n="scene.drop_here">Drop it here</p>
+        <p class="hs-float-bubble" id="bubble" hidden></p>
+        <div class="hs-caption" aria-hidden="true"><p id="subtitle" hidden></p></div>
+      </div>
       <div class="hs-group">
-        <div class="hs-scene hs-preview" id="scene">
-          <div class="hs-wallpaper" aria-hidden="true"></div>
-          <div id="stage" tabindex="0" role="img" aria-labelledby="avatar-h" aria-describedby="scene-help"><canvas aria-hidden="true"></canvas></div>
-          <p id="scene-note" class="hs-scene-note" role="status" hidden></p>
-          <p id="scene-drop" data-i18n="scene.drop_here">Drop it here</p>
-          <p class="hs-float-bubble" id="bubble" hidden></p>
-          <div class="hs-caption" aria-hidden="true"><p id="subtitle" hidden></p></div>
-        </div>
         <p class="u-sr" id="scene-help" data-i18n="scene.help">Drop a Live2D model folder or .zip, or a .vrm file, onto the scene to import it.</p>
         <label class="hs-field"><span data-i18n="scene.avatar">Avatar on the scene</span>
           <span class="hs-row"><select id="avatar-select"></select>
@@ -332,11 +334,13 @@
       </div>
       <!-- shown only when the avatar has expressions or motions to choose from (scene.js unhides the table) -->
       <div class="hs-group" id="avatar-emotions">
-        <form id="avatar-mapping-form" novalidate><details class="hs-fold">
-          <summary data-i18n="scene.map_title">Emotions: what the avatar shows for each</summary>
+        <form id="avatar-mapping-form" novalidate><details class="hs-fold" id="avatar-mapping-fold">
+          <summary data-i18n="scene.map_title">What the avatar does for each emotion</summary>
+          <p class="hs-hint"><span data-i18n="scene.map_hint">Your companion picks an emotion for each reply; the avatar then takes this face and this motion.</span>
+            <a href="#persona" data-opens="emotions-fold" data-i18n="scene.map_edit">Edit the emotions</a></p>
           <div class="hs-scroll">
             <table class="hs-table" id="avatar-mapping" hidden>
-              <thead><tr><th scope="col" data-i18n="scene.map_emotion">Emotion</th><th scope="col" data-i18n="scene.map_expressions">Expression</th>
+              <thead><tr><th scope="col" data-i18n="scene.map_emotion">Emotion</th><th scope="col" data-i18n="scene.map_expressions">Face</th>
                 <th scope="col" data-i18n="scene.map_motions">Motion</th><th scope="col"><span class="u-sr" data-i18n="scene.map_try">Try</span></th></tr></thead>
               <tbody></tbody>
             </table>
