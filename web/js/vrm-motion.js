@@ -3,28 +3,28 @@
 // lean forward, side, nod down, turn to her left, tilt to her right, shrug up; per arm: down from the T-pose, forward,
 // elbow flex, tuck of the forearm towards the belly.
 const BODY = ["lean", "side", "nod", "turn", "tilt", "shrug"];
-const ARM = { down: 1.2, fwd: 0.04, flex: 0.15, tuck: 0 }; // at rest
+const ARM = { down: 1.36, fwd: -0.04, flex: 0.32, tuck: 0.06 }; // at rest: along the body, elbows soft
 // What no sum of an emotion, a state and a variation may pass: past it an arm enters the body or a neck looks broken.
 export const LIMITS = { lean: [-0.15, 0.2], side: [-0.1, 0.1], nod: [-0.25, 0.35], turn: [-0.35, 0.35], tilt: [-0.25, 0.25], shrug: [-0.12, 0.25],
-  down: [0.7, 1.25], fwd: [-0.2, 0.6], flex: [0, 2.2], tuck: [0, 0.75] };
+  down: [0.7, 1.4], fwd: [-0.2, 0.6], flex: [0, 2.2], tuck: [0, 0.75] };
 
 // Added to the rest pose. `arms`: both; `hand`: one of them, either side.
 export const POSES = {
   neutral: {},
-  tender: { tilt: 0.14, nod: 0.05, lean: 0.03, arms: { fwd: 0.15, flex: 1.05, tuck: 0.6 } },
-  joy: { nod: -0.08, lean: -0.04, shrug: 0.1, arms: { down: -0.1, fwd: 0.25, flex: 1.6, tuck: 0.45 } },
+  tender: { tilt: 0.14, nod: 0.05, lean: 0.03, arms: { fwd: 0.2, flex: 0.9, tuck: 0.4 } },
+  joy: { nod: -0.08, lean: -0.04, shrug: 0.1, arms: { down: -0.1, fwd: 0.3, flex: 1.45, tuck: 0.25 } },
   curiosity: { tilt: 0.2, lean: 0.1, turn: 0.08, hand: { fwd: 0.1, flex: 0.9, tuck: 0.3 } },
   surprise: { nod: -0.08, lean: -0.1, shrug: 0.2, arms: { down: -0.25, fwd: 0.2, flex: 1.35 } },
   teasing: { tilt: 0.14, turn: 0.16, side: 0.05, hand: { down: -0.1, flex: 1.2 } },
   sadness: { nod: 0.24, lean: 0.09, shrug: -0.08, arms: { fwd: 0.1, flex: 0.1 } },
-  worry: { nod: 0.08, lean: 0.06, tilt: 0.06, shrug: 0.08, arms: { fwd: 0.3, flex: 1.5, tuck: 0.6 } },
-  embarrassment: { nod: 0.17, turn: 0.15, tilt: 0.09, shrug: 0.15, arms: { fwd: 0.2, flex: 0.95, tuck: 0.7 } },
+  worry: { nod: 0.08, lean: 0.06, tilt: 0.06, shrug: 0.08, arms: { fwd: 0.35, flex: 1.35, tuck: 0.4 } },
+  embarrassment: { nod: 0.17, turn: 0.15, tilt: 0.09, shrug: 0.15, arms: { fwd: 0.25, flex: 0.8, tuck: 0.48 } },
 };
 
 const STATES = {
   idle: {},
   listening: { lean: 0.07, tilt: 0.1, nod: 0.03 },
-  thinking: { tilt: 0.1, turn: 0.14, nod: -0.05, hand: { fwd: 0.45, flex: 1.95, tuck: 0.35 } },
+  thinking: { tilt: 0.1, turn: 0.14, nod: -0.05, hand: { fwd: 0.5, flex: 1.88, tuck: 0.25 } },
   speaking: { lean: 0.02, arms: { fwd: 0.08, flex: 0.4, tuck: 0.05 } },
 };
 

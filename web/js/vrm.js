@@ -5,6 +5,15 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "/static/vendor/vrm/three-vrm-3.6.1.module.min.js";
 import { createMotion, mouthWeights } from "/static/js/vrm-motion.js";
 
+// What the T-pose of the file leaves stiff, relaxed once and for all: [x, y, z] in the VRM 1.0 sense, left side (the right one
+// mirrors it). Fingers curl more towards the little one.
+const HAND = { Hand: [0, 0, -0.08], ThumbMetacarpal: [0, 0.2, 0], ThumbProximal: [0, 0.2, 0], ThumbDistal: [0, 0.25, 0] };
+["Index", "Middle", "Ring", "Little"].forEach((finger, i) => {
+  for (const [part, curl] of [["Proximal", 0.28], ["Intermediate", 0.42], ["Distal", 0.25]]) HAND[finger + part] = [0, 0, -curl - i * 0.07];
+});
+// The weight on her right leg: the hips lean that way, the left knee is loose and its foot turned out.
+const LEGS = { hips: [0, 0, 0.045], rightUpperLeg: [0, -0.06, -0.06], leftUpperLeg: [-0.13, 0.2, 0.01], leftLowerLeg: [0.26, 0, 0], leftFoot: [-0.12, 0.05, 0] };
+
 const LAUGH = 0.45; // "happy" at 1 is a laugh in most models, eyes shut and mouth wide open: too much for a face that lasts
 
 // An emotion's face (user-content/emotions) drawn with the standard VRM expressions, for a model without its own.
@@ -50,6 +59,8 @@ export default async function vrm(canvas, a) {
   const turn = (node, x, y, z) => node?.rotation.set(flip * x, y, flip * z);
   const [spine, chest, neck, head] = [bone("spine"), bone("chest") ?? bone("upperChest"), bone("neck"), bone("head")];
   const arms = ["left", "right"].map((side) => ["Shoulder", "UpperArm", "LowerArm"].map((part) => bone(side + part)));
+  for (const [name, r] of Object.entries(LEGS)) turn(bone(name), ...r);
+  for (const [part, [x, y, z]] of Object.entries(HAND)) for (const [side, s] of [["left", 1], ["right", -1]]) turn(bone(side + part), x, s * y, s * z);
   const motion = createMotion();
   const still = matchMedia("(prefers-reduced-motion: reduce)"); // read on each frame: it may change
   const expr = model.expressionManager;
@@ -62,7 +73,7 @@ export default async function vrm(canvas, a) {
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1), now = clock.elapsedTime;
     const p = motion.update(dt, mouth, still.matches);
-    turn(spine, p.lean * 0.5, 0, p.side);
+    turn(spine, p.lean * 0.5, 0, p.side - LEGS.hips[2]); // the trunk stays upright over the leaning hips
     turn(chest, p.lean * 0.5, 0, -p.side * 0.5);
     const share = neck && head ? 0.5 : 1; // the head's move, spread over the neck
     turn(neck, p.nod * share, p.turn * share, p.tilt * share);
